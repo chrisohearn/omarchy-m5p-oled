@@ -1051,6 +1051,9 @@ snapshot sync and refuses on a `limine_history` that changed after W0, so neithe
 checked with block P9 and, as the user in the desktop, `k114s-display-check.sh --expect published --vrr <on|off> --wait 5 --hypr` and
 `k114s-r3a-check.sh --allow-gpu` (no `BAD`).
 
+For C9 to pass `--floor`, the device tree must set `apple,min-brightness` to 10 and the kernel log must contain the
+10-nit floor message. An empty or unreadable kernel log fails this check.
+
     (
     : "${K:?STOP: set K, REPO, D, R5, RT and DO first (section 3): they do not survive the reboot}" "${REPO:?STOP: set REPO first}" "${D:?STOP: set D first}"
     findmnt /boot/efi >/dev/null || { echo "STOP: /boot/efi is not mounted"; exit 1; }
