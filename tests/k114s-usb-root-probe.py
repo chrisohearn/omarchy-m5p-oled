@@ -24,6 +24,8 @@ import glob
 import os
 import struct
 import sys
+from pathlib import Path
+from runpy import run_path
 
 # ---------------------------------------------------------------------------------------------
 # regs: SN201202x registers, layout from drivers/usb/typec/tipd (tps6598x.h, core.c) at
@@ -111,35 +113,9 @@ def probe_regs(root="/sys/kernel/debug/usb/tipd"):
 # the properties (32-byte name, u32 size with a flag in the top bit, value padded to 4 bytes),
 # then the children.
 
-class Node:
-    def __init__(self, name, props, children):
-        self.name, self.props, self.children = name, props, children
-
-    def child(self, name):
-        return next((c for c in self.children if c.name == name), None)
-
-
 def parse_adt(blob, pos=0, depth=0):
-    if depth > 32:
-        raise ValueError("ADT nested too deep")
-    nprops, nchildren = struct.unpack_from("<II", blob, pos)
-    if not 0 < nprops <= 4096 or nchildren > 4096:
-        raise ValueError("not an ADT node at 0x%x" % pos)
-    pos += 8
-    props = {}
-    for _ in range(nprops):
-        name = blob[pos:pos + 32].split(b"\0", 1)[0].decode("ascii", "replace")
-        size = struct.unpack_from("<I", blob, pos + 32)[0] & 0x7FFFFFFF
-        if pos + 36 + size > len(blob):
-            raise ValueError("ADT property %s runs past the end" % name)
-        props[name] = blob[pos + 36:pos + 36 + size]
-        pos += 36 + ((size + 3) & ~3)
-    children = []
-    for _ in range(nchildren):
-        child, pos = parse_adt(blob, pos, depth + 1)
-        children.append(child)
-    name = props.get("name", b"").split(b"\0", 1)[0].decode("ascii", "replace")
-    return Node(name, props, children), pos
+    parse_nodes = run_path(str(Path(__file__).resolve().parents[1] / "build" / "k114s-adt.py"))["parse_nodes"]
+    return parse_nodes(blob, pos, depth, require_properties=True)
 
 
 def u32s(value):
