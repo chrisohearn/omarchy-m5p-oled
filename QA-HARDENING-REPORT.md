@@ -5,8 +5,8 @@ The sprint started on November 28, 2026, at 11:11 a.m. Pacific Time in
 `1f3c998a357c4846d5c155d833de883eacee0875`.
 [Tracking issue #306](https://github.com/chrisohearn/omarchy-m5p-oled/issues/306)
 
-**PARTIAL — BLOCKED.** Eleven of 50 qualifying issues are verified on
-`main` and closed. The last code revision verified for this report was
+**First delivery wave.** Eleven qualifying issues were verified on
+`main` and closed before discovery resumed. The initial code revision verified for this report was
 `59ade5fa745f10bbd47f30fefdacc132c51b9eb8`.
 
 The repository assembles Omarchy Edge support for the Mac17,13. Linux update
@@ -28,7 +28,7 @@ inputs and temporary replicas for testing.
 | Produce kernel packages and promote a candidate to Main | Package metadata and recipe/checker inspected. Shared slot work depends on #292 and #305. |
 | Boot, recover from a hang and qualify peripherals | Synthetic ADT, firmware and diagnostic fixtures. Physical acceptance remains with the owner. |
 
-The completed issues comprise 11 P1, zero P0, zero F0, and zero F1.
+The first wave comprised 11 P1, zero P0, zero F0, and zero F1.
 There are zero completed architecture batches and one blocked batch.
 
 ## Baseline
@@ -141,3 +141,23 @@ This batch remains pending. #305 changes both affected callers and still has ope
 review feedback at `5edeec60b464cfa6216a9918d65d23fd08b0b38e`. Resume from the
 resulting package contract when its owner resolves the PR. No completed hardening
 issue overlaps the batch. Ownership of the package-slot mapping is unchanged.
+
+## Resumed delivery
+
+The owner authorized two further correction rounds for #326 on November 28, 2026.
+The installed correction command requires a D5b verdict from the sidecar. The
+extension could not be admitted through that interface, so #331 remains in draft.
+The owner also reserved disposition of #305. The #292 batch waits until the
+owner merges or closes that PR.
+
+| Issue | Merge and verification |
+| --- | --- |
+| #334 · Compressed module qualification | #335 at `360376d520ace0ed734ee9ccd4129a9835837480`. Exact head `40c6cbdfe612422f1bc127692dbc17ce85126567` passed CI and independent review. The synthetic release-check suite passed 90 checks on the merge revision. |
+| #333 · Interrupted Stage 2 promotion | #338 at `b131f5e0402ddec57a3f7e7ac204a11b84c96e63`. Exact head `d624339aaa55b503bbbdac6491d3368f0f38defd` passed CI and independent review. The release suite passed 182 checks on the merge revision. |
+| #336 · Built-in trackpad binding | #343 at `e86dca048e7b1a258de1ca3c5427e0a54a85421e`. Exact head `520fbca1261237f8a2b8879f831b9a06bb722b80` passed CI and independent review. The combined release suite passed 184 checks. |
+| #339 · Wi-Fi qualification journals | #344 at `776acfb8583c014442da1589bbb52a10f5bbce3b`. Exact head `c0981848a544420645e6dffe07c80f33bb8901f1` passed CI and independent review. All 15 synthetic Wi-Fi checks passed on the merge revision. |
+| #340 · GPU soak kernel evidence | #345 at `e34a109ce103e648153324284893219ffdac7ae8`. Exact head `93a63b253710434f32dd43fb4dfd96120c7221cb` passed CI and independent review. All ten synthetic GPU checks passed on the merge revision. |
+
+These five fixes bring the verified total to 16 P1. Native build tools and
+downstream patch management remain under review. Physical checks and private
+fixture requirements still use the boundaries in the initial report.
