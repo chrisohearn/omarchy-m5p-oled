@@ -12,5 +12,6 @@ it also installs the Wi-Fi firmware on the Linux disk.
 
 Do not update packages yet, before or after running it. The EFI partition has about 20 MB free
 with this repair on it, and an update can rebuild an 80 MB boot image there. After running it,
-a guard stops package changes ("K114s space guard: stopped") until the partition has 100 MB free.
+a guard stops package changes ("K114s space guard: stopped") until the mounted partition has
+at least 100 MiB of measurable free space.
 The Omarchy channel switch (Update > Channel) is stopped too ("K114s hold guard: stopped").
