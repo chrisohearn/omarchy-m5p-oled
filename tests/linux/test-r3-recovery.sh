@@ -129,6 +129,62 @@ text=$(recovery "$r" --keep 2); ok "keep: the oldest sets of the label go" "$(ls
 ok "keep: the newest older one stays" "$(test -d "$r/var/lib/omarchy-k114s/recovery/20260103T000000Z-recovery"; status)" 0
 ok "keep: other labels are not touched" "$(test -d "$r/var/lib/omarchy-k114s/recovery/20260101T000000Z-install"; status)" 0
 ok "the newest set of the label is noted" "$(cat "$r/var/lib/omarchy-k114s/recovery/.latest-recovery")" "$(ls -d "$r"/var/lib/omarchy-k114s/recovery/*-recovery | tail -n 1)"
+
+# A failed Stage 2 capture must leave the last complete set available with --keep 1.
+r=$(mkroot); mkesp "$r"
+store=$r/var/lib/omarchy-k114s/recovery
+rel=m1n1/boot-ctxr.bin
+stage2=$r/boot/efi/$rel
+fault_bin=$BASE/fault-bin; mkdir "$fault_bin"
+real_cp=$(command -v cp)
+cat > "$fault_bin/date" <<'SH'
+#!/bin/bash
+printf '%s\n' "$RECOVERY_TEST_STAMP"
+SH
+cat > "$fault_bin/cp" <<'SH'
+#!/bin/bash
+if [[ $2 == "$K114S_ROOT/boot/efi/m1n1/boot-ctxr.bin" ]]; then
+  case $STAGE2_COPY_FAULT in
+    failed) exit 1 ;;
+    mismatch) printf 'wrong bytes\n' > "$3"; exit ;;
+  esac
+fi
+exec "$REAL_CP" "$@"
+SH
+chmod +x "$fault_bin/date" "$fault_bin/cp"
+saved=$store/20260101T000000Z-recovery
+text=$(PATH="$fault_bin:$PATH" REAL_CP="$real_cp" RECOVERY_TEST_STAMP=20260101T000000Z recovery "$r" --packages hyprland-m5 --keep 1)
+ok "Stage 2 retention: seed a verified set" "$? $(cd "$saved" && sha256sum --quiet -c SHA256SUMS; status)" "0 0"
+attempt=0
+for fault in missing empty unreadable failed mismatch; do
+  case $fault in
+    missing) mv "$stage2" "$BASE/stage2" ;;
+    empty) mv "$stage2" "$BASE/stage2"; : > "$stage2" ;;
+    unreadable) [[ $(id -u) != 0 ]] || continue; chmod 000 "$stage2" ;;
+  esac
+  stamp=20260101T00000$((++attempt))Z
+  text=$(PATH="$fault_bin:$PATH" REAL_CP="$real_cp" RECOVERY_TEST_STAMP=$stamp STAGE2_COPY_FAULT=$fault recovery "$r" --packages hyprland-m5 --keep 1)
+  ok "Stage 2 $fault: reports the configured file and exits nonzero" "$? $(grep -cF "$rel" <<< "$text")" "1 1"
+  ok "Stage 2 $fault: no completion manifest" "$(test -e "$store/$stamp-recovery/SHA256SUMS"; status)" 1
+  ok "Stage 2 $fault: the previous set still verifies and stays latest" "$(cd "$saved" && sha256sum --quiet -c SHA256SUMS; status) $(cat "$store/.latest-recovery")" "0 $saved"
+  case $fault in
+    missing)
+      rollback=$r/var/lib/omarchy-k114s/rollback/test-release
+      text=$(recovery "$r" --out "$rollback" --packages hyprland-m5 --label release --no-uki)
+      ok "Stage 2 missing: a --no-uki rollback set is also refused without publication" \
+        "$? $(test -e "$rollback/SHA256SUMS"; status) $(test -e "$store/.latest-release"; status)" "1 1 1"
+      mv "$BASE/stage2" "$stage2" ;;
+    empty) mv "$BASE/stage2" "$stage2" ;;
+    unreadable) chmod 644 "$stage2" ;;
+  esac
+done
+stamp=20260101T000006Z
+set_dir=$store/$stamp-recovery
+text=$(PATH="$fault_bin:$PATH" REAL_CP="$real_cp" RECOVERY_TEST_STAMP=$stamp recovery "$r" --packages hyprland-m5 --keep 1)
+ok "Stage 2 restored: capture succeeds and its manifest verifies" "$? $(cd "$set_dir" && sha256sum --quiet -c SHA256SUMS; status)" "0 0"
+ok "Stage 2 restored: the manifest covers the exact configured copy" "$(grep -cF "$(sum "$stage2")  ./esp/$rel" "$set_dir/SHA256SUMS") $(cmp -s "$stage2" "$set_dir/esp/$rel"; status)" "1 0"
+ok "Stage 2 restored: keep 1 prunes the older set and advances latest" "$(test -e "$saved"; status) $(cat "$store/.latest-recovery")" "1 $set_dir"
+
 # a package that cannot be archived stops the set
 if [ "$(id -u)" != 0 ]; then
   r=$(mkroot); mkdemo "$r"; mkesp "$r"; echo demo-pkg > "$(lib "$r")/holds.list"; : > "$(lib "$r")/protected.list"; chmod 000 "$r/usr/lib/demo/vmlinuz"
