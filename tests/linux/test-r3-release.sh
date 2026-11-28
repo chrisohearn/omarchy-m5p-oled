@@ -536,10 +536,11 @@ if have rsync; then
   mkmods() { local r; r=$(mkroot); for k in 7.3.0-17.v272-4-ARCH 7.4.4-1-ARCH 7.1.0-1-ARCH; do mkdir -p "$r/usr/lib/modules/$k/kernel"; echo "$k" > "$r/usr/lib/modules/$k/kernel/m.ko"; done
     cat > "$r/pacman-stub" <<'SH'
 #!/bin/sh
-if [ "${K114S_QUERY_FAILURE:-0}" = 1 ]; then
-  printf '%s\n' 'error: package database could not be read' >&2
-  exit 1
-fi
+case "${K114S_QUERY_FAILURE:-0}:$3" in
+  1:*|late:*/7.3.0-17.v272-4-ARCH)
+    printf '%s\n' 'error: package database could not be read' >&2
+    exit 1 ;;
+esac
 case "$3" in */7.4.4-1-ARCH) exit 0 ;; esac
 printf 'error: No package owns %s\n' "$3" >&2
 exit 1
@@ -556,11 +557,17 @@ SH
   out=$(K114S_QUERY_FAILURE=1 UNAME_R=7.3.0-17.v272-4-ARCH PACMAN_STUB=$r/pacman-stub run "$r" k114s-modules-cleanup)
   ok "a database read error prevents module cleanup" "$? $(grep -c 'cannot determine package ownership' <<< "$out")" "1 1"
   ok "a database read error leaves every module tree in place" "$(ls "$r/usr/lib/modules")" "$before"
+  out=$(K114S_QUERY_FAILURE=late UNAME_R=7.4.4-1-ARCH PACMAN_STUB=$r/pacman-stub run "$r" k114s-modules-cleanup)
+  ok "a later database error prevents previously planned moves" "$? $(ls "$r/usr/lib/modules")" "1 $before"
   r=$(mkmods); before=$(ls "$r/usr/lib/modules")
   mkdir "$r/etc/omarchy-k114s/keep-modules"
   out=$(UNAME_R=7.4.4-1-ARCH PACMAN_STUB=$r/pacman-stub run "$r" k114s-modules-cleanup)
   ok "a keep-list read error prevents module cleanup" "$? $(grep -c 'cannot read the keep list' <<< "$out")" "1 1"
   ok "a keep-list read error leaves every module tree in place" "$(ls "$r/usr/lib/modules")" "$before"
+  rmdir "$r/etc/omarchy-k114s/keep-modules"
+  ln -s "$r/etc/omarchy-k114s/unavailable" "$r/etc/omarchy-k114s/keep-modules"
+  out=$(UNAME_R=7.4.4-1-ARCH PACMAN_STUB=$r/pacman-stub run "$r" k114s-modules-cleanup)
+  ok "a configured keep list with a missing symlink target prevents moves" "$? $(ls "$r/usr/lib/modules")" "1 $before"
 fi
 ok "drop-in replaces the stock command with ours" "$(grep -c -E '^ExecStart=$|^ExecStart=/usr/local/lib/omarchy-k114s/k114s-modules-cleanup$' "$L/linux-modules-cleanup-k114s-keep.conf")" 2
 ok "boot-success timer: a minute after boot, then every ten minutes until the boot is recorded ok" "$(grep -c -E '^OnBootSec=60$|^OnUnitInactiveSec=600$|^WantedBy=timers.target$' "$L/k114s-boot-success.timer")" 3
