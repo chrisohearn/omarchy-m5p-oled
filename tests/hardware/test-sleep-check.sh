@@ -44,14 +44,62 @@ d=$(fake 1 0); rm "$d/state"; mkfifo "$d/state"
 ( while [[ $(<"$d/pm_test") != none || ! -p "$d/state" ]]; do sleep 0.05; done; echo 2 >"$d/suspend_stats/success"; echo 1 >"$d/suspend_stats/fail"; cat "$d/state" >/dev/null ) &
 out=$(K114S_SYS_POWER=$d timeout 20 "$here/k114s-sleep-check.sh" cycle 2>&1); rc=$?
 [[ $rc -eq 1 && $out == *"RESULT: FAIL (success 1 -> 2, fail 0 -> 1)"* ]] && ok "a failure is not hidden by a success" || bad "fail case: rc=$rc out=$out"
+[[ $(<"$d/pm_test") == none ]] && ok "pm_test restored after a failed cycle" || bad "pm_test left at $(<"$d/pm_test")"
 
-# 4. arguments
+# 4. Missing, unreadable and malformed counters cannot establish a PASS.
+invalidate_counter() {
+  local path=$1 kind=$2
+  case $kind in
+    missing) rm -- "$path" ;;
+    unreadable) rm -- "$path" && mkdir -- "$path" ;; # cat fails even as root
+    nonnumeric) echo unavailable >"$path" ;;
+  esac
+}
+
+check_invalid_counter() {
+  local counter=$1 kind=$2 phase=$3 d bg out rc
+  local label="$kind $counter counter ($phase)"
+  d=$(fake 3 0)
+  if [[ $phase != after ]]; then
+    invalidate_counter "$d/suspend_stats/$counter" "$kind"
+  fi
+  rm "$d/state"; mkfifo "$d/state"
+  (
+    while [[ $(<"$d/pm_test") != devices ]]; do sleep 0.05; done
+    [[ ! -d $d/suspend_stats/success ]] || rmdir "$d/suspend_stats/success"
+    echo 4 >"$d/suspend_stats/success"
+    if [[ $phase == after ]]; then
+      invalidate_counter "$d/suspend_stats/$counter" "$kind"
+    fi
+    exec cat "$d/state" >/dev/null
+  ) &
+  bg=$!
+  out=$(K114S_SYS_POWER=$d timeout 20 "$here/k114s-sleep-check.sh" pm-test devices 2>&1); rc=$?
+  kill "$bg" 2>/dev/null || true
+  wait "$bg" 2>/dev/null || true
+  if [[ $rc -eq 1 && $out == *"pm_test=devices: write returned 0"* &&
+        $out == *"RESULT: FAIL (invalid suspend_stats counters"* ]]; then
+    ok "$label fails"
+  else
+    bad "$label: rc=$rc $(sed -n '/^RESULT: /p' <<<"$out")"
+  fi
+  [[ $(<"$d/pm_test") == none ]] && ok "pm_test restored with $label" || bad "pm_test left at $(<"$d/pm_test")"
+}
+
+for kind in missing unreadable nonnumeric; do
+  check_invalid_counter fail "$kind" both
+  check_invalid_counter success "$kind" before
+  check_invalid_counter success "$kind" after
+done
+
+# 5. arguments
 "$here/k114s-sleep-check.sh" pm-test core >/dev/null 2>&1; [[ $? -eq 2 ]] && ok "unknown level refused" || bad "unknown level accepted"
 K114S_SYS_POWER= "$here/k114s-sleep-check.sh" nonsense >/dev/null 2>&1; [[ $? -eq 2 ]] && ok "unknown mode refused" || bad "unknown mode accepted"
 if [[ $EUID -ne 0 ]]; then
   "$here/k114s-sleep-check.sh" cycle >/dev/null 2>&1; [[ $? -eq 2 ]] && ok "real /sys/power needs root" || bad "cycle ran without root"
 fi
-out=$("$here/k114s-sleep-check.sh" status 2>&1) && [[ $out == *"suspend_stats:"* ]] && ok "status runs without root" || bad "status"
+d=$(fake 3 0)
+out=$(K114S_SYS_POWER=$d "$here/k114s-sleep-check.sh" status 2>&1) && [[ $out == *"suspend_stats:"* ]] && ok "status runs without root" || bad "status"
 
 [[ $fail -eq 0 ]] && echo "sleep-check test: passed" || echo "sleep-check test: FAILED"
 exit $fail
