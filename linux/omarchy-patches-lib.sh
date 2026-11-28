@@ -193,6 +193,9 @@ three_way() {
   local p=$1 dir=$2 mode=$3 w f from to rc rescue recovery="" state=noop todo=0
   local -a written=()
   w=$(mktemp -d "${TMPDIR:-/tmp}/k114s-omarchy-merge.XXXXXX") || { echo nobase; return; }
+  # The recovery link and its reported path must resolve independently of the working directory.
+  [[ $w == /* ]] || w=$PWD/$w
+  [[ $p == /* ]] || p=$PWD/$p
   merge_sides "$p" "$w"; rc=$?
   if (( rc == 1 )); then echo nobase; rm -rf "$w"; return; fi
   if (( rc == 2 )); then echo badbase; rm -rf "$w"; return; fi
