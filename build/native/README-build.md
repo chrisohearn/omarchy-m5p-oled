@@ -143,11 +143,18 @@ Checks before you report a build:
 
 - `modinfo -F vermagic out/drivers/hid/hid-magicmouse.ko` prints
   `7.3.0-17.v272-4-ARCH SMP preempt mod_unload aarch64` (the running kernel's).
-- `k114s-cmp-modules out` lists the modules whose code or data differ from the installed kernel's
-  (`/usr/lib/modules/<release>`), `NEW` and `GONE` ones included. The baseline answer is three
-  `DIFF(.rodata)` lines: `apple-pmp`, `apple-sep`, `snd-soc-t8152-aop-audio` (Rust build paths).
-  Everything else in your list is your change. It cannot see changes to built-in code: if
-  anything built into `Image` changed, the Image has to be replaced, not just modules.
+- `k114s-cmp-modules out` compares uncompressed AArch64 relocatable modules against
+  `/usr/lib/modules/<release>`. Pass a second directory argument to compare against another
+  module tree. The command lists `NEW`, `GONE`, and the first differing section for each
+  changed module. It compares bytes and ELF relocations in `.text`, `.init.text`, `.exit.text`,
+  `.rodata`, and `.data`, including each relocation's type, offset, addend, and target.
+  Unrelated debug information, BTF, and compiler identification are ignored.
+  An unreadable or invalid input or an LLVM inspection diagnostic makes the command exit nonzero
+  without totals. `SAME` covers the listed sections. Changes to built-in code still require
+  replacing the kernel Image.
+- Run the hardware-free comparator fixture with `bash tests/native/test-cmp-modules.sh`
+  from the repository root. It uses `llvm-mc`, `llvm-readobj`, and `llvm-strip` with
+  synthetic AArch64 objects.
 
 ## QEMU smoke test (emulator evidence only)
 
