@@ -15,6 +15,21 @@ ok "the copy is the stock file plus the guard" "$(head -n 2 "$MY" | sha256sum | 
 ok "the conf points at the copy only, and keeps its software-rendering variables" "$(grep -c -F -- '--config /etc/sddm/hyprland-k114s.lua' "$C") $(grep -c -F -- '--config /usr/share/sddm/hyprland.lua' "$C") $(grep -c 'LIBGL_ALWAYS_SOFTWARE=1' "$C")" "1 0 1"
 ok "the backup is the conf as it was; the stock file is untouched" "$(sum "$C.k114s-greeter-colour.bak") $(sum "$ST")" "$conf0 $stock"
 s1=$(sum "$C")$(sum "$MY"); bash "$S" >/dev/null 2>&1; ok "a second install changes nothing" "$(sum "$C")$(sum "$MY")" "$s1"
+# A failed read can emit enough bytes to match the last usable copy or produce a shorter, installable-looking copy.
+printf -- '-- unread stock tail\n' >> "$ST"
+cat() {
+  if [ "$#" -gt 0 ] && [ "$1" = "${FAIL_STOCK:-}" ]; then
+    head -n "$READ_LINES" "$1"
+    return 1
+  fi
+  command cat "$@"
+}
+export -f cat
+out=$(FAIL_STOCK=$ST READ_LINES=2 bash "$S" --check 2>&1)
+ok "check refuses a partial stock read even when the bytes match the installed Lua" "$? $(sum "$C")$(sum "$MY")" "1 $s1"
+out=$(FAIL_STOCK=$ST READ_LINES=1 bash "$S" --install 2>&1)
+ok "install refuses a partial stock read and preserves both installed files" "$? $(sum "$C")$(sum "$MY")" "1 $s1"
+unset -f cat
 printf -- '-- stock greeter, new version\n' > "$ST"; bash "$S" --check >/dev/null 2>&1; ok "a changed stock file makes --check fail (the copy is stale)" $? 1
 bash "$S" >/dev/null 2>&1; ok "install refreshes the copy from the new stock file" "$(bash "$S" --check >/dev/null 2>&1; echo $?) $(head -n 1 "$MY") $(grep -c ASAHI_M5_BRINGUP "$MY")" "0 -- stock greeter, new version 1"
 printf -- '-- stock greeter\nhl.config({ general = {} })\n' > "$ST"; bash "$S" >/dev/null 2>&1

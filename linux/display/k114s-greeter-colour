@@ -10,9 +10,14 @@ set -u -o pipefail
 r=${K114S_SDDM_ROOT:-}; stock=$r/usr/share/sddm/hyprland.lua; mine=$r/etc/sddm/hyprland-k114s.lua; conf=$r/etc/sddm.conf.d/70-k114s-greeter-software.conf
 S=/usr/share/sddm/hyprland.lua; M=/etc/sddm/hyprland-k114s.lua; bak=$conf.k114s-greeter-colour.bak
 die() { echo "k114s-greeter-colour: $*" >&2; exit 1; }
-want() { cat "$stock"; printf '\n-- K114s DCP boots: Hyprland colour management blanks the OLED (betizzel/omarchy-m5#21)\nif os.getenv("ASAHI_M5_BRINGUP") == "1" then hl.config({ render = { cm_enabled = false } }) end\n'; }
+want() { cat "$stock" && printf '\n-- K114s DCP boots: Hyprland colour management blanks the OLED (betizzel/omarchy-m5#21)\nif os.getenv("ASAHI_M5_BRINGUP") == "1" then hl.config({ render = { cm_enabled = false } }) end\n'; }
+stage_wanted() {
+  rendered=$(mktemp) || die "cannot stage the greeter Lua"
+  trap 'rm -f -- "$rendered"' EXIT
+  want > "$rendered" || die "cannot stage the greeter Lua from $stock"
+}
 pointed() { grep -q -F -- "--config $M" "$conf" 2>/dev/null; }
-installed() { [ -f "$mine" ] && [ "$(want 2>/dev/null | sha256sum)" = "$(sha256sum < "$mine")" ] && pointed && ! grep -q -F -- "--config $S" "$conf"; }
+installed() { [ -f "$mine" ] && cmp -s "$rendered" "$mine" && pointed && ! grep -q -F -- "--config $S" "$conf"; }
 put() { # put FILE: stdin becomes FILE, same mode (644 for a new file), atomically; a failed staging write leaves FILE as it was
   local t; t=$(mktemp "$1.XXXXXX") || exit 1
   cat > "$t" || { rm -f "$t"; die "cannot stage $1 (it is unchanged)"; }
@@ -20,15 +25,18 @@ put() { # put FILE: stdin becomes FILE, same mode (644 for a new file), atomical
   mv "$t" "$1" || { rm -f "$t"; die "cannot write $1"; }
 }
 case ${1:---install} in
-  --check) installed && echo "k114s-greeter-colour: installed ($mine, $conf)" || die "not installed (or the stock $S changed): sudo bash $0" ;;
+  --check)
+    stage_wanted
+    installed && echo "k114s-greeter-colour: installed ($mine, $conf)" || die "not installed (or the stock $S changed): sudo bash $0" ;;
   --install)
     [ -s "$stock" ] || die "no $stock"; [ -f "$conf" ] || die "no $conf (install linux/gpu-desktop/70-k114s-greeter-software.conf first)"
     grep -q -F -- "--config $S" "$conf" || pointed || die "$conf has no --config $S to replace"
+    stage_wanted
     installed && { echo "k114s-greeter-colour: already installed"; exit 0; }
     mkdir -p "$(dirname "$mine")"; [ -e "$bak" ] || cp -p "$conf" "$bak" || die "cannot keep a backup"
-    # put runs in a pipeline subshell: its die ends only that, so every write is checked here (pipefail covers the reader)
+    # put exits on failure; the subshell lets the caller remove a first-install placeholder.
     created=0; [ -e "$mine" ] || { : > "$mine"; created=1; }
-    want | put "$mine" || { [ $created = 0 ] || rm -f "$mine"; exit 1; }
+    (put "$mine") < "$rendered" || { [ $created = 0 ] || rm -f "$mine"; exit 1; }
     sed "s#--config $S#--config $M#g" "$conf" | put "$conf" || exit 1
     installed || die "the guard is not in place after the write"
     echo "k114s-greeter-colour: installed ($mine; $conf points at it, backup $bak); the greeter reads it at its next start" ;;
