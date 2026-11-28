@@ -33,7 +33,7 @@ All under `linux/`, installed to `/usr/local/lib/omarchy-k114s` by `k114s-toolin
 | `k114s-release-check` + `release-criteria.conf`, `kernel-config.required` | is the channel's build of a held package fit for the K114s? |
 | `k114s-release` | release, adopt, trial, retire, Stage 2 switch, abandon, status |
 | `k114s-boot-success` + `.service`, `.timer` | records what each boot came up with |
-| `k114s-modules-cleanup` + `linux-modules-cleanup-k114s-keep.conf` | the stock module cleanup with a keep list |
+| `k114s-modules-cleanup` + `linux-modules-cleanup-k114s-keep.conf` | module cleanup that preserves explicitly kept trees and stops if it cannot read the keep list or determine package ownership |
 | `hooks/pre-refresh-pacman-k114s-holds`, `hooks/post-update-k114s-release-check` | Omarchy user hooks |
 | `k114s-fdt`, `k114s-binscan` | read-only readers of device tree blobs and AArch64 code (the image has no `dtc`) |
 | `holds.default`, `rivals.list`, `protected.list`, `noextract.list`, `extras.list`, `esp-audit-ignore.list`, `release.conf` | data |
