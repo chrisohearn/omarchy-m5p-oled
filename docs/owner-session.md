@@ -24,7 +24,7 @@ Reboot items are only listed, marked FOLDED INTO TRIAL BOOTS: fold them into the
 
 - The power-button press (#70) is offered only if the power-key policy check passes, and both key captures (#43, #44) only if logind `HandleSuspendKey`, `HandleSuspendKeyLongPress`, `HandlePowerKey` and `HandlePowerKeyLongPress` are all `ignore`, Hyprland binds no `XF86Sleep` or suspend/hibernate action, and `hyprctl` answers. The #44 capture also tells you not to press the moon key. Otherwise the step is skipped with the reason.
 - Steps that end the desktop session (the CPU-rendered session in #7 and the Zink retry in #26) are listed after the summary is written, never run in the middle. The Zink retry points at `docs/vulkan-clients.md` "Owner step 2".
-- The summary file is rewritten after every step, and Ctrl-C or a hang-up writes it before exiting, so a killed session still leaves a summary.
+- The summary file is rewritten after every step. Successful results stay provisional until the checklist has been traversed. Skipping or quitting before required steps for an issue leaves it partial if some evidence was recorded. Ctrl-C or a hang-up saves the provisional summary before exiting.
 - Some target issues are closed. A pasted result may need the issue reopened or a comment on it.
 
 ## Log
