@@ -418,6 +418,41 @@ clear_published_uki_stage() {
   # Keep the recovery record until the active trial's directory entry has synced.
   sync "$STATE" && rm -f -- "$PENDING_UKI"
 }
+uki_stage_published() { # the pending record is redundant only for its own published UKI trial
+  [[ -f $PENDING_UKI && -f $TRIAL && $(kv "$TRIAL" kind) == uki && -n $(kv "$TRIAL" id) &&
+     $(kv "$TRIAL" id) == "$(kv "$PENDING_UKI" id)" ]]
+}
+rollback_package_archive() { # DIR PACKAGE: use the same archive for validation and abandon
+  local archive
+  for archive in "$1/packages/$2"-*.pkg.tar.zst; do
+    [[ -f $archive ]] || continue
+    printf '%s\n' "$archive"
+    return 0
+  done
+  return 1
+}
+uki_rollback_ok() { # RECORD: the original manifest validates the files and covers every required archive
+  local dir packages pkg archive
+  dir=$(kv "$1" rollback); packages=$(kv "$1" packages)
+  [[ -n $packages && -d $dir && -s $dir/SHA256SUMS ]] || return 1
+  for pkg in $packages; do
+    archive=$(rollback_package_archive "$dir" "$pkg") && [[ -s $archive ]] &&
+      awk -v path="packages/${archive##*/}" '$2 == path || $2 == "./" path { found = 1 } END { exit !found }' "$dir/SHA256SUMS" ||
+      return 1
+  done
+  (cd -- "$dir" && sha256sum --strict --status -c SHA256SUMS)
+}
+uki_package_versions_ok() { # RECORD: check every package in the record, setting $why on failure
+  local packages pkg version
+  packages=$(kv "$1" packages)
+  [[ -n $packages ]] || { why="the UKI record has no packages"; return 1; }
+  for pkg in $packages; do
+    version=$(awk -v pkg="$pkg" '$1 == "package_version" && $2 == pkg {
+      count++; if (NF == 3) version = $3
+    } END { if (count == 1) print version }' "$1") && [[ -n $version ]] || { why="the UKI record has no exact version for $pkg"; return 1; }
+    [[ $(installed_version "$pkg") == "$version" ]] || { why="$pkg is no longer at $version"; return 1; }
+  done
+}
 pending_uki_matches() { # exact package set, independent of CLI argument order
   [[ $(printf '%s\n' "$@" | LC_ALL=C sort -u) == "$(kv "$PENDING_UKI" packages | tr ' ' '\n' | LC_ALL=C sort -u)" ]]
 }
@@ -427,7 +462,7 @@ pending_uki_note() {
   note "UKI staging pending: $*. Keep the proven entry. See $dir/pacman.log; rollback: sudo k114s-release abandon"
 }
 finish_uki_stage() { # caller holds the boot partition lock
-  local conf std rel pkg version index known_index image_hash alias= dir record
+  local conf std rel index known_index image_hash alias= dir record
   conf=$(limine_conf); std=$(kv "$PENDING_UKI" uki); rel=$(kv "$PENDING_UKI" kernel_release)
   dir=$(kv "$PENDING_UKI" rollback)
   if [[ $(boot_id) == "$(kv "$PENDING_UKI" boot_id)" ]]; then alias=$(kv "$PENDING_UKI" booted_uki); fi
@@ -444,10 +479,9 @@ finish_uki_stage() { # caller holds the boot partition lock
   known_index=$(uki_menu_entry "$conf" "$(kv "$KNOWN" uki)") &&
     { [[ $(limine_default_index "$conf") == "$known_index" ]] || limine_set_default "$conf" "$known_index"; } ||
     { pending_uki_note "could not establish the proven entry as the default"; return 0; }
-  while read -r pkg version; do
-    [[ $(installed_version "$pkg") == "$version" ]] ||
-      { pending_uki_note "$pkg is no longer at $version"; return 0; }
-  done < <(sed -n 's/^package_version //p' "$PENDING_UKI")
+  uki_package_versions_ok "$PENDING_UKI" || { pending_uki_note "$why"; return 0; }
+  uki_rollback_ok "$PENDING_UKI" ||
+    { pending_uki_note "rollback set $dir is unavailable or failed verification"; return 0; }
   image_hash=$(sum "$ESP/$std") || image_hash=
   if [[ ! $rel =~ ^[A-Za-z0-9._+-]+$ || -z $image_hash || $image_hash == "$(sum "$dir/esp/$std" || true)" ]] ||
       ! uki_matches_kernel "$ESP/$std" "$ROOT/usr/lib/modules/$rel/vmlinuz" "$rel" ||
@@ -785,14 +819,25 @@ write_known() { # write_known SOURCE STAGE2_REL STAGE2_SHA CONFIGURED_SHA: the t
   mv -f "$KNOWN.new" "$KNOWN"
 }
 advance() { # move a trial forward: prove it from the boot records; retire on a later run
-  local explicit=${1:-0} count need
+  local explicit=${1:-0} count need kind
   [[ -f $TRIAL ]] || return 0
+  kind=$(kv "$TRIAL" kind)
+  # Historical UKI trials have neither the release nor a package-version list.
+  if [[ $kind == uki ]] && { [[ -n $(kv "$TRIAL" kernel_release) ]] || grep -q '^package_version ' "$TRIAL"; }; then
+    uki_package_versions_ok "$TRIAL" || { note "UKI trial waits: $why"; return 0; }
+  fi
+  if uki_stage_published; then
+    uki_rollback_ok "$TRIAL" ||
+      { pending_uki_note "rollback set $(kv "$TRIAL" rollback) is unavailable or failed verification"; return 0; }
+    clear_published_uki_stage ||
+      { pending_uki_note "could not clear the pending record after saving the trial. Fix the write error and retry"; return 0; }
+  fi
   count=$(trial_boots)
   if [[ -z $(kv "$TRIAL" proven) ]]; then
     if ((count >= 1)); then
       echo "proven $(now)" >> "$TRIAL"
       note "the boot chain on trial ($(kv "$TRIAL" packages)) has a recorded successful boot. The old one is retired on a later run"
-    elif [[ $(kv "$TRIAL" kind) == stage2 ]]; then
+    elif [[ $kind == stage2 ]]; then
       stage2_trial_note
     else
       local std conf index rel
@@ -807,7 +852,7 @@ advance() { # move a trial forward: prove it from the boot records; retire on a 
     fi
     return 0
   fi
-  if [[ $(kv "$TRIAL" kind) == stage2 && $(booted_stage2) != "$STAGE2_TRY_REL" ]]; then
+  if [[ $kind == stage2 && $(booted_stage2) != "$STAGE2_TRY_REL" ]]; then
     # After an interrupted promotion the next boot can use the candidate at the configured path.
     if [[ $(booted_stage2) != "$STAGE2_REL" ]] || ! running_trial; then
       stage2_trial_note
@@ -988,11 +1033,14 @@ cmd_abandon() {
     [[ $(sum "$ESP/$STAGE2_REL") == "$(kv "$record" configured_stage2_sha256)" ]] || warn "$STAGE2_REL is not the file the trial began with; see: k114s-release status"
     mkdir -p "$ETC"; kv "$record" configured_stage2_sha256 > "$FROZEN"
   else
+    if uki_stage_published; then
+      uki_rollback_ok "$record" || die "rollback set $dir is unavailable or failed verification"
+      clear_published_uki_stage || die "could not clear the pending UKI record. Fix the write error and retry"
+    fi
     packages=$(kv "$record" packages)
     local files=()
     for package in $packages; do
-      archive=$(ls "$dir"/packages/"$package"-*.pkg.tar.zst 2>/dev/null | head -n 1 || true)
-      [[ -f $archive ]] || die "no archive of $package in $dir"
+      archive=$(rollback_package_archive "$dir" "$package") || die "no archive of $package in $dir"
       files+=("$archive"); lines+=("install $package"); holds hold "$package" >/dev/null
     done
     # The old kernel's module tree was put back by kernel-modules-hook when the new kernel was
@@ -1197,10 +1245,6 @@ mkdir -p "$STATE" "$VAR/rollback"
 exec 9> "$STATE/.lock"
 flock -n 9 || die "another k114s-release is running"
 trap 'permit_clear' EXIT
-# A crash after publishing the active trial can leave its already-consumed staging record.
-if [[ -f $TRIAL && -f $PENDING_UKI && $(kv "$TRIAL" id) == "$(kv "$PENDING_UKI" id)" ]]; then
-  clear_published_uki_stage || die "could not clear the pending UKI record. Fix the write error and retry"
-fi
 case $command in
   auto)
     advance 0

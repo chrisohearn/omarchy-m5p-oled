@@ -171,9 +171,12 @@ verification, `k114s-release status` shows a pending UKI stage and the original 
 Read `pacman.log` in that set and fix the rebuild error. Run `sudo limine-mkinitcpio linux-aurora`
 to rebuild only the standard image. Then run the `sudo k114s-release release ...` command listed
 in the pending message, or run `sudo k114s-release auto` if automatic boot releases are enabled.
-The retry checks the same package versions and reuses the original rollback set. If publishing
-the trial record fails, fix the write error and retry the release. Wait for the trial entry
-to be reported before choosing it at a restart.
+The retry checks the recorded package versions and verifies the original rollback set before
+publishing the trial. If the set is missing or a checksum fails, restore it at the recorded
+path before retrying. If publishing the trial record fails, fix the write error and retry the
+release. Once the trial is recorded, the tool checks the recorded package versions again
+before advising a restart. If they have changed, resolve the mismatch or use
+`sudo k114s-release abandon` to recover from the original set.
 
 `k114s-release abandon` gives up a trial or pending UKI stage: the old packages come back from the rollback set's
 archives as a pacman transaction (the saved module folder is handed back to its package with

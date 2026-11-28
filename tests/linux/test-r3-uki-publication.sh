@@ -166,4 +166,59 @@ ok "direct release retains the rollback when publication fails after pacman" \
 out=$(run release linux-aurora)
 ok "healthy named retry records the trial with no repeated transaction" \
   "$? $(test -e "$state/pending-uki"; echo $?) $(today_roll "$state/trial") $(wc -l < "$r/transactions") $(grep -c 'ADDITIONAL boot entry' <<< "$out")" "0 1 $rollback 1 1"
+# Losing the original recovery set must block a rebuilt candidate before it becomes a trial.
+r=$BASE/lost-rollback; fake_root "$r"; state=$r/var/lib/omarchy-k114s/release
+run mark-known-good >/dev/null
+touch "$r/fail-hook"
+out=$(run auto)
+pending=$(sum "$state/pending-uki"); rollback=$(today_roll "$state/pending-uki")
+python3 -I "$T/mkuki.py" "$r/usr/lib/modules/$NEW/vmlinuz" "$NEW" "$r/boot/efi/$STANDARD"
+mv -- "$rollback" "$rollback.aside"
+out=$(run release linux-aurora)
+ok "missing rollback blocks publication of a healthy rebuilt UKI" \
+  "$(failed_without_advice 'rollback set.*unavailable'; echo $?) $(sum "$state/pending-uki") $(test -e "$state/trial"; echo $?)" "0 $pending 1"
+mv -- "$rollback.aside" "$rollback"
+archive_old=$rollback/packages/linux-aurora-1-1.pkg.tar.zst
+cp "$archive_old" "$r/old-archive"
+printf 'bad data\n' >> "$archive_old"
+out=$(run auto)
+ok "corrupt rollback archive blocks automatic publication of the candidate" \
+  "$(failed_without_advice 'rollback set.*unavailable'; echo $?) $(sum "$state/pending-uki") $(test -e "$state/trial"; echo $?)" "0 $pending 1"
+cp "$r/old-archive" "$archive_old"
+out=$(run release linux-aurora)
+ok "restoring the original rollback lets release finish without another transaction" \
+  "$(verified_roll "$rollback"; echo $?) $(today_roll "$state/trial") $(test -e "$state/pending-uki"; echo $?) $(wc -l < "$r/transactions") $(grep -c 'ADDITIONAL boot entry' <<< "$out")" "0 $rollback 1 1 1"
+
+# If the final pending deletion failed, neither CLI may discard recovery metadata or
+# advise booting the old candidate while the installed package version has changed.
+r=$BASE/version-drift; fake_root "$r"; state=$r/var/lib/omarchy-k114s/release
+run mark-known-good >/dev/null
+out=$(BLOCK_REMOVE=pending-uki run auto)
+pending=$(sum "$state/pending-uki"); trial=$(sum "$state/trial")
+db=$r/var/lib/pacman/local/linux-aurora-2-1/desc
+sed -i 's/^2-1$/3-1/' "$db"
+for command in auto 'release linux-aurora'; do
+  read -ra args <<< "$command"
+  out=$(run "${args[@]}")
+  ok "$command suppresses stale trial advice and retains both records after package drift" \
+    "$(failed_without_advice 'linux-aurora is no longer at 2-1'; echo $?) $(sum "$state/pending-uki") $(sum "$state/trial") $(wc -l < "$r/transactions")" "0 $pending $trial 1"
+done
+sed -i 's/^3-1$/2-1/' "$db"
+rollback=$(today_roll "$state/trial")
+mv -- "$rollback" "$rollback.aside"
+out=$(run auto)
+ok "interrupted publication retains both records while the rollback set is unavailable" \
+  "$(failed_without_advice 'rollback set.*unavailable'; echo $?) $(sum "$state/pending-uki") $(sum "$state/trial")" "0 $pending $trial"
+mv -- "$rollback.aside" "$rollback"
+out=$(run auto)
+ok "matching package evidence again permits safe cleanup and verified trial advice" \
+  "$(test -e "$state/pending-uki"; echo $?) $(sum "$state/trial") $(grep -ci 'restart and choose' <<< "$out") $(wc -l < "$r/transactions")" "1 $trial 1 1"
+: > "$r/notifications"
+sed -i 's/^2-1$/3-1/' "$db"
+out=$(run release linux-aurora)
+ok "new-format active trial checks the recorded package version after cleanup" \
+  "$(failed_without_advice 'linux-aurora is no longer at 2-1'; echo $?) $(sum "$state/trial")" "0 $trial"
+sed -i '/^kernel_release /d; /^package_version /d' "$state/trial"
+out=$(run release linux-aurora)
+ok "historical trial without recorded versions retains its existing advice" "$(grep -ci 'restart and choose' <<< "$out")" 1
 finish "UKI record publication"
