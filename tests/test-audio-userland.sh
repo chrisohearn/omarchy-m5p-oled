@@ -354,7 +354,9 @@ I=$W/undo-after-write-failure; mk "$I"
 mkdir "$W/failed-install-bin"
 cat >"$W/failed-install-bin/install" <<'SH'
 #!/bin/bash
-[[ ${!#} != "$FAILED_AUDIO_PATH" ]] || exit 1
+case ${!#} in
+  "$FAILED_AUDIO_PATH"|"$FAILED_AUDIO_PATH".k114s-stage.*/replacement) exit 1 ;;
+esac
 exec "$REAL_INSTALL" "$@"
 SH
 chmod +x "$W/failed-install-bin/install"
@@ -366,6 +368,20 @@ cp "$W/original-jack" "$I/$jack_path"
 rm "$I/usr/share/alsa/ucm2/conf.d/macaudio/cs42l84/HiFi-jack.conf"
 [ "$(rc_of inst)" = 1 ] && [ "$(rc_of inst --undo)" = 0 ] && cmp -s "$W/original-jack" "$I/$jack_path" &&
   ok "install: --undo preserves a profile created after a failed write" || no "install: --undo deleted an unowned profile after a failed write"
+
+I=$W/replace-original-after-write-failure; mk "$I"
+cp "$W/original-jack" "$I/$jack_path"; chmod 640 "$I/$jack_path"
+[ "$(REAL_INSTALL=$real_install PATH="$W/failed-install-bin:$PATH" \
+  FAILED_AUDIO_PATH="$I/$jack_path" rc_of inst)" = 1 ] &&
+  cmp -s "$W/original-jack" "$I/$jack_path" && [ "$(stat -c %a "$I/$jack_path")" = 640 ] &&
+  [ ! -e "$I/$jack_path.k114s-orig" ] &&
+  ok "install: a failed replacement leaves the active jack profile and mode intact" ||
+  no "install: failed replacement changed or removed the original active jack profile"
+[ "$(rc_of inst)" = 0 ] && cmp -s "$A/ucm2/macaudio-k114.conf" "$I/$jack_path" &&
+  [ "$(rc_of inst --undo)" = 0 ] && cmp -s "$W/original-jack" "$I/$jack_path" &&
+  [ "$(stat -c %a "$I/$jack_path")" = 640 ] &&
+  ok "install: retry followed by undo restores the original jack profile and mode" ||
+  no "install: retry and undo failed to restore the original jack profile and mode"
 
 # refusals
 I=$W/i3; mk "$I"; mkdir -p "$I/proc/device-tree/sound/dai-link@0"; printf 'apple,j714-macaudio\0apple,macaudio\0' > "$I/proc/device-tree/sound/compatible"

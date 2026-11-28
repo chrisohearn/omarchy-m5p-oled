@@ -37,7 +37,7 @@ SH
   chmod +x "$r/systemctl"
   printf 'default_entry: 1\n/Omarchy\n  protocol: efi\n  path: boot():/EFI/Linux/a.efi\n' > "$r/esp/limine.conf"; echo x > "$r/esp/EFI/Linux/a.efi"
 }
-ls_() { r=$1; shift; K114S_ROOT=$W/$r K114S_STATE=$W/$r/state K114S_EFIVARS=$W/$r/efivars K114S_SYSTEMCTL=$W/$r/systemctl K114S_BOOTID=${BOOT:-boot2} sh "$D/k114s-lid-sleep" "$@" 2>&1; }   # the tool in fake root $r
+ls_() { r=$1; shift; K114S_ROOT=$W/$r K114S_STATE=$W/$r/state K114S_EFIVARS=$W/$r/efivars K114S_SYSTEMCTL=$W/$r/systemctl K114S_BOOTID=${BOOT:-boot2} sh "${LID_SLEEP_TOOL:-$D/k114s-lid-sleep}" "$@" 2>&1; }   # the tool in fake root $r
 inst() { ls_ "$1" install; }
 reboot() { rm -rf "$W/$1/run"; mkdir -p "$W/$1/run/systemd"; }                 # /run is empty after a reboot
 sysst() { K114S_ROOT=$W/$1 "$W/$1/systemctl" is-enabled suspend.target hibernate.target hybrid-sleep.target suspend-then-hibernate.target 2>&1 | tr '\n' ' '; }
@@ -108,6 +108,89 @@ ok "undo: the gate is gone" "$(ls $W/a/etc/systemd/system/$GATE $W/a/etc/systemd
 ok "undo: no 40 drop-in is left" "$(ls $W/a/run/systemd/sleep.conf.d $W/a/run/systemd/logind.conf.d 2>/dev/null | grep -c 40-k114s)" 0
 ok "undo: the tool and its copies are removed from the library folder" "$(ls $W/a/usr/local/lib/omarchy-k114s)" ""
 ok "undo: the two 30 drop-ins stay" "$(ls $W/a/etc/systemd/sleep.conf.d $W/a/etc/systemd/logind.conf.d | grep -c 30-k114s-r3a-trial.conf)" 2
+
+# A backup copy can fail after writing bytes. Retry, then use the installed wrapper to undo.
+mk backup-retry
+L=$r/usr/local/lib/omarchy-k114s
+helper=$L/k114s-boot-once
+backup=$helper.before-lid-sleep
+mkdir -p "$L" "$r/bin"
+printf '#!/bin/sh\nprintf "prior boot helper\\n"\n' > "$r/original-helper"
+install -m751 "$r/original-helper" "$helper"
+cat > "$r/bin/cp" <<'SH'
+#!/bin/sh
+if [ "$1" = -p ] && [ "$2" = "$K114S_ROOT/usr/local/lib/omarchy-k114s/k114s-boot-once" ]; then
+  head -n 1 "$2" > "$3"
+  exit 1
+fi
+exec "$REAL_CP" "$@"
+SH
+chmod +x "$r/bin/cp"
+out=$(REAL_CP=$(command -v cp) PATH="$r/bin:$PATH" inst backup-retry)
+ok "partial backup copy: install fails" "$?" 1
+ok "partial backup copy: original helper stays active" "$(cmp -s "$r/original-helper" "$helper"; echo $?)" 0
+ok "partial backup copy: original helper mode stays intact" "$(find "$helper" -perm 0751 -print)" "$helper"
+ok "partial backup copy: no backup is published" "$(test -e "$backup"; echo $?)" 1
+ok "partial backup copy: staging is removed" "$(find "$L" -name '.lid-sleep-backup.*' -print)" ""
+ok "partial backup copy: all targets stay masked" "$(sysst backup-retry)" "masked masked masked masked "
+ok "backup retry: install succeeds" "$(inst backup-retry >/dev/null; echo $?)" 0
+ok "backup retry: the new helper is installed" "$(cmp -s "$D/k114s-boot-once" "$helper"; echo $?)" 0
+ok "backup retry: installed wrapper undoes installation" "$(LID_SLEEP_TOOL="$L/k114s-lid-sleep" ls_ backup-retry undo >/dev/null; echo $?)" 0
+ok "backup retry: undo restores exact helper bytes" "$(cmp -s "$r/original-helper" "$helper"; echo $?)" 0
+ok "backup retry: undo restores exact helper mode" "$(find "$helper" -perm 0751 -print)" "$helper"
+
+# An aborted first install must leave an independently installed helper eligible for backup on retry.
+mkdir -p "$W/fail-install-bin"
+cat > "$W/fail-install-bin/install" <<'SH'
+#!/bin/sh
+case "$FAIL_STEP:$1:$2" in
+  config:-m644:*/sleep-30-k114s-r3a-trial.conf | stage:-m755:*/k114s-boot-once) exit 1 ;;
+esac
+exec "$REAL_INSTALL" "$@"
+SH
+cat > "$W/fail-install-bin/mv" <<'SH'
+#!/bin/sh
+if [ "$FAIL_STEP" = publish ] && [ "$3" = "$K114S_ROOT/usr/local/lib/omarchy-k114s/k114s-boot-once" ]; then
+  exit 1
+fi
+exec "$REAL_MV" "$@"
+SH
+chmod +x "$W/fail-install-bin/install" "$W/fail-install-bin/mv"
+cp "$D/k114s-boot-once" "$W/independent-helper"
+printf '\n# Independently installed helper.\n' >> "$W/independent-helper"
+for step in config stage publish; do
+  mk "abort-$step"
+  L=$r/usr/local/lib/omarchy-k114s
+  helper=$L/k114s-boot-once
+  out=$(REAL_INSTALL=$(command -v install) REAL_MV=$(command -v mv) FAIL_STEP=$step PATH="$W/fail-install-bin:$PATH" inst "abort-$step")
+  ok "$step failure: first install fails" "$?" 1
+  ok "$step failure: no helper or absence marker was left" "$(test ! -e "$helper" && test ! -e "$L/lid-sleep/boot-once-was-absent"; echo $?)" 0
+  install -m751 "$W/independent-helper" "$helper"
+  ok "$step failure: healthy retry succeeds" "$(inst "abort-$step" >/dev/null; echo $?)" 0
+  ok "$step failure: installed wrapper undoes the retry" "$(LID_SLEEP_TOOL="$L/k114s-lid-sleep" ls_ "abort-$step" undo >/dev/null; echo $?)" 0
+  ok "$step failure: undo restores independent helper bytes" "$(cmp -s "$W/independent-helper" "$helper"; echo $?)" 0
+  ok "$step failure: undo restores independent helper mode" "$(find "$helper" -perm 0751 -print 2>/dev/null)" "$helper"
+done
+
+mk legacy-backup
+L=$r/usr/local/lib/omarchy-k114s
+mkdir -p "$L"
+install -m755 "$D/k114s-boot-once" "$L/k114s-boot-once"
+install -m751 "$W/backup-retry/original-helper" "$L/k114s-boot-once.before-lid-sleep"
+ok "legacy backup: reinstall succeeds" "$(inst legacy-backup >/dev/null; echo $?)" 0
+ok "legacy backup: installed wrapper undoes installation" "$(LID_SLEEP_TOOL="$L/k114s-lid-sleep" ls_ legacy-backup undo >/dev/null; echo $?)" 0
+ok "legacy backup: undo restores the earlier helper" "$(cmp -s "$W/backup-retry/original-helper" "$L/k114s-boot-once"; echo $?)" 0
+ok "legacy backup: undo preserves the earlier mode" "$(find "$L/k114s-boot-once" -perm 0751 -print)" "$L/k114s-boot-once"
+
+mk unknown-backup
+L=$r/usr/local/lib/omarchy-k114s
+ok "unknown backup: initial install succeeds" "$(inst unknown-backup >/dev/null; echo $?)" 0
+ln -s "$W/backup-retry/original-helper" "$L/k114s-boot-once.before-lid-sleep"
+ok "unknown backup: reinstall refuses a symlink" "$(inst unknown-backup >/dev/null; echo $?)" 1
+ok "unknown backup: installed wrapper refuses to restore the symlink" "$(LID_SLEEP_TOOL="$L/k114s-lid-sleep" ls_ unknown-backup undo >/dev/null; echo $?)" 1
+ok "unknown backup: the symlink stays intact" "$(readlink "$L/k114s-boot-once.before-lid-sleep")" "$W/backup-retry/original-helper"
+ok "unknown backup: the active helper still matches the installed version" "$(cmp -s "$D/k114s-boot-once" "$L/k114s-boot-once"; echo $?)" 0
+
 mk c; ls_ c install >/dev/null; ls_ c undo >/dev/null; ls_ c install >/dev/null
 ok "install, undo, install again: open" "$(sysst c)" "static masked masked masked "
 touch $W/c/logind-up; : > $W/c/hups; ls_ c close >/dev/null; ok "close by hand HUPs a running logind" "$(wc -l < $W/c/hups | tr -d ' ')" 1
