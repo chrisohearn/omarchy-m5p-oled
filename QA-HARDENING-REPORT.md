@@ -22,7 +22,7 @@ inputs and temporary replicas for testing.
 | Kernel package identities and promotion | Coordinate with #292 and #305 |
 | Physical boot, firmware, and peripherals | Owner acceptance outstanding |
 
-Completed qualifying issues: 5 P1. Completed architecture batches: 0.
+Completed qualifying issues: 8 P1. Completed architecture batches: 0.
 
 ## Baseline
 
@@ -53,9 +53,13 @@ the starting revision.
 | #312 · Native Aura source verification | P1, verified and closed | #317, exact head `e16cae22fd50c4cc51f15406c34f96efaba07de1` passed hosted CI and independent review. The synthetic Git fixture passed on merge `2a232470818fff7a3b283c77a86a0af8f3612a8a`. |
 | #315 · Pre-install backup | P1, verified and closed | #318, exact head `07e8ea2ac0eb70f67dd7f4f69e24c225d3187c34` passed hosted CI and independent review. Merge `1bad78fbfc72712427e9bed585446eb0d0f374d2`. The installer suite passed 73 assertions on the combined wave. |
 | #316 · Rollback space accounting | P1, verified and closed | #319, exact head `ac735c0d2730eebffe20d8a7bfb0f6d752c1045c` passed hosted CI and independent review. The guard suite passed 189 assertions on merge `0037cc53dd3130b4e13e33b3a4756d6ce159fefc`. |
-| #313 · Limine menu publication | P1, in progress | The release fixture reproduced an intermediate menu, overwritten backup on retirement retry, and a partially applied `forget-image`. |
-| #314 · Extras restore retry | P1, in review | #320. The sandboxed pacman fixture reproduced false success after an archive member could not be restored. |
-| #321 · Native download retry | P1, in progress | A synthetic transfer left a partial database file. Exit 18 on the first call became a permanent cache hit on the retry. |
+| #313 · Limine menu publication | P1, verified and closed | #322, exact head `0698085304e698942b643e97257fd98a098f11bf` passed CI and independent review. The merged release suite passed 172 assertions at `9d28c0dceba915d6b98ed346631676d1f2ea3830`. |
+| #314 · Extras restore retry | P1, verified and closed | #320, exact head `57f8f70655c603efb97489060b1d095c468dcf69` passed CI and independent review. The merged pacman replica passed 205 assertions at `5cec9743e76e89f24016b6f89192103859110797`. |
+| #321 · Native download retry | P1, verified and closed | #323, exact head `d918d24101e416893427a7962daf031d4db78722` passed CI and independent review. The focused synthetic cache suite passed on merge `af72cd6cea673cebf91180897799aa772125307f`. |
+| #324 · Recoverable ESP recognition | P1, merged | #327, exact head `63d71b25ac5a96c223dcdcec94883ce90a2d6771` passed hosted CI and independent review. |
+| #325 · Repair space | P1, in progress | A repair plan with inadequate reclaimable space could remove an old UKI before failing to write its replacement. |
+| #326 · Stale repair default | P1, in progress | A saved menu entry could be selected even when its UKI did not exist. |
+| #328 · Stage 2 recovery guidance | P1, in progress | Release output promised a watchdog restart although the recorded K114s trial required a physical power cycle. |
 
 The synthetic macOS interruption confirmed that `rollback all` refuses
 while the original boot menu still lacks the new entry. `rollback stage2`
@@ -79,3 +83,8 @@ r3f/r3g package identity mismatch.
   report their original trial package names. The documented promoted pair
   uses the opposite slots. The #292 correction and common slot mapping will
   need integration against the packaging hunks in #305.
+
+The historical FAT32 fixtures require an owner-provided ESP snapshot and repair
+bundle. The nightly post-update path also depends on a private script. The
+sprint covers synthetic behavior and source review for these paths. Physical
+watchdog qualification, installation and device checks remain with the owner.
