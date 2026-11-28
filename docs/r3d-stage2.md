@@ -72,6 +72,7 @@ The pre-trial tree `8258c8a8` differed from the rebuild using its recorded input
 
 The pre-trial Stage 2 `d1254de6` was Aura `1.0.0b13` (omacom/m1n1 `703a0a92`, the omacom package) plus `8258c8a8` plus
 the U-Boot trailer. The byte-identical rebuild confirmed the `build/make-stage2.sh` layout.
+The assembler requires `apple,k114s` in the root node's `compatible` list before replacing its output.
 
 Aura `v1.0.0b15` (aurora-silicon/aura, tagged 2026-11-22) was built from the tag with the package's flags:
 `make RELEASE=1 CHAINLOADING=1 ESP_STAGE2=1 USE_CLANG=1`, rust 1.99.0, the Omarchy logos. The result was `788277b6…`,

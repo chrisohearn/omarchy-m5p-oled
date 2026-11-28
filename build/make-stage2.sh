@@ -15,7 +15,12 @@ magic=$(od -An -tx1 -N4 "$dtb" | tr -d ' \n')
 [ "$magic" = d00dfeed ] || { echo "make-stage2: $dtb is not a device tree blob" >&2; exit 1; }
 size=$(od -An -tu1 -j4 -N4 "$dtb" | awk '{print (($1*256+$2)*256+$3)*256+$4}')
 [ "$size" -eq "$(stat -c %s "$dtb")" ] || { echo "make-stage2: $dtb is not exactly one device tree" >&2; exit 1; }
-grep -aq 'apple,k114s' "$dtb" || { echo "make-stage2: $dtb is not an apple,k114s tree" >&2; exit 1; }
+here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+if ! nodes=$("$here/../linux/k114s-fdt" "$dtb" find compatible:apple,k114s) ||
+   ! printf '%s\n' "$nodes" | grep -Fxq /; then
+  echo "make-stage2: $dtb does not identify apple,k114s at the root" >&2
+  exit 1
+fi
 tmp=$(mktemp "$out.XXXXXX"); trap 'rm -f "$tmp"' EXIT
 { cat "$m1n1"; cat "$dtb"; gzip -c "$uboot"; } > "$tmp"
 total=$(stat -c %s "$tmp")
