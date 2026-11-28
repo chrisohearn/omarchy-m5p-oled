@@ -8,7 +8,7 @@
 #   macos-junk   .Spotlight-V100 and .Trashes: macOS index and trash folders, nothing reads them (~1.5 MB)
 #   m1n1-old     m1n1/boot.bin.old: update-m1n1's copy of the previous loader bundle; the Mac boots m1n1/boot-ctxr.bin (~10 MB)
 # Not installed by anything and not run by any hook. Needs root (the ESP is root-only). The kernel images, the firmware, the Stage 2
-# files and the repair bundle are not items and cannot be named. A stop leaves the ESP as it was.
+# files and the repair bundle are not items and cannot be named. Backup failures stop before deletion.
 # Test hooks (K114S_TEST=1 only): K114S_ROOT redirects every path; K114S_NO_MOUNTCHECK skips the mountpoint test.
 set -u
 root=; [ -z "${K114S_TEST:-}" ] || root=${K114S_ROOT:-}
@@ -83,9 +83,13 @@ echo "note: with linux-aurora's and linux-k114s's boot images both on the partit
 [ "$apply" = 1 ] || { echo "dry run: nothing was changed. Run with --apply to back up and delete."; exit 0; }
 [ -n "$chosen" ] || stop "nothing to do"
 
-bk=$root/var/lib/k114s-recovery/esp-trim-$(date +%Y%m%d-%H%M%S)
-case $(readlink -f "$bk") in "$(readlink -f "$esp")"/*) stop "the backup folder would be on the ESP" ;; esac
-mkdir -p "$bk/files" || stop "cannot make $bk"
+backup_root=$root/var/lib/k114s-recovery
+backup_path=$(readlink -m -- "$backup_root") || stop "cannot resolve the backup folder"
+esp_path=$(readlink -f -- "$esp") || stop "cannot resolve the ESP"
+case $backup_path in "$esp_path" | "$esp_path"/*) stop "the backup folder would be on the ESP" ;; esac
+mkdir -p -- "$backup_path" || stop "cannot make $backup_path"
+bk=$(mktemp -d "$backup_path/esp-trim-$(date +%Y%m%d-%H%M%S).XXXXXX") || stop "cannot make a backup in $backup_path"
+mkdir -- "$bk/files" || stop "cannot make $bk/files"
 avail=$(df -B1 --output=avail "$bk" | tail -n 1 | tr -d ' ')
 [ "$avail" -ge $((total + 52428800)) ] || stop "the backup folder has too little room ($avail bytes free, $total needed plus 50 MiB)"
 for i in $chosen; do
@@ -94,9 +98,19 @@ for i in $chosen; do
     mkdir -p "$bk/files/$(dirname "$p")"; cp -a "$esp/$p" "$bk/files/$p" || stop "backup of $p failed; the ESP is unchanged ($bk)"
   done
 done
-( cd "$bk/files" && find . -type f | sed 's#^\./##' | sort | xargs -r -d '\n' sha256sum > ../SHA256SUMS ) || stop "cannot hash the backup; the ESP is unchanged"
-# the backup must match the live files before anything is deleted
-( cd "$esp" && sha256sum -c --quiet "$bk/SHA256SUMS" ) || stop "the backup does not match the ESP files; the ESP is unchanged ($bk)"
+manifest=$(mktemp "$bk/SHA256SUMS.XXXXXX") || stop "cannot stage the checksum manifest; the ESP is unchanged ($bk)"
+if ! (set -o pipefail; cd "$bk/files" && find . -type f | sed 's#^\./##' | sort | xargs -r -d '\n' sha256sum --) > "$manifest"; then
+  rm -f -- "$manifest"
+  stop "cannot hash the backup; the ESP is unchanged ($bk)"
+fi
+if ! (cd "$esp" && sha256sum -c --quiet "$manifest"); then
+  rm -f -- "$manifest"
+  stop "the backup does not match the ESP files; the ESP is unchanged ($bk)"
+fi
+if ! mv -fT -- "$manifest" "$bk/SHA256SUMS"; then
+  rm -f -- "$manifest"
+  stop "cannot publish the checksum manifest; the ESP is unchanged ($bk)"
+fi
 for i in $chosen; do for p in $(paths "$i"); do
   rm -rf -- "${esp:?}/$p" || stop "delete of $p failed; the ESP may be partly trimmed. Undo: $0 --restore $bk"
 done; done

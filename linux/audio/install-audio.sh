@@ -157,6 +157,22 @@ remove_pairs() {
     fi
   done
 }
+put_file() (
+  local src=$1 file=$2 fmode=$3 keep_original=$4
+  local stage backup=$file.k114s-orig
+  stage=$(mktemp -d -- "$file.k114s-stage.XXXXXX") || return 1
+  trap 'rm -r -- "$stage" </dev/null' EXIT
+  install -T -m "$fmode" -- "$src" "$stage/replacement" || return 1
+  if [[ $keep_original == 1 ]] && path_exists "$file" && ! path_exists "$backup"; then
+    [[ -f $file || -L $file ]] || return 1
+    cp -aT -- "$file" "$stage/original" &&
+      mv -nT -- "$stage/original" "$backup" &&
+      ! path_exists "$stage/original" || return 1
+    say "kept the existing $file as $backup"
+  fi
+  mv -fT -- "$stage/replacement" "$file"
+)
+
 # put the files of one list (stdin) in place
 put_pairs() {
   local group=$1 src dst fmode file backup keep_original mark_created
@@ -176,13 +192,9 @@ put_pairs() {
       keep_original=0
       mark_created=1
     fi
-    if [[ $keep_original == 1 ]] && path_exists "$file" && ! path_exists "$backup"; then
-      [[ -f $file || -L $file ]] || die "cannot back up $dst: expected a file or symlink"
-      mv -T -- "$file" "$backup"
-      say "kept the existing $dst as $dst.k114s-orig"
-    fi
     mkdirs "$(dirname "$file")"
-    install -T -m "$fmode" "$HERE/$src" "$file"
+    put_file "$HERE/$src" "$file" "$fmode" "$keep_original" ||
+      die "cannot prepare or publish $dst"
     if ((mark_created)); then printf '%s\n' "$dst" >> "$CREATED_AUDIO"; fi
     say "installed $dst"
   done
