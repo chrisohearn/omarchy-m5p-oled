@@ -53,14 +53,52 @@ if [[ -f $SRC/$BOOT_SCREEN_PATCH || -f $SRC/$INITCPIO_PATCH ]]; then
   needs_boot_guard=true
   [[ -f $HERE/${BOOT_GUARD##*/} ]] || die "the Limine pre-build guard is missing; nothing changed"
 fi
+
+# Stage beside the installed files so publishing needs renames, with replacement copies and mode
+# changes finished before migration or reversal touches the old set.
+stage_dir() { mkdir -p -- "$1" && mktemp -d "$1/.refresh.XXXXXX"; }
+cleanup_staging() {
+  local dir
+  for dir in "$patch_stage" "$lib_stage" "$hook_stage" "$guard_stage"; do
+    [[ -n $dir ]] || continue
+    chmod -R u+rwX -- "$dir" || true
+    rm -rf -- "$dir" </dev/null
+  done
+}
+patch_stage= lib_stage= hook_stage= guard_stage=
+trap cleanup_staging EXIT
+patch_parent=$LIB
+[[ ! -d $DEST ]] || patch_parent=$DEST
+patch_stage=$(stage_dir "$patch_parent") || die "could not prepare patch staging in $patch_parent"
 for p in "${wanted[@]}"; do
-  [[ $(basename "$p") =~ ^[A-Za-z0-9._-]+\.patch$ ]] || die "unexpected patch name: $p"
+  name=${p##*/}
+  [[ $name =~ ^[A-Za-z0-9._-]+\.patch$ ]] || die "unexpected patch name: $p"
+  install -m 644 -- "$p" "$patch_stage/$name" || die "could not stage $name"
+  b=$(base_dir "$p")
+  if [[ -d $b ]]; then
+    staged_base=$patch_stage/${b##*/}
+    cp -r -- "$b/." "$staged_base" &&
+      chmod -R u=rwX,go=rX -- "$staged_base" || die "could not stage ${b##*/}"
+  fi
+done
+wanted=("$patch_stage"/*.patch)
+for p in "${wanted[@]}"; do
   why=$(check_targets "$p") || die "$(basename "$p") $why; patches may only change files the Omarchy package installed. Nothing changed."
   why=$(check_base "$p") || die "$(basename "$p") $why. Nothing changed."
 done
-# Only now, with the new set known to be good: a refused install leaves a first-version one as it was.
+lib_stage=$(stage_dir "$LIB") || die "could not prepare helper staging in $LIB"
+install -m 644 -- "$HERE/omarchy-patches-lib.sh" "$lib_stage/${SHARED##*/}" || die "could not stage the patch library"
+install -m 755 -- "$HERE/omarchy-patches-apply" "$lib_stage/${APPLY##*/}" || die "could not stage the patch applier"
+hook_stage=$(stage_dir "${HOOK%/*}") || die "could not prepare pacman hook staging"
+install -m 644 -- "$HERE/${HOOK##*/}" "$hook_stage/${HOOK##*/}" || die "could not stage the pacman hook"
+if "$needs_boot_guard"; then
+  guard_stage=$(stage_dir "${BOOT_GUARD%/*}") || die "could not prepare Limine pre-build guard staging"
+  install -m 755 -- "$HERE/${BOOT_GUARD##*/}" "$guard_stage/${BOOT_GUARD##*/}" ||
+    die "could not stage the Limine pre-build guard"
+fi
+
 migrate "$DEST"
-mkdir -p "$DEST" "$(dirname "$HOOK")"
+mkdir -p "$DEST"
 : > "$DEST/.records"
 
 # Patches stack in name order, and one may sit on another's lines. So before the set changes,
@@ -78,7 +116,7 @@ done
 low=-1
 for i in "${!installed[@]}"; do
   b=$(basename "${installed[i]}")
-  if ! cmp -s "${installed[i]}" "$SRC/$b" || ! same_base "${installed[i]}" "$SRC/$b" ||
+  if ! cmp -s "${installed[i]}" "$patch_stage/$b" || ! same_base "${installed[i]}" "$patch_stage/$b" ||
      [[ -n $first_new && $b > $first_new ]]; then
     low=$i
     break
@@ -92,17 +130,17 @@ fi
 
 rm -f "$DEST"/*.patch
 rm -rf "$DEST"/*.base
-for m in "$DEST"/*.applied; do [[ -e $SRC/$(basename "$m" .applied).patch ]] || rm -f "$m"; done
+for m in "$DEST"/*.applied; do [[ -e $patch_stage/$(basename "$m" .applied).patch ]] || rm -f "$m"; done
 for p in "${wanted[@]}"; do
-  install -m 644 "$p" "$DEST/$(basename "$p")"
+  mv -fT -- "$p" "$DEST/${p##*/}"
   b=$(base_dir "$p")
-  if [[ -d $b ]]; then cp -r "$b" "$DEST/"; chmod -R u=rwX,go=rX "$DEST/$(basename "$b")"; fi
+  if [[ -d $b ]]; then mv -fT -- "$b" "$DEST/${b##*/}"; fi
 done
-install -m 644 "$HERE/omarchy-patches-lib.sh" "$SHARED"
-install -m 755 "$HERE/omarchy-patches-apply" "$APPLY"
-install -m 644 "$HERE/03-k114s-omarchy-patches.hook" "$HOOK"
+mv -fT -- "$lib_stage/${SHARED##*/}" "$SHARED"
+mv -fT -- "$lib_stage/${APPLY##*/}" "$APPLY"
+mv -fT -- "$hook_stage/${HOOK##*/}" "$HOOK"
 if "$needs_boot_guard"; then
-  install -Dm755 "$HERE/${BOOT_GUARD##*/}" "$BOOT_GUARD"
+  mv -fT -- "$guard_stage/${BOOT_GUARD##*/}" "$BOOT_GUARD"
 else
   rm -f "$BOOT_GUARD"
 fi

@@ -132,6 +132,10 @@ when every file it touches differs from the package's. After that the install is
 every installed patch from the lowest one the change reaches is taken out from the top down, and
 the wanted set goes back on from the bottom up.
 
+The installer copies replacements and sets their permissions in temporary directories before it
+takes out any installed patch. If staging fails, the installed sources, ownership records, hooks,
+and patched files stay in place. Fix the reported error and rerun the installer.
+
 ## The patches
 
 | Patch | Fixes | Upstream | State |
