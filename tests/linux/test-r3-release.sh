@@ -513,7 +513,34 @@ out=$(run "$r" k114s-release stage2); ok "a second stage2 during the trial: refu
 out=$(run "$r" k114s-release abandon); ok "abandon in the boot that armed it" "$? $(test -e "$r/boot/efi/$TRY"; status) $(test -e "$r/boot/efi/aura-try"; status) $(sum "$r/boot/efi/m1n1/boot-ctxr.bin")" "0 1 1 $conf"
 sed -i 's/^AUTO_STAGE2_SWITCH=.*/AUTO_STAGE2_SWITCH=yes/' "$r/etc/omarchy-k114s/release.conf"; rm -rf "$REPO/edge"; out=$(run "$r" k114s-release auto)
 ok "AUTO_STAGE2_SWITCH=yes does not try a candidate that was given up" "$(echo "$out" | grep -c 'was given up before') $(test -e "$r/var/lib/omarchy-k114s/release/trial"; status) $(test -e "$r/boot/efi/$TRY"; status)" "1 1 1"
-{ cat "$r/usr/lib/asahi-boot/m1n1.bin" "$r/j.dtb" "$r/packaged.dtb"; echo NEW-U-BOOT | gzip -c -n; } > "$r/boot/efi/m1n1/boot.bin"; out=$(run "$r" k114s-release auto)
+{ cat "$r/usr/lib/asahi-boot/m1n1.bin" "$r/j.dtb" "$r/packaged.dtb"; echo NEW-U-BOOT | gzip -c -n; } > "$r/boot/efi/m1n1/boot.bin"
+# A failed trial publication must not arm the ESP or change its configured fallback.
+failed_root=$(mktemp -d "$BASE/stage2-record.XXXXXX"); cp -a "$r/." "$failed_root/"
+record=$failed_root/var/lib/omarchy-k114s/release/trial
+marker=$failed_root/boot/efi/aura-try
+printf 'spent\n%s\n' "$TRY" > "$marker"
+spent=$(sum "$marker")
+printf 'leftover candidate\n' > "$failed_root/boot/efi/$TRY"
+leftover=$(sum "$failed_root/boot/efi/$TRY")
+mkdir "$record"
+out=$(run "$failed_root" k114s-release auto)
+ok "AUTO_STAGE2_SWITCH=yes: failed record publication does not arm the candidate" \
+  "$(grep -c 'automatic Stage 2 switch did not go through' <<< "$out") $(grep -c 'candidate armed' <<< "$out") $(sum "$marker") $(sum "$failed_root/boot/efi/m1n1/boot-ctxr.bin")" \
+  "1 0 $spent $conf"
+ok "failed Stage 2 publication keeps the freeze and leftover candidate, with no partial record or draft" \
+  "$(test -s "$failed_root/etc/omarchy-k114s/stage2-frozen"; status) $(sum "$failed_root/boot/efi/$TRY") $(find "${record%/*}" "$failed_root/boot/efi/m1n1"     -name 'trial.*' -o -name 'boot-ctxr-prepare.*' | wc -l)" "0 $leftover 0"
+printf 'armed\n%s\n' "$TRY" > "$marker"
+armed=$(sum "$marker")
+out=$(run "$failed_root" k114s-release auto)
+ok "an orphan armed Stage 2 candidate is preserved" \
+  "$(grep -c 'unrecorded Stage 2 candidate is still armed' <<< "$out") $(sum "$marker") $(sum "$failed_root/boot/efi/$TRY")" "1 $armed $leftover"
+printf 'spent\n%s\n' "$TRY" > "$marker"
+rmdir "$record"
+out=$(run "$failed_root" k114s-release auto)
+ok "automatic Stage 2 retry publishes a complete record and then arms" \
+  "$(awk '$1 == "kind" {print $2}' "$record" 2>/dev/null) $(awk '$1 == "stage2_sha256" {print $2}' "$record" 2>/dev/null) $(head -n1 "$marker")" \
+  "stage2 $(sum "$failed_root/boot/efi/$TRY") armed"
+out=$(run "$r" k114s-release auto)
 ok "AUTO_STAGE2_SWITCH=yes: a new candidate is tried by itself, beside the proven file" "$(awk '$1 == "kind" { print $2 }' "$r/var/lib/omarchy-k114s/release/trial") $(head -n 1 "$r/boot/efi/aura-try") $(sum "$r/boot/efi/m1n1/boot-ctxr.bin")" "stage2 armed $conf"
 run "$r" k114s-release abandon >/dev/null
 K114S_STAGE2_OUT=boot-ctxr-x.bin K114S_STAGE2_DTB=pinned OMARCHY_ROOT=$r sh "$(lib "$r")/update-boot-ctxr" >/dev/null 2>&1; mv "$r/boot/efi/m1n1/boot-ctxr-x.bin" "$r/boot/efi/m1n1/boot-ctxr.bin"
