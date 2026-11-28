@@ -193,7 +193,7 @@ out=$($R rollback all --esp-dir "$E" 2>&1); has "after P6a: rollback all still s
 RF() { local f=$1; shift; python3 -I -c '
 import os, sys; sys.path.insert(0, sys.argv[1]); import k114s_repair as r
 free = int(sys.argv[2])
-remove_file, stage_file, put_file = r.Esp.remove, r.Esp.stage, r.Esp.put
+remove_file, stage_file, publish_file = r.Esp.remove, r.Esp.stage, r.Esp.publish_staged
 r.Esp.free = lambda self: free
 r.Esp.cluster = lambda self: 4096
 def allocated(size):
@@ -216,12 +216,22 @@ def stage(esp, rel, data, **options):
     result = stage_file(esp, rel, data, **options)
     free -= need
     return result
-def put(esp, rel, data, **options):
+def publish(esp, rel, temporary, **options):
     global free
     old = allocated(os.path.getsize(esp.path(rel))) if esp.has(rel) else 0
-    put_file(esp, rel, data, **options)
+    publish_file(esp, rel, temporary, **options)
     free += old
-r.Esp.remove, r.Esp.stage, r.Esp.put = remove, stage, put
+r.Esp.remove, r.Esp.stage, r.Esp.publish_staged = remove, stage, publish
+if os.environ.get("FAIL_MENU_SYNC_WITH_IMAGE"):
+    sync = os.fsync
+    def fail_sync(fd):
+        esp = sys.argv[-1]
+        menu = os.path.join(esp, r.LIMINE + ".k114s-new")
+        image = os.path.join(esp, r.REPAIR_UKI)
+        if os.path.isfile(image) and os.path.isfile(menu) and os.path.samestat(os.fstat(fd), os.stat(menu)):
+            raise OSError(5, "simulated menu sync failure after image placement")
+        return sync(fd)
+    r.os.fsync = fail_sync
 if os.environ.get("INTERRUPT_MENU"):
     rename = os.replace
     def interrupt(source, target):
@@ -348,9 +358,16 @@ before=$(sum "$E")
 out=$(RF 0 restore-repair --check --esp-dir "$E" 2>&1)
 ok "stale recovery check evaluates the staged plan without writing" \
   "$? $(grep -c 'verification only' <<< "$out") $(sum "$E")" "0 0 $before"
+out=$(FAIL_MENU_SYNC_WITH_IMAGE=1 RF 0 restore-repair --esp-dir "$E" 2>&1)
+ok "a staged menu sync failure during retry leaves the previous menu and the draft" \
+  "$? $(sum "$E")" "1 $before"
 out=$(RF 0 restore-repair --esp-dir "$E" 2>&1)
 ok "stale restore finishes the staged menu with no free clusters" \
   "$? $(def) $(test -e "$E/limine.conf.k114s-new"; echo $?)" "0 1 1"
+
+mkesp before; rm -- "$repair" </dev/null
+out=$(FAIL_MENU_SYNC_WITH_IMAGE=1 RF "$((REPAIR_RESERVE + 8192))" restore-repair --esp-dir "$E" 2>&1)
+ok "stale restore publishes its verified draft without a second menu sync" "$? $(def)" "0 1"
 
 mkesp before; rm -- "$repair" </dev/null
 out=$(INTERRUPT_MENU=eio RF "$((REPAIR_RESERVE + 8192))" restore-repair --esp-dir "$E" 2>&1)
@@ -426,6 +443,13 @@ out=$(RF "$((REPAIR_RESERVE + 4096))" restore-repair --esp-dir "$E" 2>&1)
 has "reclaiming the invalid repair image alone is enough" "$out" "Restored the repair entry"
 ok "replacing the invalid repair image keeps the linux-aurora image and entry" \
   "$(test -e "$aurora"; echo $?) $(grep -c '//linux-aurora' "$E/limine.conf") $(cmp -s "$rimg" "$repair"; echo $?)" "0 1 0"
+mkesp after
+truncate -s "$((REPAIR_RESERVE + 8192))" "$repair"
+before=$(sum "$E")
+out=$(RF 0 restore-repair --check --esp-dir "$E" 2>&1)
+ok "check can use the invalid image's allocation at zero free clusters" "$? $(sum "$E")" "0 $before"
+out=$(RF 0 restore-repair --esp-dir "$E" 2>&1)
+ok "apply reclaims the unreferenced invalid image before staging" "$? $(cmp -s "$rimg" "$repair"; echo $?) $(def)" "0 0 1"
 # A retry with the verified image already in place only needs room for the atomic menu write.
 mkesp aurora; cp "$rimg" "$repair"; before=$(sum "$E")
 out=$(RF 0 restore-repair --esp-dir "$E" 2>&1)

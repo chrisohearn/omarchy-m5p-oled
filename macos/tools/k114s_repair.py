@@ -339,21 +339,27 @@ class Esp:
             if sha(read(temporary)) != sha(data):
                 raise OSError("did not read back")
         except OSError as error:
-            if os.path.lexists(temporary):
-                os.remove(temporary)
-            self.drop_appledouble(temporary)
+            if not reuse_staged:
+                if os.path.lexists(temporary):
+                    os.remove(temporary)
+                self.drop_appledouble(temporary)
             raise Stop("writing %s failed (%s). The previous file is intact; run  status" % (rel, error))
         return temporary
 
     def put(self, rel, data, *, reuse_staged=False):
         """Write beside the target, read back, then rename over it."""
         temporary = self.stage(rel, data, reuse_staged=reuse_staged)
+        self.publish_staged(rel, temporary, keep_on_error=reuse_staged)
+
+    def publish_staged(self, rel, temporary, *, keep_on_error=False):
+        """Rename a replacement that stage() has already verified."""
         target = self.path(rel)
         try:
             os.replace(temporary, target)
         except OSError as error:
-            if not reuse_staged:
-                os.remove(temporary)
+            if not keep_on_error:
+                if os.path.lexists(temporary):
+                    os.remove(temporary)
                 self.drop_appledouble(temporary)
             raise Stop("publishing %s failed (%s). The previous file is intact; run  status" % (rel, error))
         self.drop_appledouble(temporary)
@@ -1195,16 +1201,16 @@ def restore_repair(esp, m, image_path, check_only):
             # entry goes in the menu write below, and a run stopped in between is finished by running this again.
             esp.remove(UKI)
             say("removed %s to make room" % UKI)
+        if replace_repair:
+            esp.remove(REPAIR_UKI)   # no live menu entry names this image
+        # Keep the active menu until the image has passed readback. The staged
+        # menu identifies the pending restore as soon as the verified image lands.
+        temporary = esp.stage(LIMINE, new, reuse_staged=True)
         if not have_image:
-            # A retry can identify this restore as soon as the verified image lands.
-            # Keep the active menu until the image has passed readback.
-            esp.stage(LIMINE, new, reuse_staged=True)
-            if replace_repair:
-                esp.remove(REPAIR_UKI)   # no live menu entry names this image
             esp.put(REPAIR_UKI, image, reuse_staged=True)
             if sha(esp.get(REPAIR_UKI)) != digest:
                 raise Stop("%s does not verify after writing; limine.conf is unchanged. Run this again" % REPAIR_UKI)
-        esp.put(LIMINE, new, reuse_staged=True)
+        esp.publish_staged(LIMINE, temporary, keep_on_error=True)
         if esp.get(LIMINE) != new:
             raise Stop("limine.conf does not read back as written: run this again")
         state = live_state(esp, m)
