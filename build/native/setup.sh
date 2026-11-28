@@ -128,16 +128,112 @@ fi
 say "bindgen: $("$K114S_BINDGEN" --version)"
 
 # 8. src/r1 = base + pull request 1568 as the running kernel has it (patch, not git am: one hunk needs fuzz)
-if [[ ! -d $B/src/r1/.git ]]; then
-  cp -a --reflink=auto "$B/src/base" "$B/src/r1"; cd "$B/src/r1"
-  git checkout -q -b r1
-  patch -Np1 --no-backup-if-mismatch < "$repo/patches/linux/pr1568.patch"
-  git add -A
-  git commit -q --author='Joshua Warren <816217+joshuaswarren@users.noreply.github.com>' \
-    -m 'HID: K114c/K114s trackpad: aurora-silicon/linux pull request 1568 (4 patches, one commit)' \
-    -m 'Applied with patch -Np1 from patches/linux/pr1568.patch, as the running K114S-R1 kernel was built. Source: https://github.com/aurora-silicon/linux/pull/1568 head 1e065585d3da, GPL-2.0.'
-fi
-say "src/r1: $(git -C "$B/src/r1" log --oneline -1 r1)"
+r1_recovery() {
+  printf 'setup: %s is not the expected clean, complete checkout.\n' "$1" >&2
+  echo 'setup: move it to an unused backup path, then rerun setup.' >&2
+  exit 1
+}
+
+r1_patch_recovery() {
+  printf 'setup: could not apply %s to the pinned base. Check the patch, then rerun setup.\n' "$1" >&2
+  exit 1
+}
+
+prepare_r1() (
+  local base=$B/src/base checkout=$B/src/r1
+  local patch_source=$repo/patches/linux/pr1568.patch manifest=$repo/releases/r1/SHA256SUMS
+  local scratch patch_file patch_digest base_objects base_tree expected_tree
+  local -a expected_git patch_paths
+
+  scratch=$(mktemp -d "$B/src/.r1.XXXXXXXX")
+  trap 'rm -r -- "$scratch" </dev/null' EXIT
+  # Replay the same bytes that pass the published release checksum.
+  patch_file=$scratch/pr1568.patch
+  if ! patch_digest=$(awk '$2 == "./src/pr1568.patch" { print $1 }' "$manifest") ||
+    [[ ! $patch_digest =~ ^[0-9a-f]{64}$ ]] ||
+    ! cp -- "$patch_source" "$patch_file" ||
+    [[ $(sha256sum < "$patch_file") != "$patch_digest  -" ]]; then
+    printf 'setup: %s failed the SHA-256 check from %s. Restore the release sources, then rerun setup.\n' \
+      "$patch_source" "$manifest" >&2
+    exit 1
+  fi
+
+  mkdir "$scratch/files"
+  git init -q --bare --object-format=sha1 "$scratch/expected.git"
+  base_objects=$(git -C "$base" rev-parse --path-format=absolute --git-path objects)
+  printf '%s\n' "$base_objects" > "$scratch/expected.git/objects/info/alternates"
+  expected_git=(git -C "$scratch/files" --git-dir="$scratch/expected.git" --work-tree=.)
+
+  # Keep the full pin in the scratch index and materialize only the patch inputs.
+  "${expected_git[@]}" read-tree "$BASE_TREE"
+  printf '%s\n' '-17.v272-4' > "$scratch/files/localversion.10-pkgrel"
+  "${expected_git[@]}" add -- localversion.10-pkgrel
+  base_tree=$("${expected_git[@]}" write-tree)
+  [[ $(git -C "$base" rev-parse --verify 'refs/heads/base^{tree}') == "$base_tree" ]] ||
+    r1_recovery "$base"
+
+  # numstat lists paths without applying hunks. A file can occur in several parts.
+  "${expected_git[@]}" apply --numstat -z "$patch_file" | cut -z -f3- | sort -zu > "$scratch/paths" ||
+    r1_patch_recovery "$patch_source"
+  mapfile -d '' -t patch_paths < "$scratch/paths"
+  "${expected_git[@]}" checkout-index -- "${patch_paths[@]}" || r1_patch_recovery "$patch_source"
+  if ! patch -d "$scratch/files" --batch -Np1 --no-backup-if-mismatch < "$patch_file" > "$scratch/patch.log"; then
+    cat "$scratch/patch.log" >&2
+    r1_patch_recovery "$patch_source"
+  fi
+  "${expected_git[@]}" add -- "${patch_paths[@]}"
+  expected_tree=$("${expected_git[@]}" write-tree)
+
+  r1_is_materialized() {
+    local path=$1 entry tracked_path
+    while IFS= read -r -d '' entry; do
+      # Skip-worktree and assume-unchanged entries can hide changes from status.
+      [[ $entry == 'H '* ]] || return 1
+      tracked_path=$path/${entry:2}
+      [[ -e $tracked_path || -L $tracked_path ]] || return 1
+    done < "$scratch/index-paths"
+  }
+
+  r1_matches() {
+    local path=$1 status
+    local -a git_at=(git --no-optional-locks -C "$path" -c core.fsmonitor=false)
+    [[ ! -L $path && -d $path/.git ]] &&
+      [[ $("${git_at[@]}" rev-parse --show-toplevel) == "$(cd "$path" && pwd -P)" ]] &&
+      [[ $("${git_at[@]}" symbolic-ref -q HEAD) == refs/heads/r1 ]] &&
+      [[ $("${git_at[@]}" rev-parse --verify 'refs/heads/r1^1^{tree}') == "$base_tree" ]] &&
+      [[ $("${git_at[@]}" rev-parse --verify 'refs/heads/r1^{tree}') == "$expected_tree" ]] &&
+      "${git_at[@]}" ls-files -v -z > "$scratch/index-paths" &&
+      r1_is_materialized "$path" &&
+      status=$("${git_at[@]}" status --porcelain --untracked-files=all --ignored=matching) &&
+      [[ -z $status ]]
+  }
+
+  if [[ -e $checkout || -L $checkout ]]; then
+    r1_matches "$checkout" || r1_recovery "$checkout"
+  else
+    # Copy the Git history and refs, then check out from the verified base commit.
+    mkdir "$scratch/checkout"
+    cp -a --reflink=auto "$base/.git" "$scratch/checkout/.git"
+    (
+      cd "$scratch/checkout"
+      export GIT_WORK_TREE=$PWD
+      git checkout -fq -b r1 refs/heads/base
+      patch --batch -Np1 --no-backup-if-mismatch < "$patch_file"
+      git add -- "${patch_paths[@]}"
+      git commit -q --author='Joshua Warren <816217+joshuaswarren@users.noreply.github.com>' \
+        -m 'HID: K114c/K114s trackpad: aurora-silicon/linux pull request 1568 (4 patches, one commit)' \
+        -m 'Applied with patch -Np1 from patches/linux/pr1568.patch, as the running K114S-R1 kernel was built. Source: https://github.com/aurora-silicon/linux/pull/1568 head 1e065585d3da, GPL-2.0.'
+    )
+    if ! r1_matches "$scratch/checkout"; then
+      echo 'setup: the new src/r1 did not match the expected tree. Check src/base and the patch, then rerun setup.' >&2
+      exit 1
+    fi
+    mv -nT -- "$scratch/checkout" "$checkout"
+    [[ ! -e $scratch/checkout ]] || r1_recovery "$checkout"
+  fi
+  say "src/r1: $(git -C "$checkout" log --oneline -1 refs/heads/r1)"
+)
+prepare_r1
 
 # 9. Aura (Stage 2 source) = pin + betizzel's 7 patches
 aura_base_recovery() {
