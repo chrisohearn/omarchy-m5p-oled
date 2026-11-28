@@ -6,8 +6,8 @@
 # the three things a usable K114s boot shows, then writes one record for this boot:
 #   desktop    a graphical session is active (a Hyprland process, or a wayland/x11 login session)
 #   network    the Wi-Fi interface exists (BOOT_NET_INTERFACE, wlan0)
-#   trackpad   the input device exists (BOOT_TRACKPAD_NAME, "Apple MTP multi-touch") and a HID device is
-#              bound to the magicmouse driver
+#   trackpad   the input device exists (BOOT_TRACKPAD_NAME, "Apple MTP multi-touch") and the internal
+#              K114s HID device is bound to the magicmouse driver
 # together with WHAT booted: the boot image the EFI stub was started from and its SHA-256, the
 # kernel banner, and the Stage 2 image this boot came through with its SHA-256 as it is on the
 # ESP now. That is m1n1/boot-ctxr.bin, unless the loader says it booted a one-boot trial image
@@ -47,11 +47,11 @@ has_desktop() {
   done | grep -q yes
 }
 has_network() { [[ -e $sys/class/net/$interface ]]; }
-# The transport registers the input device name even when no multi-touch driver binds (r2c's
-# patched hid-magicmouse was needed for exactly that), so the device must also be bound to hid-magicmouse.
+# The transport can register the name before the driver binds. Require the K114s dockchannel
+# trackpad (host bus 0019, Apple 05AC, product 0361), since external devices also use magicmouse.
 has_trackpad() {
-  grep -q -F "N: Name=\"$trackpad\"" "$proc/bus/input/devices" 2>/dev/null &&
-    compgen -G "$sys/bus/hid/drivers/magicmouse/*:*" >/dev/null
+  grep -Fxq "N: Name=\"$trackpad\"" "$proc/bus/input/devices" 2>/dev/null &&
+    compgen -G "$sys/bus/hid/drivers/magicmouse/0019:05AC:0361.*" >/dev/null
 }
 
 deadline=$((SECONDS + wait_seconds))

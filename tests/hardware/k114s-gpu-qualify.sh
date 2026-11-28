@@ -7,8 +7,8 @@
 # (/proc/interrupts), the hottest SMC temperature, fan tach, total system power, and the count of
 # aurora fault/timeout/hang kernel lines since the first sample. A header lists which GPU power
 # telemetry the driver reports as "unsupported" (pstate, frequency, power, temperature, runtime PM).
-# The end line is RESULT: PASS only if no fault line appeared, the mailbox interrupt kept arriving,
-# and no sample read an unreadable agx_stats. "unsupported" telemetry is reported, never a failure:
+# The end line is RESULT: PASS only if the kernel log was readable and no fault line appeared, the
+# mailbox interrupt kept arriving and agx_stats was readable. "unsupported" telemetry is reported:
 # it is the finding that blocks "qualified" (no GPU frequency scaling or power figure yet).
 #
 # It writes nothing. To load the GPU, start your own load in another terminal while this runs
@@ -33,8 +33,16 @@ hw=""
 for h in "$sys"/class/hwmon/hwmon*; do [[ $(rd "$h/name") == macsmc_hwmon ]] && hw=$h; done
 
 irq() { awk '/2302600000\.mailbox-recv/ { s = 0; for (i = 2; i <= NF && $i ~ /^[0-9]+$/; i++) s += $i; print s }' "$proc/interrupts"; }
-klog() { if [[ -n ${K114S_KLOG:-} ]]; then cat "$K114S_KLOG"; else journalctl -k -b --no-pager 2>/dev/null || dmesg 2>/dev/null; fi; }
-faults() { klog | grep -c -i -E 'aurora.*(fault|timeout|hang|error)'; }
+faults() (
+  set -o pipefail
+  "${klog[@]}" 2>/dev/null | awk '
+    /^-- .* --$/ { next }
+    NF { entries=1 }
+    tolower($0) ~ /aurora.*(fault|timeout|hang|error)/ { n++ }
+    END { if (!entries) exit 1; print n+0 }
+  '
+)
+log_failed() { echo "RESULT: FAIL (kernel log unreadable $1)"; exit 1; }
 hottest() { [[ -n $hw ]] || { echo "?"; return; }
   for f in "$hw"/temp*_input; do rd "$f"; done | awk '$1 ~ /^-?[0-9]+$/ && $1 > -100000 && $1 != 0 && $1 > m { m = $1 } END { if (m) printf "%.1f", m / 1000; else print "?" }'; }
 fan() { [[ -n $hw ]] || { echo "?"; return; }; local o="" f; for f in "$hw"/fan*_input; do [[ -e $f ]] && o+="$(rd "$f") "; done; echo "${o:-?}"; }
@@ -44,9 +52,18 @@ power() { [[ -n $hw ]] || return 0
 echo "# $(uname -r)"
 echo "# unsupported GPU telemetry: $(awk '$2 == "unsupported" || $2 == "unavailable" { printf "%s ", $1 }' "$dev/agx_stats"); runtime_status=$(rd "$dev/power/runtime_status"); idle_off_delay_ms=$(rd "$dev/idle_off_delay_ms")"
 echo "# time util_dev% util_rend% busy_ms_delta mbox_irq/s hottest_C fans_rpm | total_W aurora_faults"
-klog >/dev/null 2>&1 || echo "# kernel log unreadable (journalctl and dmesg): fault count is 0 by default, run as root" >&2
 i0=$(irq); [[ -n $i0 ]] || { echo "no 2302600000.mailbox-recv in $proc/interrupts: GPU mailbox not interrupt-driven here" >&2; exit 1; }
-f0=$(faults); b0=$(stat busy_ns); t0=$(date +%s.%N)
+# Keep the same source throughout so the before/after counts are comparable.
+klog=(journalctl -k -b --no-pager --quiet -o cat)
+if [[ -n ${K114S_KLOG:-} ]]; then
+  klog=(cat -- "$K114S_KLOG")
+fi
+if ! f0=$(faults); then
+  [[ -z ${K114S_KLOG:-} ]] || log_failed "before sampling"
+  klog=(dmesg)
+  f0=$(faults) || log_failed "before sampling"
+fi
+b0=$(stat busy_ns); t0=$(date +%s.%N)
 n=0; bad=0; irqmoved=0; ip=$i0; bp=$b0; tp=$t0
 while [[ $n -lt $samples ]]; do
   sleep "$interval"
@@ -56,10 +73,12 @@ while [[ $n -lt $samples ]]; do
   rate=$(awk -v a="$ip" -v b="$ic" -v t0="$tp" -v t1="$tc" 'BEGIN { printf "%.0f", (b - a) / (t1 - t0) }')
   bms=$(awk -v a="${bp:-0}" -v b="${bc:-0}" 'BEGIN { printf "%.0f", (b - a) / 1e6 }')
   [[ $ic -gt $ip ]] && irqmoved=1
-  fc=$(( $(faults) - f0 )); [[ $fc -lt 0 ]] && fc=0  # journal rotated or dmesg ring wrapped
+  fc=$(faults) || log_failed "during sampling"
+  fc=$((fc - f0)); [[ $fc -lt 0 ]] && fc=0  # journal rotated or dmesg ring wrapped
   echo "$(date +%T) ${ud:-?} ${ur:-?} $bms $rate $(hottest) $(fan)| $(power)W $fc"
   ip=$ic; bp=$bc; tp=$tc; n=$((n + 1))
 done
-fc=$(( $(faults) - f0 )); [[ $fc -lt 0 ]] && fc=0
+fc=$(faults) || log_failed "after sampling"
+fc=$((fc - f0)); [[ $fc -lt 0 ]] && fc=0
 if [[ $fc -eq 0 && $irqmoved -eq 1 && $bad -eq 0 ]]; then echo "RESULT: PASS (no aurora fault line, mailbox interrupt arrived, agx_stats readable)"
 else echo "RESULT: FAIL (fault lines $fc, mailbox interrupt moved $irqmoved, unreadable stats $bad)"; exit 1; fi
