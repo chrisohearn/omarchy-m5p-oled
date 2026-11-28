@@ -53,6 +53,7 @@ mkdir -p "$B"/{bin,tools,pkgcache,logs,recipe,src,build,out,aura}
 # 0. scripts
 install -m644 "$here/env.sh" "$B/env.sh"
 install -m644 "$here/../qemu-test-init" "$B/qemu-test-init"
+install -m755 "$here/../build-dtb.sh" "$B/bin/build-dtb.sh"
 for f in kmake fetch-alarm-pkg qemu-system-aarch64 k114s-qemu-smoke k114s-dtb k114s-build-stage2 k114s-cmp-modules; do install -m755 "$here/$f" "$B/bin/$f"; done
 install -m644 "$here/README-build.md" "$B/README-build.md"
 source "$B/env.sh"
