@@ -1,5 +1,6 @@
 #!/usr/bin/bash
 # QEMU-only test init for the K114s repair UKI: reports through the kernel log, then powers off.
+# Keep the header above stable so k114s-qemu-smoke can identify copies of this init.
 export PATH=/usr/bin
 mount -t devtmpfs dev /dev; mount -t proc proc /proc; mount -t sysfs sys /sys
 say() { echo "K114S-TEST $*" > /dev/kmsg; }
