@@ -30,6 +30,8 @@ cat > "$legacy_bin/df" <<'SH'
 case $LEGACY_DF in
   failed) printf 'Avail\n200000000\n'; exit 1 ;;
   malformed) printf 'Avail\nunknown\n' ;;
+  wrong-header) printf 'Used\n200000000\n' ;;
+  no-header) printf '1000\n200000000\n' ;;
   low) printf 'Avail\n1000\n' ;;
   enough) printf 'Avail\n200000000\n' ;;
 esac
@@ -39,7 +41,7 @@ legacy_guard() {
   PATH="$legacy_bin:$PATH" K114S_ROOT=$legacy K114S_NO_MOUNTCHECK= K114S_ESP_MIN_FREE=$((100 * MB)) \
     LEGACY_DF=$1 LEGACY_MOUNT_RC=${2:-0} sh "$L/esp-space-guard" 2>&1
 }
-for reading in failed malformed; do
+for reading in failed malformed wrong-header no-header; do
   out=$(legacy_guard "$reading")
   ok "legacy ESP: $reading measurement stops with a diagnostic" \
     "$? $(grep -Fc 'free space could not be measured' <<< "$out")" "1 1"

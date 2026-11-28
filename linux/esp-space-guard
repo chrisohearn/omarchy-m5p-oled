@@ -19,8 +19,9 @@ space_unreadable() {
 }
 measurement=$(LC_ALL=C df -B1 --output=avail "$root/boot/efi" 2>/dev/null) || space_unreadable
 free=$(printf '%s\n' "$measurement" | awk '
+  NR == 1 && NF == 1 && $1 == "Avail" { header = 1 }
   NR == 2 && NF == 1 && $1 ~ /^[0-9]+$/ { available = $1 }
-  END { if (NR != 2 || available == "") exit 1; print available }
+  END { if (!header || NR != 2 || available == "") exit 1; print available }
 ') || space_unreadable
 [ "$free" -ge "$min" ] && exit 0
 cat >&2 <<MSG
