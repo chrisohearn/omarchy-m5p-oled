@@ -212,11 +212,15 @@ remove_var() {
 # Arm replaces its own arming record. Clear keeps it until the request is verifiably gone.
 drop_var() { rm -f "$STATE/boot-once-armed"; remove_var; return 0; }
 
-# 0: present, 1: absent, 2: unavailable. Capture strings first so a failed read cannot look empty.
-store_has_one_shot() {
-  f=$(store_file) && [ -f "$f" ] && names=$(strings -a -e l "$f") || return 2
+# 0: present, 1: absent, 2: unavailable. strings can succeed after a failed read.
+store_has_one_shot() (
+  f=$(store_file) && [ -f "$f" ] || exit 2
+  copy=$(mktemp) || exit 2
+  trap 'rm -f -- "$copy" </dev/null' EXIT
+  cat -- "$f" > "$copy" || exit 2
+  names=$(strings -a -e l "$copy") || exit 2
   printf '%s\n' "$names" | grep -qxF LoaderEntryOneShot
-}
+)
 
 clear_incomplete() { die "cancellation incomplete: $*"; }
 

@@ -140,6 +140,28 @@ SAVE
   ok "clear keeps the original record on $failure" "$(cat "$d/state/boot-once-armed")" "boot1 Omarchy.linux-k114s"
 done
 
+mk clear-store-eio
+run clear-store-eio arm Omarchy/linux-k114s >/dev/null
+d=$W/clear-store-eio
+rm "$d/efivars/LoaderEntryOneShot-$BLI"
+mkdir "$d/bin"
+cat > "$d/bin/cat" <<'SH'
+#!/bin/bash
+if [[ ${!#} == "$K114S_ESP/ubootefi.var" ]]; then
+  echo 'simulated incomplete store read' >&2
+  exit 1
+fi
+exec "$K114S_REAL_CAT" "$@"
+SH
+chmod +x "$d/bin/cat"
+real_cat=$(command -v cat)
+out=$(K114S_REAL_CAT=$real_cat PATH="$d/bin:$PATH" run clear-store-eio clear)
+ok "clear fails when reading the disk-only one-shot fails" "$?" 1
+has "clear attributes the disk-only read error" "$out" "cancellation incomplete.*cannot read U-Boot"
+ok "a disk read error preserves the record and the request" \
+  "$(cat "$d/state/boot-once-armed") $(strings -a -e l "$d/esp/ubootefi.var" | grep -cx Omarchy.linux-k114s)" \
+  "boot1 Omarchy.linux-k114s 1"
+
 # Limine erases the variable when it reads it: what Linux then sees
 run a arm Omarchy/linux-k114s >/dev/null; rm -f $W/a/efivars/LoaderEntryOneShot-$BLI; : > $W/a/esp/ubootefi.var
 out=$(run a status); has "consumed: nothing left in either place" "$out" "U-Boot file .*: no LoaderEntryOneShot"
