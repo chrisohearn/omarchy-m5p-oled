@@ -315,11 +315,11 @@ cmd_adopt() { # locally built replacements of held packages. They stay held.
 
 # --- boot chain: stage --------------------------------------------------------------------------
 limine_add_known_good() { # CONF FROM_REL NEW_REL: a first, top-level entry for NEW_REL with FROM_REL's command line
-  local conf=$1 cmdline block
+  local conf=$1 draft=$1.k114s-new cmdline block
   cmdline=$(awk -v want="$2" '
     /^[[:space:]]*path:/ && index($0, want) { hit = 1; next }
     hit && /^[[:space:]]*cmdline:/ { sub(/^[[:space:]]*cmdline:[[:space:]]*/, ""); print; exit }
-    hit && /^[[:space:]]*\// { exit }' "$conf")
+    hit && /^[[:space:]]*\// { exit }' "$conf") || return 1
   block="### K114s known-good (added by k114s-release; the proven boot image while a new one is on trial)
 /Omarchy K114s known-good
   comment: the boot image that was proven before the last boot-chain release
@@ -327,10 +327,14 @@ limine_add_known_good() { # CONF FROM_REL NEW_REL: a first, top-level entry for 
   path: boot():/$3"
   [[ -z $cmdline ]] || block+="
   cmdline: $cmdline"
-  K114S_BLOCK=$block awk '/^[[:space:]]*\// && !done { print ENVIRON["K114S_BLOCK"]; print ""; done = 1 } { print }' "$conf" > "$conf.k114s-new"
-  [[ $(limine_entry_of "$conf.k114s-new" "$3") == 1 ]] || { rm -f "$conf.k114s-new"; return 1; }
-  sync "$conf.k114s-new"; mv -f "$conf.k114s-new" "$conf"
-  limine_set_default "$conf" 1
+  # Publish the new entry and its default together. limine_set_default syncs the completed draft.
+  if ! K114S_BLOCK=$block awk '/^[[:space:]]*\// && !done { print ENVIRON["K114S_BLOCK"]; print ""; done = 1 } { print }' "$conf" > "$draft" ||
+     [[ $(limine_entry_of "$draft" "$3") != 1 ]] ||
+     ! limine_set_default "$draft" 1 ||
+     ! mv -f -- "$draft" "$conf"; then
+    rm -f -- "$draft"
+    return 1
+  fi
 }
 stage_boot() { # stage_boot PKG...: verdict fixed, classes boot-uki / boot-stage2
   local packages=("$@") package class uki_pkgs=() real want file new_kver= vmlinuz_size=0 std known_uki preserve=0 drop=0
