@@ -190,9 +190,12 @@ merge_sides() {
 #   stuck DIR a write failed and putting a file back failed too; DIR holds the originals:
 #             a fresh NAME.rescue.XXXXXX/ beside the patch, or the kept workspace if the copy fails
 three_way() {
-  local p=$1 dir=$2 mode=$3 w f from to rc rescue state=noop todo=0
+  local p=$1 dir=$2 mode=$3 w f from to rc rescue recovery="" state=noop todo=0
   local -a written=()
   w=$(mktemp -d "${TMPDIR:-/tmp}/k114s-omarchy-merge.XXXXXX") || { echo nobase; return; }
+  # The recovery link and its reported path must resolve independently of the working directory.
+  [[ $w == /* ]] || w=$PWD/$w
+  [[ $p == /* ]] || p=$PWD/$p
   merge_sides "$p" "$w"; rc=$?
   if (( rc == 1 )); then echo nobase; rm -rf "$w"; return; fi
   if (( rc == 2 )); then echo badbase; rm -rf "$w"; return; fi
@@ -215,6 +218,15 @@ three_way() {
     done < <(patch_files "$p")
   fi
   if [[ $state == clean && $mode == write ]]; then
+    # Record where reversal backups will be before changing any target bytes.
+    if [[ $dir == rev ]]; then
+      recovery=${p%.patch}.undo-recovery
+      if ! mkdir -- "$w/keep" || ! ln -sT -- "$w/keep" "$recovery"; then
+        rm -rf -- "$w"
+        echo failed
+        return
+      fi
+    fi
     # Same inode, owner and mode: only the contents change, as with patch. Every file is copied
     # first, and if any write fails, each file written so far (and the failed one) is put back.
     while read -r f; do
@@ -228,15 +240,21 @@ three_way() {
       for f in "${written[@]}"; do
         cmp -s "$w/keep/$f" "$ROOT/usr/$f" || cat "$w/keep/$f" > "$ROOT/usr/$f" 2>/dev/null || state=stuck
       done
-      if [[ $state == stuck ]]; then
-        if rescue=$(mktemp -d -- "${p%.patch}.rescue.XXXXXX" 2>/dev/null) &&
-           cp -R -- "$w/keep/." "$rescue/" 2>/dev/null; then
-          state="stuck $rescue"
-        else
-          # Keep the originals in the work folder if the rescue copy is incomplete.
-          if [[ -n $rescue ]]; then rm -rf -- "$rescue" 2>/dev/null || true; fi
-          state="stuck $w/keep"; w=""
-        fi
+    fi
+    if [[ -n $recovery && $state != stuck ]] && ! rm -f -- "$recovery"; then
+      state=stuck
+    fi
+    if [[ $state == stuck ]]; then
+      if rescue=$(mktemp -d -- "${p%.patch}.rescue.XXXXXX" 2>/dev/null) &&
+         cp -R -- "$w/keep/." "$rescue/" 2>/dev/null &&
+         { [[ -z $recovery ]] || {
+           ln -sT -- "$rescue" "$rescue/.location" && mv -fT -- "$rescue/.location" "$recovery"
+         }; }; then
+        state="stuck $rescue"
+      else
+        # Keep the workspace if copying it or updating its recorded location failed.
+        if [[ -n $rescue ]]; then rm -rf -- "$rescue" 2>/dev/null || true; fi
+        state="stuck $w/keep"; w=""
       fi
     fi
   fi
