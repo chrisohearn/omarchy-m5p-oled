@@ -221,6 +221,35 @@ out=$(run s arm Omarchy/linux-k114s); has "after the marker a real target arms" 
 mk s2; rm $W/s2/state/boot-once-selftest-ok; run s2 arm "$REPAIR" >/dev/null; reboot s2 boot2
 { printf 'LoaderEntryOneShot' | iconv -t UTF-16LE; printf '\0\0'; } > $W/s2/esp/ubootefi.var      # the erase did not reach disk
 out=$(run s2 status); has "self-test fails when U-Boot's file still holds the request" "$out" "self-test: FAILED"; ok "failed self-test: no marker" "$(ls $W/s2/state | grep -c selftest-ok)" 0
+# An I/O failure can hide a surviving disk request. Simulate a partial read before the name.
+mk selftest-eio
+rm "$W/selftest-eio/state/boot-once-selftest-ok"
+run selftest-eio arm "$REPAIR" >/dev/null
+reboot selftest-eio boot2
+store=$W/selftest-eio/esp/ubootefi.var
+{ printf '\0\0'; printf 'LoaderEntryOneShot' | iconv -t UTF-16LE; printf '\0\0'; } > "$store"
+mkdir "$W/selftest-eio/bin"
+cat > "$W/selftest-eio/bin/cat" <<'SH'
+#!/bin/bash
+if [[ ${!#} == "$K114S_ESP/ubootefi.var" ]]; then
+  printf '\0\0'; exit 1
+fi
+exec "$K114S_REAL_CAT" "$@"
+SH
+cat > "$W/selftest-eio/bin/strings" <<'SH'
+#!/bin/bash
+[[ ${!#} != "$K114S_ESP/ubootefi.var" ]] || exit 1
+exec "$K114S_REAL_STRINGS" "$@"
+SH
+chmod +x "$W/selftest-eio/bin/"{cat,strings}
+real_strings=$(command -v strings)
+output=$(K114S_REAL_CAT=$real_cat K114S_REAL_STRINGS=$real_strings \
+  PATH="$W/selftest-eio/bin:$PATH" run selftest-eio status); rc=$?
+ok "self-test fails when a store read cannot complete" "$rc" 1
+has "self-test attributes the unavailable disk evidence" "$output" "NOT MEASURED: could not read U-Boot"
+ok "unreadable store: no qualification marker" "$(test ! -e "$W/selftest-eio/state/boot-once-selftest-ok" && echo absent)" absent
+EXP="has not been measured"; refuse "unreadable measurement: non-default target" selftest-eio arm Omarchy/linux-k114s
+
 mk s3; rm $W/s3/state/boot-once-selftest-ok; run s3 arm "$REPAIR" >/dev/null; reboot s3 boot2; echo boot0 > $W/s3/prev
 out=$(run s3 status); has "self-test is not measured when this is not the boot after arming" "$out" "NOT MEASURED: this is not the boot right after arming"; ok "not measured: no marker" "$(ls $W/s3/state | grep -c selftest-ok)" 0
 mk s4; rm $W/s4/state/boot-once-selftest-ok; run s4 arm "$REPAIR" >/dev/null; reboot s4 boot2; echo 0 > $W/s4/epoch

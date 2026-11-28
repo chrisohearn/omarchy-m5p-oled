@@ -165,16 +165,47 @@ store_file() {
   [ -f "$STORE_POINTER" ] || return 1
   n=$(tail -c +5 "$STORE_POINTER" | tr -d '\0'); n=${n#/}; [ -n "$n" ] && printf '%s/%s' "$ESP" "$n"
 }
-# Does U-Boot's file hold this id as a UTF-16 string?  (strings -e l = little-endian 16-bit)
-# The id must be the value of LoaderEntryOneShot: the line straight after the name, not the id anywhere in the file.
-store_has() { f=$(store_file) || return 2; [ -r "$f" ] || return 2; strings -a -e l "$f" | grep -A1 -xF LoaderEntryOneShot | grep -qxF -- "$1"; }
+# strings can succeed after a failed read. Scan only a complete copy of U-Boot's file.
+store_strings() (
+  [ -f "$1" ] || exit 2
+  copy=$(mktemp) || exit 2
+  trap 'rm -f -- "$copy" </dev/null' EXIT
+  cat -- "$1" > "$copy" || exit 2
+  strings -a -e l "$copy" || exit 2
+)
+
+# 0: present, 1: absent, 2: unavailable.
+store_has_one_shot() (
+  f=${1:-}
+  [ -n "$f" ] || f=$(store_file) || exit 2
+  names=$(store_strings "$f") || exit 2
+  printf '%s\n' "$names" | grep -qxF LoaderEntryOneShot
+)
+
+# The id must be the value of LoaderEntryOneShot: the line straight after the name.
+store_has() (
+  f=$(store_file) || exit 2
+  names=$(store_strings "$f") || exit 2
+  printf '%s\n' "$names" | grep -A1 -xF LoaderEntryOneShot | grep -qxF -- "$1"
+)
 
 cmd_status() {
   if [ -e "$VAR" ]; then printf 'efivarfs: LoaderEntryOneShot = %s\n' "$(tail -c +5 "$VAR" | iconv -f UTF-16LE -t UTF-8 2>/dev/null | tr -d '\0')"; else echo "efivarfs: no LoaderEntryOneShot (none requested, or Limine consumed it)"; fi
-  f=$(store_file) && { if strings -a -e l "$f" 2>/dev/null | grep -qxF LoaderEntryOneShot; then echo "U-Boot file $f: holds LoaderEntryOneShot"; else echo "U-Boot file $f: no LoaderEntryOneShot"; fi; } || echo "U-Boot names no variable file (nothing to save)"
+  store_result=2
+  if f=$(store_file); then
+    store_has_one_shot "$f" 2>/dev/null
+    store_result=$?
+    case $store_result in
+      0) echo "U-Boot file $f: holds LoaderEntryOneShot" ;;
+      1) echo "U-Boot file $f: no LoaderEntryOneShot" ;;
+      *) echo "U-Boot file $f: could not read LoaderEntryOneShot evidence" ;;
+    esac
+  else
+    echo "U-Boot names no variable file (nothing to save)"
+  fi
   s=$EFIVARS/LoaderEntrySelected-$BLI; [ -e "$s" ] && printf 'this boot started: %s\n' "$(tail -c +5 "$s" | iconv -f UTF-16LE -t UTF-8 2>/dev/null | tr -d '\0')"
   echo "aura-try: $(sed -n 1,2p "$ESP/aura-try" 2>/dev/null | tr '\n' ' ')"
-  selftest_eval
+  selftest_eval "$f" "$store_result"
 }
 
 # The measurement behind the gate. Valid only in the boot right after the request was armed (the journal's previous boot
@@ -190,13 +221,20 @@ selftest_eval() {
   prev=$(prev_boot); [ -n "$prev" ] && [ "$prev" = "$ab" ] || { echo "self-test: NOT MEASURED: this is not the boot right after arming (previous boot '$prev', armed in '$ab'); arm and measure again"; return 0; }
   sel=$(tail -c +5 "$EFIVARS/LoaderEntrySelected-$BLI" 2>/dev/null | iconv -f UTF-16LE -t UTF-8 2>/dev/null | tr -d '\0')
   [ "$sel" = "$aid" ] || { echo "self-test: NOT MEASURED: this boot started '$sel', not '$aid'"; return 0; }
-  f=$(store_file) && [ -r "$f" ] || { echo "self-test: NOT MEASURED: no U-Boot variable file"; return 0; }
+  f=$1
+  if [ "$2" != 0 ] && [ "$2" != 1 ]; then
+    rm -f "$m" || die "cannot invalidate $m"
+    echo "self-test: NOT MEASURED: could not read U-Boot's variable file; arm the default and measure again"
+    return 1
+  fi
   e=${K114S_BOOT_EPOCH:-$(( $(date +%s) - $(cut -d. -f1 /proc/uptime) ))}
-  mt=$(stat -c %Y "$f"); [ "$mt" -le "$e" ] || { echo "self-test: NOT MEASURED: $f was written during this boot (a save ran), or its FAT time is not local time: mtime $mt, boot start $e (epoch seconds; a difference near a whole number of hours is a time-zone offset); arm and measure again"; return 0; }
-  if [ -e "$VAR" ] || strings -a -e l "$f" | grep -qxF LoaderEntryOneShot; then
+  mt=$(stat -c %Y "$f") || { echo "self-test: NOT MEASURED: could not read the variable file's timestamp"; return 1; }
+  [ "$mt" -le "$e" ] || { echo "self-test: NOT MEASURED: $f was written during this boot (a save ran), or its FAT time is not local time: mtime $mt, boot start $e (epoch seconds; a difference near a whole number of hours is a time-zone offset); arm and measure again"; return 0; }
+  if [ -e "$VAR" ] || [ "$2" = 0 ]; then
     rm -f "$m"; echo "self-test: FAILED: the request survived Limine's erase on disk: the mechanism is not hang-safe; do not arm a kernel trial (run: clear)"; return 1
   fi
-  mkdir -p "$STATE"; printf 'ok boot=%s id=%s\n' "$BOOTID" "$aid" > "$m"; echo "self-test: PASSED: the request is gone from efivarfs and from U-Boot's file before any shutdown save; marker $m written"
+  mkdir -p "$STATE" && printf 'ok boot=%s id=%s\n' "$BOOTID" "$aid" > "$m" || die "cannot write the self-test marker $m"
+  echo "self-test: PASSED: the request is gone from efivarfs and from U-Boot's file before any shutdown save; marker $m written"
 }
 # previous boot's id (dashless), from the journal
 prev_boot() { [ -n "${K114S_PREVBOOT:-}" ] && { echo "$K114S_PREVBOOT"; return; }; journalctl -b -1 -n1 -o json 2>/dev/null | sed -n 's/.*"_BOOT_ID":"\([0-9a-f]*\)".*/\1/p' | head -1; }
@@ -211,16 +249,6 @@ remove_var() {
 
 # Arm replaces its own arming record. Clear keeps it until the request is verifiably gone.
 drop_var() { rm -f "$STATE/boot-once-armed"; remove_var; return 0; }
-
-# 0: present, 1: absent, 2: unavailable. strings can succeed after a failed read.
-store_has_one_shot() (
-  f=$(store_file) && [ -f "$f" ] || exit 2
-  copy=$(mktemp) || exit 2
-  trap 'rm -f -- "$copy" </dev/null' EXIT
-  cat -- "$f" > "$copy" || exit 2
-  names=$(strings -a -e l "$copy") || exit 2
-  printf '%s\n' "$names" | grep -qxF LoaderEntryOneShot
-)
 
 clear_incomplete() { die "cancellation incomplete: $*"; }
 
