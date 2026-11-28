@@ -23,6 +23,7 @@ set -u
 ROOT=${K114S_ROOT:-}
 HERE=$(cd "$(dirname "$0")" && pwd)
 LIB=$ROOT/usr/local/lib/omarchy-k114s
+BOOT_ONCE_BACKUP=$LIB/k114s-boot-once.before-lid-sleep
 SYSD=$ROOT/etc/systemd
 RUN=$ROOT/run/systemd
 EFIVARS=${K114S_EFIVARS:-$ROOT/sys/firmware/efi/efivars}
@@ -143,25 +144,64 @@ cmd_status() {
   for f in "$SLEEP_OPEN" "$LOGIND_OPEN"; do if [ -e "$f" ]; then echo "open: $f"; else echo "closed: $f absent"; fi; done
 }
 
+check_boot_backup_path() {
+  if [ -L "$BOOT_ONCE_BACKUP" ] || { [ -e "$BOOT_ONCE_BACKUP" ] && [ ! -f "$BOOT_ONCE_BACKUP" ]; }; then
+    die "unexpected boot helper backup at $BOOT_ONCE_BACKUP"
+  fi
+}
+
+backup_boot_once() (
+  staging=$(mktemp -d "$LIB/.lid-sleep-backup.XXXXXX") || return 1
+  trap 'rm -r -- "$staging" </dev/null' 0
+  staged=$staging/${BOOT_ONCE_BACKUP##*/}
+  # Link the verified copy into place atomically, without replacing an existing backup.
+  cp -p "$1" "$staged" && cmp -s "$1" "$staged" && ln "$staged" "$LIB/"
+)
+
+install_boot_once() (
+  helper=$LIB/k114s-boot-once
+  absent=$LIB/lid-sleep/boot-once-was-absent
+  replacement=$(mktemp "$helper.k114s-new.XXXXXX") || return 1
+  trap 'rm -f -- "$replacement" </dev/null' 0
+  install -m755 "$HERE/k114s-boot-once" "$replacement" &&
+    cmp -s "$HERE/k114s-boot-once" "$replacement" || return 1
+
+  new_absence=
+  if [ ! -f "$BOOT_ONCE_BACKUP" ] && [ ! -e "$absent" ]; then
+    if [ -f "$helper" ]; then
+      backup_boot_once "$helper" || return 1
+    else
+      (set -C; : > "$absent") || return 1
+      new_absence=1
+    fi
+  fi
+  if ! mv -f "$replacement" "$helper"; then
+    # A retry must back up any helper installed independently after this failed rename.
+    if [ -n "$new_absence" ] && [ -f "$replacement" ]; then
+      rm -f -- "$absent" </dev/null
+    fi
+    return 1
+  fi
+  cmp -s "$HERE/k114s-boot-once" "$helper"
+)
+
 cmd_install() {
   need_root
   for f in k114s-lid-sleep k114s-boot-once k114s-lid-sleep-gate.service sleep-30-k114s-r3a-trial.conf logind-30-k114s-r3a-trial.conf sleep-40-k114s-lid-sleep.conf logind-40-k114s-lid-sleep.conf; do
     [ -f "$HERE/$f" ] || die "$HERE/$f is missing: run install from the repository's linux/r3a-trial folder; nothing changed"
   done
   [ "$HERE" != "$LIB" ] || die "run install from the repository copy, not from $LIB"
+  check_boot_backup_path
   mkdir -p "$LIB/lid-sleep" "$SYSD/system" "$SYSD/sleep.conf.d" "$SYSD/logind.conf.d" || die "cannot create the folders"
   # the fail-closed locks first (the same files docs/r3-integration.md step C installs), then the opener, then the unmask
   install -m644 "$HERE/sleep-30-k114s-r3a-trial.conf" "$SYSD/sleep.conf.d/30-k114s-r3a-trial.conf" &&
   install -m644 "$HERE/logind-30-k114s-r3a-trial.conf" "$SYSD/logind.conf.d/30-k114s-r3a-trial.conf" &&
   install -m644 "$HERE/sleep-40-k114s-lid-sleep.conf" "$HERE/logind-40-k114s-lid-sleep.conf" "$LIB/lid-sleep/" &&
   install -m755 "$HERE/k114s-lid-sleep" "$LIB/k114s-lid-sleep" &&
+  install -m644 "$HERE/k114s-lid-sleep-gate.service" "$SYSD/system/$GATE" &&
   # k114s-boot-once must be the version that accepts an open suspend.target behind this gate (else every check, arm
   # and P9 refuses); the copy it replaces is kept for undo
-  { [ -f "$LIB/k114s-boot-once.before-lid-sleep" ] || [ -e "$LIB/lid-sleep/boot-once-was-absent" ] ||
-    if [ -f "$LIB/k114s-boot-once" ]; then cp -p "$LIB/k114s-boot-once" "$LIB/k114s-boot-once.before-lid-sleep"; else : > "$LIB/lid-sleep/boot-once-was-absent"; fi; } &&
-  install -m755 "$HERE/k114s-boot-once" "$LIB/k114s-boot-once.k114s-new" && mv -f "$LIB/k114s-boot-once.k114s-new" "$LIB/k114s-boot-once" &&
-  cmp -s "$HERE/k114s-boot-once" "$LIB/k114s-boot-once" &&
-  install -m644 "$HERE/k114s-lid-sleep-gate.service" "$SYSD/system/$GATE" || die "a file did not install; the targets are untouched"
+  install_boot_once || die "a file did not install; the targets are untouched"
   $SYSTEMCTL daemon-reload && $SYSTEMCTL enable "$GATE" >/dev/null || die "the gate unit did not enable; the targets are untouched"
   $SYSTEMCTL unmask suspend.target || die "suspend.target did not unmask (is /etc/systemd/system/suspend.target a plain file?)"
   cmd_gate
@@ -170,11 +210,12 @@ cmd_install() {
 
 cmd_undo() {
   need_root
+  check_boot_backup_path
   rm -f "$SLEEP_OPEN" "$LOGIND_OPEN" "$RT_MASK"
   $SYSTEMCTL disable "$GATE" >/dev/null 2>&1; rm -f "$SYSD/system/$GATE"
   $SYSTEMCTL mask suspend.target || die "suspend.target did not mask; run: systemctl mask suspend.target"
   $SYSTEMCTL daemon-reload; reload_logind
-  if [ -f "$LIB/k114s-boot-once.before-lid-sleep" ]; then mv -f "$LIB/k114s-boot-once.before-lid-sleep" "$LIB/k114s-boot-once"
+  if [ -f "$BOOT_ONCE_BACKUP" ]; then mv -f "$BOOT_ONCE_BACKUP" "$LIB/k114s-boot-once"
   elif [ -e "$LIB/lid-sleep/boot-once-was-absent" ]; then rm -f "$LIB/k114s-boot-once"; fi
   rm -rf "$LIB/lid-sleep"; rm -f "$LIB/k114s-lid-sleep"
   echo "k114s-lid-sleep: undone: the four sleep targets are masked, the 30-k114s-r3a-trial drop-ins stay, the gate is gone"

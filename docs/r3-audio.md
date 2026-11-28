@@ -91,6 +91,17 @@ Which raw channel is microphone 1, 2 and 3 is likewise assumed to follow the J31
 
 ### Install (the lead, as root)
 
+Both microphone graphs require the LSP mono limiter from `lsp-plugins-lv2`. Make sure
+`lv2ls` is available for plugin discovery. Its package is `lilv` or `lilv-tools`,
+depending on the package repository.
+The installer puts the speaker guard in place first. If it cannot find the limiter, it skips the
+jack and microphone files. `--check` also exits with an error if discovery fails, even when
+all installed files match.
+
+Install and `--check` look in `/usr/local/lib/lv2` and `/usr/lib/lv2` by default.
+If you use a custom `LV2_PATH`, pass the same value that WirePlumber uses to each command.
+With `--root DIR`, the installer looks in those system directories under `DIR`.
+
     sudo bash linux/audio/install-audio.sh                     # plain microphone graph
     sudo bash linux/audio/install-audio.sh --with-beamformer   # optional, the comparison graph
     sudo bash linux/audio/install-audio.sh --undo          # jack and microphone files only; the guard stays

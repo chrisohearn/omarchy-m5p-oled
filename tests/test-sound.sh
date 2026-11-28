@@ -155,7 +155,13 @@ R="$W/root"; mkdir -p "$R/usr/share/alsa/ucm2/conf.d/macaudio/cs42l84" "$R/etc/w
 : > "$R/usr/share/alsa/ucm2/conf.d/macaudio/cs42l84/HiFi-jack.conf"
 echo "someone else's" > "$R/etc/wireplumber/wireplumber.conf.d/82-k114-audio.conf"
 printf 'apple,k114s\0apple,t6050\0apple,arm-platform\0' > "$W/compat"; printf 'apple,j714s\0apple,t6050\0' > "$W/compat-j714s"
-inst() { K114S_ROOT="$R" K114S_DT_COMPATIBLE="$W/compat" bash "$here/linux/audio/install-audio.sh" "$@"; }
+mkdir "$W/fakebin"
+cat > "$W/fakebin/lv2ls" <<'SH'
+#!/bin/sh
+echo 'http://lsp-plug.in/plugins/lv2/limiter_mono'
+SH
+chmod +x "$W/fakebin/lv2ls"
+inst() { PATH="$W/fakebin:$PATH" K114S_ROOT="$R" K114S_DT_COMPATIBLE="$W/compat" bash "$here/linux/audio/install-audio.sh" "$@"; }
 refuse "install: refuses a Mac that is not apple,k114s" env K114S_ROOT="$R" K114S_DT_COMPATIBLE="$W/compat-j714s" bash "$here/linux/audio/install-audio.sh"
 [ "$(find "$R" -type f | wc -l)" = 2 ] && ok "install: a refusal installs nothing" || no "install: a refusal left files"
 expect "install: installs into the root" inst
@@ -174,7 +180,7 @@ rm -r "$R/etc/omarchy-k114s"
 [ "$(find "$R" -type f | wc -l)" = 2 ] && ok "install: --remove-guard leaves the root as it was" || { no "install: --remove-guard left a difference"; find "$R" -type f; }
 # --root and the beamformed graph (a second root: the flag, not the environment variable)
 R2="$W/root2"; mkdir -p "$R2/usr/share/alsa/ucm2/conf.d/macaudio/cs42l84" "$R2/proc/device-tree"; : > "$R2/usr/share/alsa/ucm2/conf.d/macaudio/cs42l84/HiFi-jack.conf"
-inst2() { K114S_DT_COMPATIBLE="$W/compat" bash "$here/linux/audio/install-audio.sh" --root "$R2" "$@"; }
+inst2() { PATH="$W/fakebin:$PATH" K114S_DT_COMPATIBLE="$W/compat" bash "$here/linux/audio/install-audio.sh" --root "$R2" "$@"; }
 M="$R2/usr/local/share/omarchy-k114s/audio/mic.json"
 expect "install: --root installs into the given tree" inst2
 cmp -s "$M" "$here/linux/audio/share/mic.json" && ok "install: the plain microphone graph is the default" || no "install: default graph"
