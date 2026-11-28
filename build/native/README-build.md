@@ -222,3 +222,12 @@ numbers above.
 If the LLVM or `rustup-init` download is interrupted, rerun `build/native/setup.sh` with the same
 build root. Setup reuses a cache file that matches the pinned SHA-256 and replaces an incomplete
 entry only after a verified download. A new download with the wrong SHA-256 stops setup.
+
+Setup extracts LLVM into a temporary directory beside `tools/llvm-23.1.3`. It checks that
+extraction succeeded and that the pinned Clang and LLD, the other build tools, Clang's resource
+headers and libclang are available before publishing the directory and starting Rust setup.
+After an extraction failure, rerun setup with the same build root to reuse the verified archive.
+If an older run left an incomplete LLVM directory, setup saves it as
+`tools/llvm-23.1.3.incomplete.*` after the replacement is ready. Setup reuses a working
+installation even when the archive is absent. If a file or symlink occupies the install path,
+move it to an unused backup path and rerun setup.
