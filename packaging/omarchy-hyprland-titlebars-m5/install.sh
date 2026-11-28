@@ -5,7 +5,7 @@
 #
 #   sudo install.sh 'PATH/omarchy-hyprland-titlebars-1:0.4.0+m5-1-aarch64.pkg.tar.xz' [EXPECTED-SHA256]
 #
-#   0. the package is read and, with EXPECTED-SHA256, checked first; a refusal installs nothing;
+#   0. the package digest (when expected) and its ABI stamp are checked before anything is installed;
 #   1. the guard script and both pacman hooks (00 stops a transaction that would change the plugin
 #      or hyprland-m5 without the owner's marker; 02 moves a mismatched plugin aside afterwards);
 #   2. a permit /run/omarchy-k114s/permit ("install omarchy-hyprland-titlebars", the narrow permit
@@ -34,6 +34,10 @@ sum=$(sha256sum "$pkg"); echo "$sum"
 if [[ -n $expect ]]; then
   [[ ${sum%% *} == "${expect,,}" ]] || die "sha256 of $pkg is ${sum%% *}, not the expected ${expect,,}"
 fi
+
+abi_member=usr/lib/omarchy-hyprland-titlebars/titlebars.abi
+stamp=$(bsdtar -xOf "$pkg" "$abi_member") || die "cannot read $abi_member from $pkg"
+out=$("$here/titlebars-abi-check" --incoming-abi <<< "$stamp") || die "incoming titlebars ABI check failed: $out"
 
 lib=$root/usr/local/lib/omarchy-k114s etc=$root/etc/omarchy-k114s hooks=$root/etc/pacman.d/hooks
 install -d "$lib" "$etc" "$hooks"

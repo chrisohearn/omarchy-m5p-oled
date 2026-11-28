@@ -84,6 +84,10 @@ depend on the prebuilt objects. Measured: 469 s (`Image modules`, -j16) and 649 
   git downloads the whole history): `git fetch --shallow-since=2026-10-01 origin pull/N/head:refs/remotes/origin/pr/N`.
 - `patches/linux/pr1568.patch` does not apply with `git am`/`git apply` (one hunk needs fuzz);
   `patch -Np1 --no-backup-if-mismatch` is how the running kernel got it and how `src/r1` has it.
+- Setup checks the PR 1568 patch against the published R1 SHA-256 before replaying it. It verifies
+  that `src/r1` is a complete, clean checkout of the pinned base with the package localversion
+  and all four patch parts. If setup rejects `src/r1`, move the entire checkout to an
+  unused sibling path such as `src/r1-backup`. Rerun setup with the same build root.
 - Commit as you go (`git commit`; identity is preset to `k114s-build`). To hand a change to the
   integration repo: `git format-patch r1..HEAD` (or `base..HEAD`) and keep the upstream author,
   source PR/commit and license with each patch, as `NOTICE.md` does.

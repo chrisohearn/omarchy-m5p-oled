@@ -26,8 +26,8 @@ the other r3 workers follow; `setup.sh` installs it as `~/k114s-build/README-bui
 from nothing into a second, empty root (only the 1.1 GB LLVM archive was copied in instead of
 downloaded again; its sha256 is checked either way): 465 s, and the `base`, `r1` and Aura `base`
 trees it produced have the same git tree ids as the hand-made ones (`d920e4f4ddf6`, `ccb7d81cf70c`,
-`a708dc464293`). Run against the finished area it verifies and skips every step. It does not
-build a kernel; it prints the baseline commands.
+`a708dc464293`). Setup reuses verified sources on reruns. It prints the commands for building
+the baseline kernel.
 
 When setup needs LLVM or `rustup-init`, it checks the file in `$B/pkgcache` against its pinned
 SHA-256. After a transfer failure, rerun setup with the same build root. Setup fetches a fresh copy
@@ -41,9 +41,14 @@ running `rustup-init`.
 | --- | --- | --- |
 | `src/linux.git` | aurora-silicon/linux `integration/aurora` since 2026-10-01 (head `b9ac02af54da` when fetched) and 28 pull request heads | all 88 kernel commits named in `docs/upstream-applicability.md` and `docs/matrix.md` resolve |
 | `src/base` | `a34d26c255c2` + `linux-j714s-27.2.patch` (19 patches, `git am`, authors kept) + `localversion.10-pkgrel` | tree of pin + series equals `git apply` of the patch file from release 3 (`cfbe533c8b`, sha256 `a3140b09...` as in its PKGBUILD) on the pin: tree `8ab0355a1d01` |
-| `src/r1` | `base` + `patches/linux/pr1568.patch` | applied with `patch -Np1` as the running kernel was built; `git am` refuses it (one hunk of patch 4 needs fuzz 1) |
+| `src/r1` | `base` + `patches/linux/pr1568.patch` | setup checks the patch against the SHA-256 in `releases/r1/SHA256SUMS` before replay. The complete, clean checkout must match the pinned base, package localversion, and all four patch parts. One hunk of patch 4 needs fuzz 1. |
 | `aura/base` | aurora-silicon/aura `22b71758dfd0` + `aura-j714s-27.2.patch` (7 patches, `git am`) | patch sha256 `37d12316...` as in the PKGBUILD. On every run, setup checks the `base` branch tree against `a708dc46429358b16e84a8852e3397f029981c11` |
 | `recipe/release3` | betizzel/omarchy-m5 `cfbe533c8b`: `installer/recipes/{linux-aurora-j714s,m1n1-aurora-j714s,uboot-aurora}`, `patches/j714s-27.2` | sha256 of the kernel recipe files equal the PKGBUILD's `sha256sums` |
+
+If setup rejects `src/r1`, move the entire checkout to an unused sibling path, such as
+`src/r1-backup`, to preserve local files and commits. Rerun `build/native/setup.sh` with the
+same build root. If setup names `src/base` as the mismatch, back up that checkout first and
+rerun setup.
 
 If setup stops at the Aura base check, move the entire `aura/base` checkout in the build root
 to an unused sibling name, such as `aura/base-backup`. Rerun `build/native/setup.sh` with
