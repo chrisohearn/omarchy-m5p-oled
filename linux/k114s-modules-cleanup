@@ -20,11 +20,21 @@ for dir in "$root"/usr/lib/modules/[0-9]*; do
   [ -d "$dir" ] || continue
   release=${dir##*/}
   [ "$release" = "$running" ] && continue
-  if [ -f "$keep" ] && grep -Fxq -- "$release" "$keep"; then
-    echo "k114s-modules-cleanup: keeping $release (proven kernel while another is on trial)"
-    continue
+  if [[ -e $keep ]]; then
+    if grep -Fxq -- "$release" "$keep"; then
+      echo "k114s-modules-cleanup: keeping $release (proven kernel while another is on trial)"
+      continue
+    elif [[ $? != 1 ]]; then
+      echo "k114s-modules-cleanup: cannot read the keep list; leaving $release in place" >&2
+      exit 1
+    fi
   fi
-  ${K114S_PACMAN:-pacman} -Qo "$dir" >/dev/null 2>&1 && continue
+  if ownership=$(LC_ALL=C "${K114S_PACMAN:-pacman}" -Qo -- "$dir" 2>&1); then
+    continue
+  elif [[ $? != 1 || $(awk '/^error:/{print}' <<<"$ownership") != "error: No package owns $dir" ]]; then
+    printf 'k114s-modules-cleanup: cannot determine package ownership of %s\n%s\n' "$release" "$ownership" >&2
+    exit 1
+  fi
   mkdir -p "$root/usr/lib/modules/.old"
   rsync -AHXal "$dir" "$root/usr/lib/modules/.old/" && rm -rf -- "$dir"
 done
