@@ -199,7 +199,6 @@ owner merges or closes that PR.
 | [#409](https://github.com/chrisohearn/omarchy-m5p-oled/issues/409) · Complete LLVM extraction | [#416](https://github.com/chrisohearn/omarchy-m5p-oled/pull/416) at `2973d3e27a805d6300cc154d67c47f06c8cb1cc0`. Exact head `896ddd84913a04d35ccd262e3b44adc9ad58f0d1` passed CI and independent review. Offline tests covered extractor failure, truncated libclang, cache recovery and healthy legacy reuse. |
 | [#410](https://github.com/chrisohearn/omarchy-m5p-oled/issues/410) · Nonempty package firmware | [#420](https://github.com/chrisohearn/omarchy-m5p-oled/pull/420) at `98c1286d08e528c3fe31e55adf7dc4977808b936`. Exact head `d1e523a9637e8e27fecd79bdd13695a1ac2b64d8` passed CI and independent review. All 13 synthetic firmware checks passed on main. |
 | [#411](https://github.com/chrisohearn/omarchy-m5p-oled/issues/411) · Incomplete owner-session results | [#419](https://github.com/chrisohearn/omarchy-m5p-oled/pull/419) at `45335bbb36de166d5ac446cb0fcecb9ef1e19746`. Exact head `fcd8e0f9baed86e81bc417598ae0fd6a4588999f` passed CI and independent review. The 13-assertion stubbed owner-session self-test passed on main. |
-
 | [#412](https://github.com/chrisohearn/omarchy-m5p-oled/issues/412) · Successful capture finalization | [#418](https://github.com/chrisohearn/omarchy-m5p-oled/pull/418) at `d9f35a7b6a5105d5fed36631cf0cd1c1c3a045b7`. Exact head `a7c939a216a77de9ba8f1844d293810d20134289` passed CI and independent review. All 17 closed-PATH checks passed on main. |
 
 ## Resumed integration coverage
