@@ -32,6 +32,16 @@ printf 'HOOKS+=(omarchy-test)\n' > "$root/etc/mkinitcpio.conf.d/test.conf"
 cat > "$t/stub/pacman" <<'S'
 #!/bin/bash
 [[ $# -eq 2 && $1 == -Qqo && -f $2 ]] || exit 1
+case $OWNERSHIP in
+  stock-only)
+    printf '%s\n' linux-aurora
+    exit 0
+    ;;
+  partial)
+    printf '%s\n' linux-k114s-r3b
+    exit 1
+    ;;
+esac
 printf '%s\n' linux-aurora linux-k114s linux-k114s-r3b linux-k114s-r3b
 S
 cat > "$t/stub/omarchy-boot-backend" <<'S'
@@ -59,7 +69,8 @@ run() {
   : > "$t/log"
   env -i PATH="$t/stub:/usr/bin:/bin" OMARCHY_INITCPIO_ROOT="$root" \
     K114S_DT_COMPATIBLE="$t/$1" LOG="$t/log" BACKEND="${BACKEND:-limine}" \
-    FAIL_KERNEL="${FAIL_KERNEL:-no-failure}" bash "$f" --pacman-hook >"$t/out" 2>"$t/err"
+    FAIL_KERNEL="${FAIL_KERNEL:-no-failure}" OWNERSHIP="${OWNERSHIP:-complete}" \
+    bash "$f" --pacman-hook >"$t/out" 2>"$t/err"
 }
 log() { paste -sd, "$t/log"; }
 saved_hash() { cat "$state" 2>/dev/null; }
@@ -76,10 +87,24 @@ run k114s; rc=$?
 expected=$(env -i PATH=/usr/bin:/bin OMARCHY_INITCPIO_ROOT="$root" bash "$f" --print-hash) || exit 1
 ok "K114s: only installed K114s kernels are rebuilt, one per call, with a space budget" "$rc:$(log)" "0:$calls"
 ok "K114s: success records the input hash" "$(saved_hash)" "$expected"
-run k114s; rc=$?
-ok "K114s: unchanged hash skips rebuilds" "$rc:$(log)" "0:"
+OWNERSHIP=partial run k114s; rc=$?
+ok "K114s: unchanged hash skips rebuilds even if the ownership query would fail" "$rc:$(log)" "0:"
 
 printf 'HOOKS+=(omarchy-changed)\n' > "$root/etc/mkinitcpio.conf.d/test.conf"
+OWNERSHIP=stock-only run k114s; rc=$?
+ok "K114s: inventory with no K114s kernels prevents rebuild and keeps the previous hash" \
+  "$rc:$(saved_hash):$(log):$(grep -c 'No linux-k114s kernel is installed' "$t/err")" "1:$expected::1"
+
+OWNERSHIP=partial run k114s; rc=$?
+ok "K114s: partial ownership query prevents rebuild and keeps the previous hash" \
+  "$rc:$(saved_hash):$(log)" "1:$expected:"
+ok "K114s: reports an incomplete inventory" "$(grep -c 'complete kernel package inventory' "$t/err")" 1
+run k114s; rc=$?
+expected=$(env -i PATH=/usr/bin:/bin OMARCHY_INITCPIO_ROOT="$root" bash "$f" --print-hash) || exit 1
+ok "K114s: healthy retry rebuilds both kernels and records the changed hash" \
+  "$rc:$(saved_hash):$(log)" "0:$expected:$calls"
+
+printf 'HOOKS+=(omarchy-changed-again)\n' > "$root/etc/mkinitcpio.conf.d/test.conf"
 FAIL_KERNEL=linux-k114s-r3b run k114s; rc=$?
 ok "K114s: failure after an input change keeps the previous hash" "$rc:$(saved_hash):$(log)" "1:$expected:$calls"
 for backend in none systemd-boot $'limine\nsystemd-boot'; do
