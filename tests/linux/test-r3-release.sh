@@ -512,6 +512,14 @@ out=$(run "$r" k114s-boot-success); ok "the same boot later, desktop up: the rec
 r=$(mk); rmdir "$r/sys/class/net/wlan0"; out=$(run "$r" k114s-boot-success); ok "no Wi-Fi interface -> incomplete" "$(rec "$r" aaaa0001 | grep -c -E '^(network no \(wlan0\)|result incomplete)$')" 2
 r=$(mk); rmdir "$r/sys/bus/hid/drivers/magicmouse/0019:05AC:0361.0002"; out=$(run "$r" k114s-boot-success)
 ok "the trackpad device is there but no hid-magicmouse is bound to it (the transport registers the name alone) -> incomplete" "$(rec "$r" aaaa0001 | grep -c -E '^(trackpad no .*|result incomplete)$')" 2
+r=$(mk); hid=$r/sys/bus/hid/drivers/magicmouse
+rmdir "$hid/0019:05AC:0361.0002"; mkdir "$hid/0003:05AC:0269.0003"
+out=$(run "$r" k114s-boot-success)
+ok "an external device bound to magicmouse does not qualify the built-in trackpad" \
+  "$(rec "$r" aaaa0001 | grep -c -E '^(trackpad no .*|result incomplete)$')" 2
+mkdir "$hid/0019:05AC:0361.0004"; out=$(run "$r" k114s-boot-success)
+ok "the internal trackpad binding completes the active boot record" \
+  "$(rec "$r" aaaa0001 | grep -c -E '^(trackpad yes .*|result ok)$')" 2
 r=$(mk); printf 'N: Name="Apple MTP keyboard"\n' > "$r/proc/bus/input/devices"; out=$(run "$r" k114s-boot-success); ok "no trackpad device -> incomplete" "$(rec "$r" aaaa0001 | grep -c -E '^(trackpad no .*|result incomplete)$')" 2
 r=$(mk); mkdir "$r/sys/class/net/wlp1s0"; rmdir "$r/sys/class/net/wlan0"; sed -i 's/^BOOT_NET_INTERFACE=.*/BOOT_NET_INTERFACE=wlp1s0/' "$r/etc/omarchy-k114s/release.conf"
 out=$(run "$r" k114s-boot-success); ok "the interface and device names come from release.conf" "$(rec "$r" aaaa0001 | grep -c -E '^(network yes \(wlp1s0\)|result ok)$')" 2

@@ -1,7 +1,7 @@
 #!/bin/bash
 # Software test of k114s-wifi-check.sh with stubbed iw, ip, ping, systemctl and journalctl on PATH
 # (no radio, no root, no journal). It proves the script's own logic: band decision, gateway check,
-# failure detection from the kernel and iwd sources, resume windowing and redaction.
+# failure detection and read errors from the kernel and iwd sources, resume windowing and redaction.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 t=$(mktemp -d) || exit 2
@@ -36,7 +36,12 @@ done
 ((k && u)) && exit 0
 f=$FAKE_KERNEL; ((u)) && f=$FAKE_IWD
 [[ -f $f ]] || exit 0
-awk -F'|' -v unix=$unix -v since="$since" '$1 >= since { if (unix) printf "%s.0 host kernel: %s\n", $1, $2; else print $2 }' "$f"
+awk -F'|' -v unix=$unix -v since="$since" '$1 >= since { if (unix) printf "%s.0 host kernel: %s\n", $1, $2; else print $2 }' "$f" || exit $?
+source=kernel; ((u)) && source=iwd; ((unix)) && source=resume
+if [[ ${FAKE_JOURNAL_FAILURE:-} == "$source" ]]; then
+  echo 'journal read failed for "HomeNet" 198.51.100.7' >&2
+  exit 1
+fi
 S
 echo '#!/bin/bash' >"$t/bin/systemctl"
 chmod +x "$t"/bin/*
@@ -44,12 +49,26 @@ chmod +x "$t"/bin/*
 run() { # mode -> output, rc in $rc
   out=$(PATH="$t/bin:$PATH" "$here/k114s-wifi-check.sh" "$@" 2>&1); rc=$?
 }
+
+journal_read_fails() {
+  local mode=$1 source=$2 diagnostic=$3
+  FAKE_JOURNAL_FAILURE=$source run "$mode"
+  if [[ $rc -eq 1 && $out == *"RESULT: FAIL"* && $out == *"FAIL $diagnostic"* &&
+        $out != *"no join or firmware failure logged"* && $out != *HomeNet* && $out != *198.51* ]]; then
+    ok "$mode fails when the $source journal read fails"
+  else
+    bad "$mode $source journal read: rc=$rc $out"
+  fi
+}
+
 export FAKE_KERNEL=$t/kernel FAKE_IWD=$t/iwd
 : >"$t/kernel"; : >"$t/iwd"
 
 # 1. 6 GHz link, gateway up, clean journal: PASS
 FAKE_FREQ=6115 run 6ghz
 [[ $rc -eq 0 && $out == *"RESULT: PASS"* ]] && ok "6 GHz clean passes" || bad "6 GHz pass: rc=$rc $out"
+FAKE_FREQ=6115 journal_read_fails 6ghz kernel "could not read the kernel journal this boot"
+FAKE_FREQ=6115 journal_read_fails 6ghz iwd "could not read the iwd journal this boot"
 
 # 2. 5 GHz link: FAIL
 FAKE_FREQ=5180 run 6ghz
@@ -78,6 +97,9 @@ FAKE_FREQ=5180 run resume
 printf '50|wlan reset after firmware crash\n200|PM: suspend exit\n' >"$t/kernel"
 FAKE_FREQ=5180 run resume
 [[ $rc -eq 0 && $out == *"RESULT: PASS"* ]] && ok "failure before resume ignored" || bad "pre-resume failure: rc=$rc $out"
+FAKE_FREQ=5180 journal_read_fails resume resume "could not read the kernel journal for the last resume"
+FAKE_FREQ=5180 journal_read_fails resume kernel "could not read the kernel journal since the last resume"
+FAKE_FREQ=5180 journal_read_fails resume iwd "could not read the iwd journal since the last resume"
 echo "300|firmware timeout" >>"$t/kernel"
 FAKE_FREQ=5180 run resume
 [[ $rc -eq 1 && $out == *"since the last resume"* ]] && ok "failure after resume fails" || bad "post-resume failure: rc=$rc $out"
