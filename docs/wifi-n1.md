@@ -39,6 +39,8 @@ bash tests/hardware/k114s-wifi-check.sh resume
 ```
 
 `resume` FAILs when no suspend/resume is logged this boot, and only counts failures logged since the last resume.
+Both checks report which journal source could not be read and return FAIL if a required kernel or iwd
+journal read fails. This includes the kernel journal read that locates the last resume.
 
 ## Status
 
