@@ -8,33 +8,13 @@ the properties added, removed or changed. Property values are shown when short (
 by size otherwise. Phandle numbers are compared by the node they point at, because dtc
 renumbers them when a node is added; the phandle properties themselves are not listed.
 """
-import struct, sys
+import struct
+import sys
+from pathlib import Path
+from runpy import run_path
 
 
-def walk(b):
-    magic, _total, ost, ostr, _, _ver, _, _, szstr, _szst = struct.unpack_from(">10I", b)
-    assert magic == 0xD00DFEED, "not a device tree blob"
-    strs = b[ostr:ostr + szstr]
-    p, path, nodes = ost, [], {}
-    while True:
-        tok = struct.unpack_from(">I", b, p)[0]
-        p += 4
-        if tok == 1:
-            e = b.index(b"\0", p)
-            path.append(b[p:e].decode())
-            p = (e + 4) & ~3
-            nodes["/".join(path) or "/"] = {}
-        elif tok == 3:
-            ln, no = struct.unpack_from(">II", b, p)
-            p += 8
-            v = b[p:p + ln]
-            p = (p + ln + 3) & ~3
-            nodes["/".join(path) or "/"][strs[no:strs.index(b"\0", no)].decode()] = v
-        elif tok == 2:
-            path.pop()
-        elif tok == 9:
-            break
-    return nodes
+walk = run_path(str(Path(__file__).resolve().parents[1] / "linux" / "k114s-fdt"))["parse_properties"]
 
 
 def phandle_map(nodes):
@@ -88,4 +68,7 @@ def main(a, b):
 if __name__ == "__main__":
     if len(sys.argv) != 3:
         sys.exit(__doc__)
-    main(sys.argv[1], sys.argv[2])
+    try:
+        main(sys.argv[1], sys.argv[2])
+    except (OSError, ValueError, struct.error) as error:
+        sys.exit(f"dtb-node-diff: {error}")

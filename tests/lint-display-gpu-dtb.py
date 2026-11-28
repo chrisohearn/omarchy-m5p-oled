@@ -18,32 +18,11 @@ one without the "gpu" alias to leave the GPU alone. This is a software check, no
 """
 import struct
 import sys
+from pathlib import Path
+from runpy import run_path
 
 
-def parse(blob):
-    magic, _total, off_struct, off_strings, _, _ver, _, _, size_strings, _ = struct.unpack_from(">10I", blob)
-    assert magic == 0xD00DFEED, "not a device tree blob"
-    strings = blob[off_strings:off_strings + size_strings]
-    pos, path, nodes = off_struct, [], {}
-    while True:
-        token = struct.unpack_from(">I", blob, pos)[0]
-        pos += 4
-        if token == 1:
-            end = blob.index(b"\0", pos)
-            path.append(blob[pos:end].decode())
-            pos = (end + 4) & ~3
-            nodes["/" + "/".join(path[1:])] = {}
-        elif token == 3:
-            length, name_off = struct.unpack_from(">II", blob, pos)
-            pos += 8
-            value = blob[pos:pos + length]
-            pos = (pos + length + 3) & ~3
-            name = strings[name_off:strings.index(b"\0", name_off)].decode()
-            nodes["/" + "/".join(path[1:])][name] = value
-        elif token == 2:
-            path.pop()
-        elif token == 9:
-            return nodes
+parse = run_path(str(Path(__file__).resolve().parents[1] / "linux" / "k114s-fdt"))["parse_properties"]
 
 
 def cells(value):

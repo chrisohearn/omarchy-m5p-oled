@@ -26,6 +26,8 @@ Software check only: it says the description is complete and equal, not that a p
 """
 import struct
 import sys
+from pathlib import Path
+from runpy import run_path
 
 SOC = "/soc@200000000"
 PORTS = [
@@ -46,31 +48,11 @@ CELLS = {"power-domains": "#power-domain-cells", "phys": "#phy-cells", "iommus":
          "mboxes": "#mbox-cells", "resets": "#reset-cells", "remote-endpoint": None}
 
 
+parse_properties = run_path(str(Path(__file__).resolve().parents[1] / "linux" / "k114s-fdt"))["parse_properties"]
+
+
 def load(path):
-    d = open(path, "rb").read()
-    magic, _total, off_struct, off_strings = struct.unpack(">IIII", d[:16])
-    if magic != 0xd00dfeed:
-        raise ValueError("%s is not a device tree blob" % path)
-    nodes, stack, p = {}, [], off_struct
-    while True:
-        tok = struct.unpack(">I", d[p:p + 4])[0]
-        p += 4
-        if tok == 1:
-            e = d.index(b"\0", p)
-            stack.append(d[p:e].decode())
-            p = (e + 4) & ~3
-            nodes["/" + "/".join(stack[1:])] = {}
-        elif tok == 2:
-            stack.pop()
-        elif tok == 3:
-            ln, no = struct.unpack(">II", d[p:p + 8])
-            p += 8
-            e = d.index(b"\0", off_strings + no)
-            nodes["/" + "/".join(stack[1:])][d[off_strings + no:e].decode()] = d[p:p + ln]
-            p = (p + ln + 3) & ~3
-        elif tok == 9:
-            break
-    return nodes
+    return parse_properties(Path(path).read_bytes())
 
 
 def resolve(nodes):

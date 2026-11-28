@@ -14,6 +14,8 @@ usage: lint-sound-dtb.py TREE.dtb [TREE.dtb ...]
 """
 import struct
 import sys
+from pathlib import Path
+from runpy import run_path
 
 AMP_COMPATIBLES = ("ti,sn012776", "ti,tas2764", "ti,tas2770", "ti,tas5770l", "adi,ssm3515",
                    "maxim,max98360a", "maxim,max98357a")
@@ -24,28 +26,7 @@ SOUND_PINS = {134, 139}
 AOP_SPKR_DAI = 3
 
 
-def walk(b):
-    magic, _total, ost, ostr, _, _ver, _, _, szstr, _szst = struct.unpack_from(">10I", b)
-    assert magic == 0xD00DFEED, "not a device tree blob"
-    strs = b[ostr:ostr + szstr]
-    p, path, nodes = ost, [], {}
-    while True:
-        tok = struct.unpack_from(">I", b, p)[0]
-        p += 4
-        if tok == 1:
-            e = b.index(b"\0", p)
-            path.append(b[p:e].decode())
-            p = (e + 4) & ~3
-            nodes["/".join(path) or "/"] = {}
-        elif tok == 3:
-            ln, no = struct.unpack_from(">II", b, p)
-            p += 8
-            nodes["/".join(path) or "/"][strs[no:strs.index(b"\0", no)].decode()] = b[p:p + ln]
-            p = (p + ln + 3) & ~3
-        elif tok == 2:
-            path.pop()
-        elif tok == 9:
-            return nodes
+walk = run_path(str(Path(__file__).resolve().parents[1] / "linux" / "k114s-fdt"))["parse_properties"]
 
 
 def strs(v):
