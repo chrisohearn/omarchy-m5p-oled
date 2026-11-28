@@ -80,6 +80,36 @@ boot() { # boot IMAGE_REL RELEASE: the next start came from that boot image; /ru
 tree() { mktemp -d "$BASE/tree.XXXXXX"; }
 default_title() { awk -v n="$(sed -n 's/^default_entry: //p' "$ESPD/limine.conf")" '/^[[:space:]]*\// { i++; if (i == n) { sub(/^[[:space:]]*\/+\+?/, ""); print } }' "$ESPD/limine.conf"; }
 
+# The generator stands in for mkinitcpio, including the PE32+ section table and
+# alignment padding of the systemd-stub UKI. The kernel and initrd are small fixtures.
+cat > "$S/usr/share/libalpm/scripts/test-mkuki.py" <<'PYUKI'
+import pathlib
+import struct
+import sys
+import time
+
+kernel, release, output = sys.argv[1:]
+sections = [
+    (b".linux", pathlib.Path(kernel).read_bytes()),
+    (b".uname", release.encode() + b"\0"),
+    (b".initrd", str(time.time_ns()).encode()),
+]
+header = bytearray(512)
+header[:2] = b"MZ"
+struct.pack_into("<I", header, 0x3c, 0x80)
+struct.pack_into("<4sHH", header, 0x80, b"PE\0\0", 0xaa64, len(sections))
+struct.pack_into("<H2xH", header, 0x94, 0xf0, 0x20b)
+with pathlib.Path(output).open("wb") as f:
+    f.seek(len(header))
+    for i, (name, payload) in enumerate(sections):
+        raw_size = (len(payload) + 511) // 512 * 512
+        struct.pack_into("<8sIIII", header, 0x188 + 40 * i,
+                         name, len(payload), (i + 1) * 4096, raw_size, f.tell())
+        f.write(payload.ljust(raw_size, b"\0"))
+    f.seek(0)
+    f.write(header)
+PYUKI
+
 # stand-ins for the boot hooks of the installed system
 cat > "$S/usr/share/libalpm/scripts/test-build-uki" <<'SCRIPT'
 #!/bin/bash
@@ -87,12 +117,20 @@ cat > "$S/usr/share/libalpm/scripts/test-build-uki" <<'SCRIPT'
 # limine-entry-tool takes /run/lock/boot-partition.lock (the mutex limine-snapper-sync shares) around its writes; k114s-release must not hold it meanwhile
 mkdir -p /run/lock; exec 200>/run/lock/boot-partition.lock
 flock -w 5 200 || { echo "test-build-uki: Mutex lock timeout (somebody holds the boot partition lock through the transaction)" >&2; exit 1; }
+[[ ! -e /etc/k114s-test/fail-uki ]] || { echo "test-build-uki: injected post-transaction failure" >&2; exit 1; }
 for dir in /usr/lib/modules/*/; do
   dir=${dir%/}
   [[ -f $dir/modules.builtin ]] || continue
   name=$(pacman -Qqo "$dir/modules.builtin" 2>/dev/null) || continue
+  [[ $# == 0 || $name == "$1" ]] || continue
   uki=/boot/efi/EFI/Linux/omarchy_$name.efi
-  { cat "$dir/vmlinuz"; echo "initramfs of ${dir##*/} built $(date +%s%N)"; } > "$uki.new" && mv -f "$uki.new" "$uki"
+  python3 -I /usr/share/libalpm/scripts/test-mkuki.py "$dir/vmlinuz" "${dir##*/}" "$uki.new" &&
+    mv -f "$uki.new" "$uki" || exit 1
+  # Limine updates the optional BLAKE2b suffix with the rebuilt image.
+  if grep -Fq "path: boot():/EFI/Linux/omarchy_$name.efi#" /boot/efi/limine.conf; then
+    hash=$(b2sum "$uki" | cut -d' ' -f1)
+    sed -i "s|omarchy_${name}\.efi#[[:xdigit:]]*|omarchy_${name}.efi#$hash|" /boot/efi/limine.conf
+  fi
   grep -q "path: boot():/EFI/Linux/omarchy_$name.efi" /boot/efi/limine.conf ||
     printf '\n/+Omarchy\n  comment: Omarchy\n  //%s\n    comment: Kernel version: %s\n    protocol: efi\n    path: boot():/EFI/Linux/omarchy_%s.efi\n    cmdline: root=/dev/mapper/root rw quiet\n' "$name" "${dir##*/}" "$name" >> /boot/efi/limine.conf
   echo "test-build-uki: wrote $uki for ${dir##*/}"
@@ -337,7 +375,49 @@ out=$(rel auto); ok "a transaction pacman refuses: the packages are held again a
 ok "refused transaction: no trial, no freeze, no keep list, proven files untouched" "$(test -e "$STATE/release/trial"; status) $(test -e "$S/etc/omarchy-k114s/stage2-frozen"; status) $(cat "$S/etc/omarchy-k114s/keep-modules" | wc -w | tr -d ' ') $(sum "$ESPD/EFI/Linux/omarchy_linux-aurora-k114s.efi") $(sum "$ESPD/m1n1/boot-ctxr.bin")" "1 1 0 $REPAIR $STAGE2_R2C"
 ok "refused transaction: pacman's own words are kept" "$(grep -c 'exists in filesystem' "$STATE"/rollback/*-boot/pacman.log)" 1
 rm -rf "$S/usr/lib/modules/$KNEW" "$STATE"/rollback/*-boot; : > "$S/var/log/notify.log"
-out=$(rel auto); ok "auto: the fixed boot packages are installed" "$? $(Q linux-aurora) $(Q omarchy-aurora-firmware) $(Q m1n1-aurora)" "0 7.4.4.aurora18-1 20261201-1 1.7.0.aurora25-1"
+# pacman succeeds even when its post-transaction hook fails. First leave a real
+# old UKI at the standard path, then exercise bad menu readback and a healthy rebuild.
+standard=$ESPD/EFI/Linux/omarchy_linux-aurora.efi
+stale=$(sum "$standard")
+: > "$S/etc/k114s-test/fail-uki"
+out=$(rel auto)
+ok "failed UKI hook: pacman advanced, the old UKI stayed, and auto gave no trial or reboot advice" \
+  "$? $(Q linux-aurora) $(sum "$standard") $(test -e "$STATE/release/trial"; status) $(notes | grep -icE '(restart|reboot|ADDITIONAL boot entry)')" \
+  "0 7.4.4.aurora18-1 $stale 1 0"
+roll=$(ls -d "$STATE"/rollback/*-boot)
+ok "failed UKI hook: keep the original rollback set and proven path" \
+  "$(grep -c 'injected post-transaction failure' "$roll/pacman.log") $(cd "$roll" && sha256sum -c --quiet SHA256SUMS; status) $(sum "$ESPD/EFI/Linux/omarchy_linux-aurora-k114s.efi") $(sum "$ESPD/m1n1/boot-ctxr.bin") $(default_title)" \
+  "1 0 $REPAIR $STAGE2_R2C Omarchy K114s repair r1 (trackpad fix B)"
+out=$(rel status)
+ok "failed UKI hook: status reports a pending stage with its rollback set and no active trial" \
+  "$(grep -c -F "rollback set: /var/lib/omarchy-k114s/rollback/${roll##*/}" <<< "$out") $(grep -c '^trial: *none$' <<< "$out")" "1 1"
+
+rm "$S/etc/k114s-test/fail-uki"
+# The same targeted rebuild that the operator would run, with the replica's
+# installed Limine hook substituted for the real builder.
+sb /usr/share/libalpm/scripts/test-build-uki linux-aurora >/dev/null
+cp "$ESPD/limine.conf" "$BASE/limine.rebuilt"
+for suffix in .bak "#$(printf '%0128d' 0)"; do
+  sed "s|omarchy_linux-aurora.efi$|omarchy_linux-aurora.efi$suffix|" "$BASE/limine.rebuilt" > "$ESPD/limine.conf"
+  out=$(rel auto)
+  ok "valid UKI with invalid menu ($suffix) stays pending without reboot advice" \
+    "$(test -e "$STATE/release/trial"; status) $(grep -icE '(restart|reboot|ADDITIONAL boot entry)' <<< "$out")" "1 0"
+done
+# A correct .uname is insufficient when the embedded kernel is still the old one.
+cp "$standard" "$BASE/standard.rebuilt"
+cp "$BASE/limine.rebuilt" "$ESPD/limine.conf"
+sb python3 -I /usr/share/libalpm/scripts/test-mkuki.py "/usr/lib/modules/$KOLD/vmlinuz" "$KNEW" /boot/efi/EFI/Linux/omarchy_linux-aurora.efi
+out=$(rel auto)
+ok "a UKI with the new .uname and the old .linux stays pending without reboot advice" \
+  "$(test -e "$STATE/release/trial"; status) $(grep -icE '(restart|reboot|ADDITIONAL boot entry)' <<< "$out")" "1 0"
+cp "$BASE/standard.rebuilt" "$standard"
+digest=$(b2sum "$standard" | cut -d' ' -f1)
+sed "s|omarchy_linux-aurora.efi$|omarchy_linux-aurora.efi#$digest|" "$BASE/limine.rebuilt" > "$ESPD/limine.conf"
+out=$(rel release linux-aurora omarchy-aurora-firmware m1n1-aurora)
+ok "healthy rebuild: named release records the UKI and reuses the original rollback set without another transaction" \
+  "$? $(test -s "$STATE/release/trial"; status) $(test -e "$STATE/release/pending-uki"; status) $(ls "$STATE"/rollback | grep -c -- '-boot') $(grep -c -F "rollback /var/lib/omarchy-k114s/rollback/${roll##*/}" "$STATE/release/trial") $(grep -c 'ADDITIONAL boot entry' <<< "$out")" \
+  "0 0 1 1 1 1"
+ok "auto: the fixed boot packages are installed" "0 $(Q linux-aurora) $(Q omarchy-aurora-firmware) $(Q m1n1-aurora)" "0 7.4.4.aurora18-1 20261201-1 1.7.0.aurora25-1"
 ok "U-Boot is not in the channel and stays as it is" "$(Q uboot-aurora)" "2026.07.aurora6.j714s3-1"
 ok "the proven boot image is byte for byte what it was" "$(sum "$ESPD/EFI/Linux/omarchy_linux-aurora-k114s.efi")" "$REPAIR"
 ok "Stage 2 is byte for byte what it was (frozen)" "$(sum "$ESPD/m1n1/boot-ctxr.bin") $(test -s "$S/etc/omarchy-k114s/stage2-frozen"; status)" "$STAGE2_R2C 0"
@@ -348,7 +428,7 @@ ok "both entries are in the menu" "$(grep -c -E 'path: boot\(\):/EFI/Linux/omarc
 ok "a trial is recorded" "$(awk '$1 == "kind" || $1 == "uki" || $1 == "old_release" { print $2 }' "$STATE/release/trial" | tr '\n' ' ')" "uki EFI/Linux/omarchy_linux-aurora.efi $KOLD "
 ok "the proven kernel's modules are still there (put back by the system's hook), and on the keep list" "$(test -s "$S/usr/lib/modules/$KOLD/updates/hid-magicmouse.ko" && test -s "$S/usr/lib/modules/$KOLD/kernel/drivers/hid/hid-magicmouse.ko.zst"; status) $(cat "$S/etc/omarchy-k114s/keep-modules")" "0 $KOLD"
 ok "all stay held: the three were installed under the permit, none was released" "$(sb pacman-conf IgnorePkg | tr '\n' ' ') $(cat "$KLIB/released.list" 2>/dev/null | wc -l | tr -d ' ')" "hyprland-m5 linux-aurora m1n1-aurora mesa-aurora omarchy-aurora-firmware omarchy-hyprland-titlebars uboot-aurora vulkan-aurora  0"
-ok "the notification says how to try it and that nothing old is removed" "$(notes | grep -c -E 'ADDITIONAL boot entry.*The proven entry is still the default.*Nothing old is removed until it has booted')" 1
+ok "release says how to try it and that nothing old is removed" "$(grep -c -E 'ADDITIONAL boot entry.*The proven entry is still the default.*Nothing old is removed until it has booted' <<< "$out")" 1
 boot_roll=$(ls -d "$STATE"/rollback/*-boot)
 ok "rollback set: the three old packages, the proven image, Stage 2" "$(ls "$boot_roll/packages" | grep -c 'pkg.tar.zst$') $(sum "$boot_roll/esp/EFI/Linux/omarchy_linux-aurora-k114s.efi") $(sum "$boot_roll/esp/m1n1/boot-ctxr.bin")" "3 $REPAIR $STAGE2_R2C"
 out=$(rel auto); ok "auto again before a restart: waits, stages nothing twice" "$(echo "$out" | grep -c 'on trial, not booted yet') $(ls "$STATE/rollback" | grep -c -- '-boot$')" "1 1"
@@ -388,15 +468,19 @@ ok "and the tool put them back before recording the trial: kernel, Wi-Fi module 
 ok "it says so, and raises no PROBLEM" "$(grep -c "modules ($KOLD) had been moved to .*/.old during the transaction; they were put back" "$STATE/release/log") $(notes | grep -c 'PROBLEM')" "1 0"
 out=$(rel abandon); ok "abandon after it: the old kernel package is whole again" "$? $(Q linux-aurora) $(sb pacman -Qkk linux-aurora | grep -c ' 0 altered files')" "0 7.3.0.aurora17.v272-4 1"
 # A transaction that leaves the boot partition's lock held (limine-snapper-sync starts right after it) must not cut the tool short: the proven
-# kernel's modules, the default entry and the trial record are all still written.
+# kernel's modules and default entry are still restored. Trial activation waits for locked readback.
 printf '#!/bin/sh\n[ -e /etc/k114s-test/hold-lock ] || exit 0\nexec 7>/run/lock/boot-partition.lock\nflock 7\nsetsid sleep 4 </dev/null >/dev/null 2>&1 &\nexit 0\n' > "$S/usr/share/libalpm/scripts/test-hold-lock"; chmod 755 "$S/usr/share/libalpm/scripts/test-hold-lock"
 hook "$S/usr/share/libalpm/hooks/99-test-hold-lock.hook" PostTransaction /usr/share/libalpm/scripts/test-hold-lock 'usr/lib/modules/*/vmlinuz'
 mkrepo edge "$c_below" "$c_fw" "$c_m1n1" "$c_app2" "$c_lfw2" "$c_vulkan_bad"; sb pacman -Syy >/dev/null
 : > "$S/etc/k114s-test/hold-lock"; : > "$S/var/log/notify.log"
 out=$(LOCK_WAIT=1 rel auto); rm -f "$S/etc/k114s-test/hold-lock"
-ok "the lock is held when the transaction returns: the tool goes on, the trial is recorded" "$? $(Q linux-aurora) $(test -s "$STATE/release/trial"; status) $(echo "$out" | grep -c 'nothing changed, try again')" "0 7.3.0.aurora17-1 0 0"
+ok "the lock is held when the transaction returns: preserve recovery and defer trial activation" \
+  "$? $(Q linux-aurora) $(test -e "$STATE/release/trial"; status) $(test -s "$STATE/release/pending-uki"; status) $(grep -c 'the boot partition is busy' <<< "$out")" "0 7.3.0.aurora17-1 1 0 1"
 ok "the proven kernel's modules are back, the proven entry is the default, and it says the lock was not got" "$(test -s "$S/usr/lib/modules/$KOLD/updates/hid-magicmouse.ko"; status) $(default_title) $(grep -c 'lock was still held' "$STATE/release/log")" "0 Omarchy K114s repair r1 (trackpad fix B) 1"
 sleep 4
+out=$(rel auto)
+ok "after the lock is available, auto verifies the completed UKI and records the trial" \
+  "$(test -s "$STATE/release/trial"; status) $(grep -c 'ADDITIONAL boot entry' <<< "$out")" "0 1"
 out=$(rel abandon); ok "abandon after it: the old kernel package is whole again" "$? $(Q linux-aurora)" "0 7.3.0.aurora17.v272-4"
 rm -f "$S/usr/share/libalpm/hooks/99-test-hold-lock.hook"
 # The proven kernel's modules folder exists again, without its modules, when the tool wants to put them back (something recreated it after
@@ -497,7 +581,17 @@ mkrepo edge "$c_shared" "$c_fw" "$c_m1n1" "$c_app2" "$c_lfw2" "$c_vulkan_bad"; u
 out=$(rel auto); ok "a kernel with the running kernel's release string is not staged by itself (its modules would replace the proven ones)" "$(Q linux-aurora) $(echo "$out" | grep -c 'has the release string of the running kernel')" "7.4.4.aurora18-1 1"
 t=$(tree); kernel_tree "$t" "$K3" k114s-full "$GOOD_CONFIG" "clamping Report Size"; c_k3=$(mkpkg "$t" linux-aurora 7.5.0.aurora20-1 "$P")
 mkrepo edge "$c_k3" "$c_fw" "$c_m1n1" "$c_app2" "$c_lfw2" "$c_vulkan_bad"; update >/dev/null
-out=$(rel auto); ok "the next kernel is staged" "$? $(Q linux-aurora)" "0 7.5.0.aurora20-1"
+# This boot used the standard image before it was copied to the known-good path.
+# Retry can recognize that original path for this same boot.
+: > "$S/etc/k114s-test/fail-uki"
+out=$(rel auto)
+ok "failed hook while booted from the standard path records only a pending stage" \
+  "$(Q linux-aurora) $(test -e "$STATE/release/trial"; status) $(test -s "$STATE/release/pending-uki"; status)" "7.5.0.aurora20-1 1 0"
+rm "$S/etc/k114s-test/fail-uki"
+sb /usr/share/libalpm/scripts/test-build-uki linux-aurora >/dev/null
+out=$(rel auto)
+ok "the next kernel is staged after a rebuild in the same boot" \
+  "$? $(Q linux-aurora) $(test -s "$STATE/release/trial"; status) $(grep -c 'ADDITIONAL boot entry' <<< "$out")" "0 7.5.0.aurora20-1 0 1"
 ok "the proven image, which the hooks overwrite, was first kept under its own name" "$(sum "$ESPD/EFI/Linux/omarchy_linux-aurora-known-good.efi") $(grep -a -o -m1 'Linux version [0-9][^ ]*' "$ESPD/EFI/Linux/omarchy_linux-aurora.efi")" "$PROVEN2 Linux version $K3"
 ok "it is the first menu entry and the default" "$(default_title) $(sed -n 's/^default_entry: //p' "$ESPD/limine.conf")" "Omarchy K114s known-good 1"
 ok "the record of the proven chain follows the copy" "$(awk '$1 == "uki" { print $2 }' "$STATE/release/known-good")" "EFI/Linux/omarchy_linux-aurora-known-good.efi"

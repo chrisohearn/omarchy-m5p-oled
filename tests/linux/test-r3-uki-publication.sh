@@ -1,0 +1,190 @@
+#!/bin/bash
+# Exercise k114s-release's record writes with a fake root and a stub pacman.
+# Usage: bash tests/linux/test-r3-uki-publication.sh [LINUX_DIR]
+set -u
+. "$(dirname "$0")/r3-lib.sh" "${1:-}"
+have bsdtar flock iconv python3 || { echo "UKI publication tests: SKIPPED (bsdtar, flock, iconv, python3 required)"; exit 0; }
+OLD=7.3.0-1-ARCH
+NEW=7.4.4-1-ARCH
+REPAIR=EFI/Linux/omarchy_linux-aurora-k114s.efi
+STANDARD=EFI/Linux/omarchy_linux-aurora.efi
+archive=$BASE/linux-aurora.pkg.tar
+mkdir -p "$BASE/archive/usr/lib/modules/$NEW" "$BASE/bin"
+printf 'Linux version %s (fixture) #1 SMP\0' "$NEW" > "$BASE/archive/usr/lib/modules/$NEW/vmlinuz"
+bsdtar -cf "$archive" -C "$BASE/archive" "usr/lib/modules/$NEW/vmlinuz" || exit 1
+printf "stand-in signature\n" > "$archive.sig"
+cat > "$BASE/mkuki.py" <<'PY'
+import pathlib
+import struct
+import sys
+
+kernel, release, output = sys.argv[1:]
+parts = (
+    (b".linux", pathlib.Path(kernel).read_bytes()),
+    (b".uname", release.encode()),
+    (b".initrd", b"fixture"),
+)
+header = bytearray(512)
+header[:2] = b"MZ"
+struct.pack_into("<I", header, 0x3c, 0x80)
+struct.pack_into("<4sHH", header, 0x80, b"PE\0\0", 0xaa64, len(parts))
+struct.pack_into("<H2xH", header, 0x94, 0xf0, 0x20b)
+for i, (name, data) in enumerate(parts):
+    struct.pack_into("<8sIIII", header, 0x188 + 40 * i,
+                     name, len(data), (i + 1) * 4096, 512, 512 * (i + 1))
+pathlib.Path(output).write_bytes(header + b"".join(data.ljust(512, b"\0") for _, data in parts))
+PY
+# Only the release tool calls these stubs. No real package manager is invoked.
+cat > "$BASE/bin/pacman-stub" <<'SH'
+#!/bin/bash
+set -euo pipefail
+r=$K114S_ROOT
+db=$r/var/lib/pacman/local
+case " $* " in
+  *" -Sp "*) printf 'linux-aurora 2-1\n' ;;
+  *" -U "*)
+    [[ $# -gt 0 && ${!#} == "$TEST_ARCHIVE" ]] || exit 2
+    [[ ! -f $r/refuse-transaction ]] || exit 1
+    printf '%s\n' transaction >> "$r/transactions"
+    mv "$db/linux-aurora-1-1" "$db/linux-aurora-2-1"
+    sed -i 's/^1-1$/2-1/' "$db/linux-aurora-2-1/desc"
+    bsdtar -xf "$TEST_ARCHIVE" -C "$r"
+    if [[ ! -f $r/fail-hook ]]; then
+      python3 -I "$TEST_DIR/mkuki.py" "$r/usr/lib/modules/$TEST_RELEASE/vmlinuz" \
+        "$TEST_RELEASE" "$r/boot/efi/EFI/Linux/omarchy_linux-aurora.efi"
+    fi ;;
+  *) exit 2 ;;
+esac
+SH
+cat > "$BASE/bin/mv" <<'SH'
+#!/bin/bash
+dest=${!#}
+if [[ -n ${BLOCK_RENAME:-} && $dest == "$K114S_ROOT/var/lib/omarchy-k114s/release/$BLOCK_RENAME" ]]; then
+  printf 'injected rename failure for %s\n' "$BLOCK_RENAME" >&2
+  exit 1
+fi
+exec /usr/bin/mv "$@"
+SH
+cat > "$BASE/bin/rm" <<'SH'
+#!/bin/bash
+dest=${!#}
+if [[ -n ${BLOCK_REMOVE:-} && $dest == "$K114S_ROOT/var/lib/omarchy-k114s/release/$BLOCK_REMOVE" ]]; then
+  printf 'injected removal failure for %s\n' "$BLOCK_REMOVE" >&2
+  exit 1
+fi
+exec /usr/bin/rm "$@"
+SH
+chmod +x "$BASE/bin/"*
+
+fake_root() {
+  local r=$1 d
+  d=$(lib "$r")
+  mkdir -p "$d" "$r/boot/efi/EFI/Linux" "$r/boot/efi/m1n1" "$r/var/lib/omarchy-k114s/release" "$r/etc/omarchy-k114s"
+  dbpkg "$r" linux-aurora 1-1
+  printf 'Linux version %s (fixture) #1 SMP\0' "$OLD" > "$r/boot/efi/$REPAIR"
+  printf 'stale UKI\n' > "$r/boot/efi/$STANDARD"
+  printf 'standard Stage 2\n' > "$r/boot/efi/m1n1/boot-ctxr.bin"
+  cat > "$r/boot/efi/limine.conf" <<'CONF'
+default_entry: 1
+/Proven
+  protocol: efi
+  path: boot():/EFI/Linux/omarchy_linux-aurora-k114s.efi
+/Candidate
+  protocol: efi
+  path: boot():/EFI/Linux/omarchy_linux-aurora.efi
+CONF
+  { printf '\6\0\0\0'; printf '/\%s' "$(printf '%s' "$REPAIR" | tr / '\\')" | iconv -f ascii -t utf-16le; } > "$r/stub-id"
+  : > "$r/transactions"
+  printf 'linux-aurora\n' > "$d/holds.list"
+  printf 'package linux-aurora boot-uki\n' > "$d/release-criteria.conf"
+  cat > "$d/k114s-release-check" <<'SH'
+#!/bin/bash
+set -euo pipefail
+mkdir -p "$2"
+digest=$(sha256sum "$TEST_ARCHIVE" | cut -d' ' -f1)
+verdict=fixed
+if [[ -d $K114S_ROOT/var/lib/pacman/local/linux-aurora-2-1 ]]; then verdict=not-fixed; fi
+printf 'linux-aurora\tboot-uki\t%s\t1-1\t2-1\tfixture\t%s\t%s\n' "$verdict" "$digest" "$TEST_ARCHIVE" > "$2/verdict.tsv"
+SH
+  cat > "$d/k114s-recovery-set" <<'SH'
+#!/bin/bash
+set -euo pipefail
+dir=$2
+mkdir -p "$dir/packages"
+printf 'old package evidence\n' > "$dir/packages/linux-aurora-1-1.pkg.tar.zst"
+cp -r "$K114S_ROOT/boot/efi" "$dir/esp"
+(cd "$dir" && sha256sum esp/limine.conf packages/*.zst > SHA256SUMS)
+SH
+  chmod +x "$d/k114s-release-check" "$d/k114s-recovery-set"
+}
+run() {
+  env PATH="$BASE/bin:$PATH" K114S_ROOT="$r" K114S_EFI_STUB_ID="$r/stub-id" K114S_UNAME_R="$OLD" \
+    K114S_PROC_VERSION="Linux version $OLD (fixture) #1 SMP" K114S_BOOT_ID=fixture01 K114S_ESP_FREE=300000000 K114S_NOTIFY_LOG="$r/notifications" \
+    K114S_PACMAN="$BASE/bin/pacman-stub" K114S_SIGCHECK=true TEST_ARCHIVE="$archive" TEST_RELEASE="$NEW" TEST_DIR="$BASE" \
+    bash "$L/k114s-release" "$@" 2>&1
+}
+failed_without_advice() {
+  grep -q "$1" <<< "$out" &&
+    ! grep -qiE 'ADDITIONAL boot entry|restart and choose|reboot' <<< "$out" &&
+    ! grep -qiE 'ADDITIONAL boot entry|restart and choose|reboot' "$r/notifications" 2>/dev/null
+}
+today_roll() { awk '$1 == "rollback" { print $2 }' "$1"; }
+verified_roll() { (cd "$1" && sha256sum --status -c SHA256SUMS); }
+
+r=$BASE/before; fake_root "$r"; state=$r/var/lib/omarchy-k114s/release
+out=$(run mark-known-good); ok "fixture has a proven boot path" "$?" 0
+out=$(BLOCK_RENAME=pending-uki run release linux-aurora)
+ok "pending rename failure prevents package installation and reboot advice" \
+  "$(wc -l < "$r/transactions") $(test -e "$state/trial"; echo $?) $(failed_without_advice 'could not save the pending record'; echo $?)" "0 1 0"
+sets=("$r"/var/lib/omarchy-k114s/rollback/*-boot)
+ok "pending rename failure reports the intact recovery set" \
+  "${#sets[@]} $(grep -Fc "Recovery set: ${sets[0]}" <<< "$out") $(verified_roll "${sets[0]}"; echo $?)" "1 1 0"
+
+r=$BASE/refused; fake_root "$r"; state=$r/var/lib/omarchy-k114s/release
+out=$(run mark-known-good); ok "refused-transaction fixture marks its proven path" "$?" 0
+touch "$r/refuse-transaction"
+out=$(run release linux-aurora)
+ok "a refused transaction clears the pending record and leaves the rollback set" \
+  "$(test -e "$state/pending-uki"; echo $?) $(test -e "$state/trial"; echo $?) $(find "$r/var/lib/omarchy-k114s/rollback" -name SHA256SUMS | wc -l) $(failed_without_advice 'the transaction did not go through'; echo $?)" "1 1 1 0"
+
+# A failed post-transaction hook leaves a stale image and an installed package.
+r=$BASE/trial; fake_root "$r"; state=$r/var/lib/omarchy-k114s/release
+out=$(run mark-known-good); ok "fixture marks its proven path" "$?" 0
+touch "$r/fail-hook"
+out=$(run auto)
+pending=$(sum "$state/pending-uki"); rollback=$(today_roll "$state/pending-uki")
+ok "auto leaves the failed hook pending with the original rollback" \
+  "$(wc -l < "$r/transactions") $(test -s "$state/pending-uki"; echo $?) $(test -e "$state/trial"; echo $?) $(verified_roll "$rollback"; echo $?)" "1 0 1 0"
+python3 -I "$BASE/mkuki.py" "$r/usr/lib/modules/$NEW/vmlinuz" "$NEW" "$r/boot/efi/$STANDARD"
+out=$(BLOCK_RENAME=trial run release linux-aurora)
+ok "trial rename failure retains pending and rollback without success or reboot advice" \
+  "$? $(failed_without_advice 'could not publish the active trial'; echo $?) $(sum "$state/pending-uki") $(test -e "$state/trial"; echo $?) $(verified_roll "$rollback"; echo $?)" "0 0 $pending 1 0"
+rm -f -- "$state/trial.new"
+mkdir "$state/trial.new"
+out=$(run release linux-aurora)
+ok "trial record write failure retains pending and suppresses advice" \
+  "$(failed_without_advice 'could not publish the active trial'; echo $?) $(test -e "$state/trial"; echo $?) $(sum "$state/pending-uki")" "0 1 $pending"
+rmdir "$state/trial.new"
+mkdir "$state/trial"
+out=$(run release linux-aurora)
+ok "a directory at trial cannot silently consume trial.new" \
+  "$(failed_without_advice 'could not publish the active trial'; echo $?) $(test -e "$state/trial/trial.new"; echo $?) $(sum "$state/pending-uki")" "0 1 $pending"
+rm -r -- "$state/trial" </dev/null
+out=$(BLOCK_REMOVE=pending-uki run auto)
+ok "failed pending cleanup keeps both records and leaves advice suppressed" \
+  "$? $(failed_without_advice 'could not clear the pending record'; echo $?) $(sum "$state/pending-uki") $(today_roll "$state/trial")" "0 0 $pending $rollback"
+out=$(run auto)
+ok "healthy auto retry clears pending and gives verified advice using the original trial" \
+  "$? $(test -e "$state/pending-uki"; echo $?) $(today_roll "$state/trial") $(wc -l < "$r/transactions") $(grep -ci 'restart and choose' <<< "$out")" "0 1 $rollback 1 1"
+
+# A fresh direct release can retry publication without another transaction.
+r=$BASE/named; fake_root "$r"; state=$r/var/lib/omarchy-k114s/release
+out=$(run mark-known-good); ok "direct release fixture marks its proven path" "$?" 0
+out=$(BLOCK_RENAME=trial run release linux-aurora); rc=$?
+rollback=$(today_roll "$state/pending-uki")
+ok "direct release retains the rollback when publication fails after pacman" \
+  "$rc $(failed_without_advice 'could not publish the active trial'; echo $?) $(test -e "$state/trial"; echo $?) $(verified_roll "$rollback"; echo $?)" "0 0 1 0"
+out=$(run release linux-aurora)
+ok "healthy named retry records the trial with no repeated transaction" \
+  "$? $(test -e "$state/pending-uki"; echo $?) $(today_roll "$state/trial") $(wc -l < "$r/transactions") $(grep -c 'ADDITIONAL boot entry' <<< "$out")" "0 1 $rollback 1 1"
+finish "UKI record publication"
