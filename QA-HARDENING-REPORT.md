@@ -7,8 +7,8 @@ The sprint started on November 28, 2026, at 11:11 a.m. Pacific Time in
 
 **PARTIAL - BLOCKED.** The sprint verified and closed 53 P1 fixes on `main`
 against a target of 50. That total includes the three accepted qualification
-issues carried forward from #417. One architecture batch remains blocked.
-The final verified code revision is `d9f35a7b6a5105d5fed36631cf0cd1c1c3a045b7`.
+issues carried forward from #417. The hardening verification revision was
+`d9f35a7b6a5105d5fed36631cf0cd1c1c3a045b7`. Architecture delivery is recorded separately below.
 
 **First delivery wave.** Eleven qualifying issues were verified on
 `main` and closed before discovery resumed. The initial code revision verified for this report was
@@ -35,7 +35,6 @@ inputs and temporary replicas for testing.
 | Boot, recover from a hang and qualify peripherals | Synthetic ADT, firmware and diagnostic fixtures. Physical acceptance remains with the owner. |
 
 The first wave comprised 11 P1, zero P0, zero F0, and zero F1.
-There are zero completed architecture batches and one blocked batch.
 
 ## Baseline
 
@@ -134,19 +133,72 @@ sprint covers synthetic behavior and source review for these paths. Validating
 current Edge hooks and rollbacks, unattended watchdog recovery and physical
 device behavior requires owner-run checks on the Mac.
 
-## Architecture batch
+## Architecture pass
 
-The kernel recipe and package checker each encode which package name belongs to a
-kernel candidate. The promoted r3g and r3f pair demonstrates how the copies can
-drift. #292 tracks this mismatch. One shared mapping should represent the original
-trial slots and the promoted slots, with regression checks through the recipe and
-checker. The checks should preserve older variants and include the candidate added
-by #305 if it lands.
+The pass started from `1423876ebd2bf0351ff9a35c2b3e8a65ceff9fd8` and verified
+`19c085b42bc90aaaaa885e0f40295c1cb676c038` after the last code merge. The dependency map uses
+Git-tracked import and source references, installer copy lists, pacman hook commands,
+documented entry points and the fixtures that invoke them. Graphify is unavailable
+on the Linux execution host. The review compared file history using the last 140
+non-merge changes touching build, Linux, macOS, tooling, packaging and hardware
+diagnostics. Packaging's recipe and checker had 17 and 13 touches,
+`k114s-release` had 12, the overlay library had 10, and the macOS repair tool
+and native setup had eight each.
 
-This batch remains pending. #305 changes both affected callers and still has open
-review feedback at `5edeec60b464cfa6216a9918d65d23fd08b0b38e`. Resume from the
-resulting package contract when its owner resolves the PR. No completed hardening
-issue overlaps the batch. Ownership of the package-slot mapping is unchanged.
+| Area | Dependency and ownership | Maintenance decision |
+| --- | --- | --- |
+| Native build and Stage 2 | Native setup installs `k114s-dtb` and the shared compiler. The r3a wrapper stages its own overlay, then calls the same compiler. `make-stage2.sh` asks `k114s-fdt` for root board identity. | Keep source selection, native environment, and explicit PMP override with their wrappers. Change preprocessing or dtc warning discovery in one place. |
+| ADT and DTB evidence | Firmware uses `build/k114s-adt.py`. Sound supplies its board-aware view to camera, HDMI, Kiwi, parity, Touch ID and USB4. DP audio and external display use display facts. Local lints, diff and fact readers share the release tool's FDT decoder. | Share framing and bounds. Keep the address translation, phandle policy, board predicates and output with the caller that owns each verdict. |
+| Linux updates | `k114s-tooling-install` lays out the tools and hooks. `k114s-release` and its evidence and recovery commands use `k114s-lib.sh`. Release invokes pacman, whose hooks can take the same boot-partition lock. Release drops the lock for the transaction and reacquires it for verification. | One full writer owns the proven boot record. Trial states keep their own ordering and rollback requirements. |
+| Downstream overlays | The pacman hook runs `omarchy-patches-apply`. It and the installer use `omarchy-patches-lib.sh` for target inventory, ownership and recoverable writes. The base-generation tool uses that library too. | Retain the shared transaction path established by #356–#358 and #393. Apply and undo have different ownership and failure outcomes. |
+| Boot and macOS recovery | Linux status, the one-shot tool, the release library and the macOS tool each read Limine. The macOS repair and promotion helpers use `k114s_esp_tool.py` and ship through a separate recovery bundle. | The release parser uses physical menu order for editing. Status and one-shot resolve visible indices and collapsed entries. macOS must remain usable through the existing recovery bundle. |
+
+The inspected imports and shell sources are one-way. At runtime the release
+command and pacman hooks share the Limine lock. This map covers the checked entry
+points and documented install routes. Owner-local scripts sit outside it.
+
+### Completed batches
+
+| Issue and pull request | Before and after | Exact head | Merge | Merged-tree verification |
+| --- | --- | --- | --- | --- |
+| [#423](https://github.com/chrisohearn/omarchy-m5p-oled/issues/423) / [#424](https://github.com/chrisohearn/omarchy-m5p-oled/pull/424) | Two compiler recipes became one. Native and r3a wrappers retain their own input rules. | `79d17c2394d203e7a80ff2b292991f08f930a1d5` | `c8b7190b642b2bb7e0939d2df8f848c53f1a48d4` | `test-dtb-source.sh` and `test-setup-downloads.sh` passed. The candidate reproduced the published R1 DTB hash. |
+| [#422](https://github.com/chrisohearn/omarchy-m5p-oled/issues/422) / [#425](https://github.com/chrisohearn/omarchy-m5p-oled/pull/425) | Five ADT decoders became one. USB still refuses empty-property nodes at any depth. | `38702b8902f72bbbfd67d311d97873d596d537e5` | `e6710c92bc14911146a08d375f0cb0cf0c1e74cb` | Display 17, firmware 22 and USB 8 checks passed, along with parity compile and negative fixtures. |
+| [#426](https://github.com/chrisohearn/omarchy-m5p-oled/issues/426) / [#428](https://github.com/chrisohearn/omarchy-m5p-oled/pull/428) | Seven diagnostics removed their local FDT walkers. The shared reader rejects unknown structure tokens and handles v16 and v17. | `d15216fd934e0e3e31379725e4af413d9125bdf7` | `caa8ba9d0b3764f0a443f2f34b81184be341f2e3` | Stage 2, USB, Touch ID and parity suites passed. Sound passed 56 checks. |
+| [#427](https://github.com/chrisohearn/omarchy-m5p-oled/issues/427) / [#429](https://github.com/chrisohearn/omarchy-m5p-oled/pull/429) | Two full known-good writers became one. Manual capture, UKI retirement and Stage 2 promotion retain their own evidence selection. | `592c9c6308a3c39cc375520707efa6ae45c81dcd` | `19c085b42bc90aaaaa885e0f40295c1cb676c038` | Release 202 and UKI publication 28 checks passed, including failed publication and retry. |
+
+Each completed batch passed independent exact-head review and Replica CI. The
+issue records link the checks and preserve each batch's acceptance criteria.
+The focused proof used temporary roots, locally compiled DTBs, synthetic ADT
+bytes and stub hardware. The optional host speaker daemon check and the USB4
+compile suite need inputs unavailable in this run.
+
+### Pending design decisions
+
+All admitted and unblocked batches are complete.
+
+- The Linux status and one-shot readers duplicate Limine entry numbering and
+  entry-ID generation. A shared reader is worthwhile once a compatible
+  distribution route is agreed. The documented one-shot install copies one file,
+  the lid-sleep installer can restore an older single-file helper, and the status
+  command is installed separately. Requiring a new sibling library immediately
+  would break those supported recovery and install paths. A migration needs
+  version-mixed install and undo proof.
+- Sharing a boot-menu implementation with macOS would require coordinating
+  the on-ESP tool and existing recovery bundles. Revisit after the separate
+  repair admission and compatibility issues are resolved.
+
+The pass did not admit a generic shell utility layer, an overlay rewrite or a
+release-command split by file size. Those changes would move the same lifecycle
+rules to new callers or leave the same ownership decisions in place.
+
+### Blocked architecture
+
+- The kernel recipe and package checker both assign package names to candidates.
+  The r3g and r3f pair demonstrates the drift tracked in
+  [#292](https://github.com/chrisohearn/omarchy-m5p-oled/issues/292). Both
+  callers also change in [#305](https://github.com/chrisohearn/omarchy-m5p-oled/pull/305).
+  Resume after the owner merges or closes #305 and verify both old and current
+  slots against the resulting package contract.
 
 ## Resumed delivery
 
