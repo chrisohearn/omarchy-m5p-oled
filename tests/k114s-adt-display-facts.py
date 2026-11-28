@@ -27,6 +27,8 @@ What it answers:
 import re
 import struct
 import sys
+from pathlib import Path
+from runpy import run_path
 
 PINNED = {
     "64863924-B56B-3E32-87FE-038677F52709": "macOS 27.0 image (J714s); pinned by aura",
@@ -137,30 +139,7 @@ def u64(value):
 
 # ---- the flattened device tree side (only with --dtb) ----
 
-def parse_fdt(blob):
-    magic, _total, off_struct, off_strings, _, _ver, _, _, size_strings, _ = struct.unpack_from(">10I", blob)
-    if magic != 0xD00DFEED:
-        raise ValueError("--dtb is not a device tree blob")
-    strings = blob[off_strings:off_strings + size_strings]
-    pos, path, nodes = off_struct, [], {}
-    while True:
-        token = struct.unpack_from(">I", blob, pos)[0]
-        pos += 4
-        if token == 1:
-            end = blob.index(b"\0", pos)
-            path.append(blob[pos:end].decode())
-            pos = (end + 4) & ~3
-            nodes["/" + "/".join(path[1:])] = {}
-        elif token == 3:
-            length, name_off = struct.unpack_from(">II", blob, pos)
-            pos += 8
-            nodes["/" + "/".join(path[1:])][strings[name_off:strings.index(b"\0", name_off)].decode()] = \
-                blob[pos:pos + length]
-            pos = (pos + length + 3) & ~3
-        elif token == 2:
-            path.pop()
-        elif token == 9:
-            return nodes
+parse_fdt = run_path(str(Path(__file__).resolve().parents[1] / "linux" / "k114s-fdt"))["parse_properties"]
 
 
 def fdt_cells(value):

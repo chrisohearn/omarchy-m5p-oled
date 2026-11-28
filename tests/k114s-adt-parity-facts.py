@@ -21,6 +21,8 @@ import importlib.util
 import os
 import struct
 import sys
+from pathlib import Path
+from runpy import run_path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 _spec = importlib.util.spec_from_file_location("soundfacts", os.path.join(HERE, "k114s-adt-sound-facts.py"))
@@ -29,30 +31,12 @@ _spec.loader.exec_module(sf)  # Tree, parse, load, u32s, u64, text (the ADT side
 
 # ---- the compiled tree ------------------------------------------------------------------------------------
 
+parse_properties = run_path(str(Path(__file__).resolve().parents[1] / "linux" / "k114s-fdt"))["parse_properties"]
+
+
 class Fdt:
     def __init__(self, blob):
-        magic, _t, off_s, off_str, _r, _v, _l, _b, size_str, _ss = struct.unpack_from(">10I", blob)
-        if magic != 0xD00DFEED:
-            raise ValueError("not a device tree blob")
-        strs = blob[off_str:off_str + size_str]
-        pos, path, self.nodes = off_s, [], {}
-        while True:
-            tok = struct.unpack_from(">I", blob, pos)[0]
-            pos += 4
-            if tok == 1:
-                end = blob.index(b"\0", pos)
-                path.append(blob[pos:end].decode())
-                pos = (end + 4) & ~3
-                self.nodes["/".join(path[1:]) and "/" + "/".join(path[1:]) or "/"] = {}
-            elif tok == 3:
-                ln, no = struct.unpack_from(">II", blob, pos)
-                pos += 8
-                self.nodes["/" + "/".join(path[1:])][strs[no:strs.index(b"\0", no)].decode()] = blob[pos:pos + ln]
-                pos = (pos + ln + 3) & ~3
-            elif tok == 2:
-                path.pop()
-            elif tok == 9:
-                break
+        self.nodes = parse_properties(blob)
         self.ph = {self.cells(p["phandle"])[0]: n for n, p in self.nodes.items() if "phandle" in p}
 
     @staticmethod

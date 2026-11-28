@@ -1,20 +1,13 @@
 #!/usr/bin/env python3
 """Device tree lint for the K114s repair: every gpio-reserved-ranges entry must fit its controller,
 and the AP pin controller must expose exactly the pins the tree names (pin 80; 134 and 139 with the jack codec)."""
-import struct, sys
-def walk(b):
-    magic,total,ost,ostr,_,ver,_,_,szstr,szst = struct.unpack_from('>10I',b); assert magic==0xd00dfeed
-    strs=b[ostr:ostr+szstr]; p=ost; path=[]; nodes={}
-    while True:
-        tok=struct.unpack_from('>I',b,p)[0]; p+=4
-        if tok==1:
-            e=b.index(b'\0',p); path.append(b[p:e].decode()); p=(e+4)&~3; nodes['/'.join(path) or '/']={}
-        elif tok==3:
-            ln,no=struct.unpack_from('>II',b,p); p+=8; v=b[p:p+ln]; p=(p+ln+3)&~3
-            nodes['/'.join(path) or '/'][strs[no:strs.index(b'\0',no)].decode()]=v
-        elif tok==2: path.pop()
-        elif tok==9: break
-    return nodes
+import struct
+import sys
+from pathlib import Path
+from runpy import run_path
+walk = run_path(str(Path(__file__).resolve().parents[1] / "linux" / "k114s-fdt"))["parse_properties"]
+
+
 bad=0
 for f in sys.argv[1:]:
     nodes=walk(open(f,'rb').read()); root=nodes['/'] if '/' in nodes else nodes['']
