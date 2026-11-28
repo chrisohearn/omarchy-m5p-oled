@@ -116,7 +116,7 @@ selftest_run() {
   echo "$out" | grep -q 'dry-run: would run' && ok "dry run lists commands" || no "dry run lists no commands"
   # The Section C charge-limit steps are simulated. Neither stub runs a real command.
   mkdir -p "$t/charge-bin"
-  printf '#!/bin/sh\n[ "$*" = "tests/hardware/k114s-charge-limit-test.sh status" ]\n' >"$t/charge-bin/bash"
+  printf '#!/bin/sh\ncase "$*" in\n  "tests/hardware/k114s-charge-limit-test.sh status"|"tests/hardware/k114s-vulkan-check.sh --vkcube") exit 0 ;;\n  *) exit 1 ;;\nesac\n' >"$t/charge-bin/bash"
   printf '#!/bin/sh\n[ "$*" = "bash tests/hardware/k114s-charge-limit-test.sh run" ]\n' >"$t/charge-bin/sudo"
   chmod +x "$t/charge-bin/"*
   out=$(printf 's\ns\ns\n\n\n\nq\n' | PATH="$t/charge-bin:$PATH" K114S_OWNER_STATE="$t/charge-quit" "$BASH" "$0" --section C)
@@ -127,6 +127,11 @@ selftest_run() {
     PATH="$t/charge-bin:$PATH" K114S_OWNER_STATE="$t/charge-full" "$BASH" "$0" --section C)
   grep -qx '#53 PASS' <<< "$out" && grep -qx '#53 PASS' "$t"/charge-full/summary-*.md &&
     ok "completing the charge-limit steps saves a pass even if a later issue is unfinished" || no "completed charge-limit steps did not pass"
+  out=$({ printf 's\n%.0s' {1..6}; printf '\n\n\nq\n'; } |
+    PATH="$t/charge-bin:$PATH" K114S_OWNER_STATE="$t/zink-quit" "$BASH" "$0" --section B)
+  grep -qx '#26 PARTIAL' <<< "$out" &&
+    grep -q 'LATER: Zink retry' "$t"/zink-quit/summary-*.md &&
+    ok "quitting leaves the deferred Zink check in the partial result" || no "quit omitted the deferred Zink check"
   [ "$bad" = 0 ] && echo "RESULT: OK" || echo "RESULT: FAIL"
   return $bad
 }
@@ -266,9 +271,12 @@ summary() {
 }
 # later ISSUES TITLE TEXT : a step that ends the desktop session. Listed now, to be done after the summary is written.
 later() {
-  note_issues "$1"; active || return 0
+  note_issues "$1"
+  [ -z "$only" ] || [ "$only" = "$cur" ] || return 0
+  record "$1" LATER "$2" "do it after the summary"
+  active || return 0
   echo; echo "--- #${1// /, #}  $2"; echo "    LATER: this ends your session, so it is listed after the summary."
-  record "$1" LATER "$2" "do it after the summary"; log "LATER #$1 $2"
+  log "LATER #$1 $2"
   endlist+=("#${1// /, #}  $2"$'\n'"    $3")
 }
 
