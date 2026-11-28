@@ -48,6 +48,11 @@ an ordinary boot if Limine selected a different entry. On subsequent boots the s
 entry becomes the default or the selected entry stays unreadable. A new `arm` from another boot starts afresh. The gate keeps
 the trial reason in `/run` until reboot, so `k114s-boot-once clear` or completion of the self-test leaves the current trial closed.
 
+`k114s-boot-once clear` removes the arming record only after it confirms the one-shot is gone from efivarfs and
+U-Boot's variable file. If the save or a required readback fails, the command reports incomplete cancellation and
+keeps the record so the gate can still protect a boot into the pending target. Retry `clear` after restoring access
+to the saver or variable file.
+
 `k114s-lid-sleep open` by hand refuses on a trial boot, and `open --force` overrides that for an attended test.
 
 ### Why the gate runs `daemon-reload` and not a systemd generator

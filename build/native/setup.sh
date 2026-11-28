@@ -26,6 +26,29 @@ AURA_PIN=22b71758dfd048f6a874073db55fbe6bd1d17f44
 AURA_SERIES_SHA256=37d1231652b96fce4d00fc84452ac74743b69d132bbf80eee9b3699e1fc07c78
 AURA_BASE_TREE=a708dc46429358b16e84a8852e3397f029981c11      # git tree of Aura pin + series
 say() { echo "setup: $*"; }
+
+sha256_matches() {
+  local actual
+  actual=$(sha256sum < "$2") && [[ ${actual%% *} == "$1" ]]
+}
+
+fetch_toolchain_asset() (
+  local destination=$1 url=$2 digest=$3 guidance=$4 staged
+  if [[ -f $destination ]] && sha256_matches "$digest" "$destination" 2>/dev/null; then
+    return 0
+  fi
+
+  # Publish only verified bytes at the cache path, even if a transfer is interrupted.
+  staged=$(mktemp "$destination.XXXXXX") || exit $?
+  trap 'rm -f -- "$staged" </dev/null' EXIT
+  curl -fL --retry 3 -o "$staged" "$url" || exit $?
+  if ! sha256_matches "$digest" "$staged"; then
+    printf 'setup: SHA-256 mismatch for %s. %s\n' "$destination" "$guidance" >&2
+    exit 1
+  fi
+  mv -fT -- "$staged" "$destination"
+)
+
 mkdir -p "$B"/{bin,tools,pkgcache,logs,recipe,src,build,out,aura}
 
 # 0. scripts
@@ -37,8 +60,8 @@ source "$B/env.sh"
 # 1. LLVM
 if [[ ! -x $K114S_LLVM/bin/clang ]]; then
   t=$B/pkgcache/LLVM-$LLVM_VER-Linux-ARM64.tar.zst
-  [[ -s $t ]] || curl -fL --retry 3 -o "$t" "https://github.com/llvm/llvm-project/releases/download/llvmorg-$LLVM_VER/LLVM-$LLVM_VER-Linux-ARM64.tar.zst"
-  echo "$LLVM_SHA256  $t" | sha256sum -c --quiet -
+  fetch_toolchain_asset "$t" "https://github.com/llvm/llvm-project/releases/download/llvmorg-$LLVM_VER/LLVM-$LLVM_VER-Linux-ARM64.tar.zst" \
+    "$LLVM_SHA256" 'Check the LLVM release asset against the pinned digest.'
   # long-window zstd: bsdtar refuses it ("Frame requires too much memory"), zstd --long=31 reads it
   mkdir -p "$K114S_LLVM" && zstd -dc --long=31 "$t" | tar -x -C "$K114S_LLVM" --strip-components 1
 fi
@@ -48,8 +71,8 @@ say "clang: $(clang --version | head -1)"
 # 2. Rust
 if [[ ! -x $CARGO_HOME/bin/rustup ]]; then
   r=$B/pkgcache/rustup-init
-  [[ -s $r ]] || curl -fL --retry 3 -o "$r" https://static.rust-lang.org/rustup/dist/aarch64-unknown-linux-gnu/rustup-init
-  echo "$RUSTUP_INIT_SHA256  $r" | sha256sum -c --quiet - || { echo "rustup-init changed upstream: check it against https://static.rust-lang.org/rustup/dist/aarch64-unknown-linux-gnu/rustup-init.sha256 and update the pin" >&2; exit 1; }
+  fetch_toolchain_asset "$r" https://static.rust-lang.org/rustup/dist/aarch64-unknown-linux-gnu/rustup-init \
+    "$RUSTUP_INIT_SHA256" 'Check https://static.rust-lang.org/rustup/dist/aarch64-unknown-linux-gnu/rustup-init.sha256 before updating the pin.'
   chmod +x "$r"; "$r" -y --no-modify-path --profile minimal --default-toolchain none
 fi
 rustup toolchain install 1.98.1 --profile minimal --component rust-src,rustfmt >/dev/null

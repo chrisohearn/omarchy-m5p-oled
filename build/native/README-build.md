@@ -204,3 +204,7 @@ and reuses complete entries.
 The whole area can be recreated from nothing with `build/native/setup.sh` of the integration
 repository (branch `r3/buildenv`); `docs/r3-buildenv.md` there has the evidence behind the
 numbers above.
+
+If the LLVM or `rustup-init` download is interrupted, rerun `build/native/setup.sh` with the same
+build root. Setup reuses a cache file that matches the pinned SHA-256 and replaces an incomplete
+entry only after a verified download. A new download with the wrong SHA-256 stops setup.

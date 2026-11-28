@@ -29,6 +29,12 @@ trees it produced have the same git tree ids as the hand-made ones (`d920e4f4ddf
 `a708dc464293`). Run against the finished area it verifies and skips every step. It does not
 build a kernel; it prints the baseline commands.
 
+When setup needs LLVM or `rustup-init`, it checks the file in `$B/pkgcache` against its pinned
+SHA-256. After a transfer failure, rerun setup with the same build root. Setup fetches a fresh copy
+if the cache file is missing or has the wrong digest. It verifies the download before moving it
+into the cache. If the new digest differs from the pin, setup stops before extracting LLVM or
+running `rustup-init`.
+
 ## Sources, at the pins of `pins/sources.json`
 
 | Tree | Content | Check |
@@ -150,8 +156,9 @@ The `virt` machine has none of the Mac's hardware.
 ## Not verified
 
 - Nothing from this build area has run on the Mac.
-- `setup.sh`'s download of the LLVM archive itself (the test reused the cached file) and its
-  behaviour once upstream moves `rustup-init` (the script stops and says so).
+- Live downloads of the LLVM archive and a changed `rustup-init`. The offline fixture
+  (`bash tests/native/test-setup-downloads.sh`) checks cache reuse, transfer interruption and retry,
+  and checksum rejection for both assets with local payloads.
 - KVM was not tried, on purpose: a guest under an experimental hypervisor port is not worth a
   host hang while other work runs. All QEMU runs are TCG.
 - Whether the natively built `Image` behaves like the installed one on hardware. The module

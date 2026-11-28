@@ -6,7 +6,7 @@
 #   k114s-boot-once arm ENTRY [--with-stage2-trial]
 #                                      next boot starts ENTRY (a path such as  Omarchy/linux-k114s ) once
 #   k114s-boot-once status             the one-shot variable in efivarfs and in U-Boot's variable file
-#   k114s-boot-once clear              take the request back (does not touch the not-durable marker)
+#   k114s-boot-once clear              take the request back after verifying both stores (keeps the not-durable marker)
 #   k114s-boot-once mark-not-durable   record that the durability check failed: arm then refuses every real target for good
 #
 # How it works, read from Limine 12.9.6 (common/lib/bli.c, common/menu.c): Limine reads the Boot Loader
@@ -54,6 +54,7 @@ BOOTID=${K114S_BOOTID:-$(tr -d - </proc/sys/kernel/random/boot_id 2>/dev/null)}
 BLI=4a67b082-0a4c-41cf-b6c7-440b29bb8c4f
 RT=b2ac5fc9-92b7-4acd-aeac-11e818c3130c
 VAR=$EFIVARS/LoaderEntryOneShot-$BLI
+STORE_POINTER=$EFIVARS/RTStorageVolatile-$RT
 CONF=$ESP/limine.conf
 die() { echo "k114s-boot-once: $*" >&2; exit 1; }
 
@@ -161,8 +162,8 @@ cmd_check() {
 
 # U-Boot's variable file on the ESP, named by RTStorageVolatile (as efi-vars-save reads it)
 store_file() {
-  r=$EFIVARS/RTStorageVolatile-$RT; [ -e "$r" ] || return 1
-  n=$(tail -c +5 "$r" | tr -d '\0'); n=${n#/}; [ -n "$n" ] && printf '%s/%s' "$ESP" "$n"
+  [ -f "$STORE_POINTER" ] || return 1
+  n=$(tail -c +5 "$STORE_POINTER" | tr -d '\0'); n=${n#/}; [ -n "$n" ] && printf '%s/%s' "$ESP" "$n"
 }
 # Does U-Boot's file hold this id as a UTF-16 string?  (strings -e l = little-endian 16-bit)
 # The id must be the value of LoaderEntryOneShot: the line straight after the name, not the id anywhere in the file.
@@ -200,12 +201,58 @@ selftest_eval() {
 # previous boot's id (dashless), from the journal
 prev_boot() { [ -n "${K114S_PREVBOOT:-}" ] && { echo "$K114S_PREVBOOT"; return; }; journalctl -b -1 -n1 -o json 2>/dev/null | sed -n 's/.*"_BOOT_ID":"\([0-9a-f]*\)".*/\1/p' | head -1; }
 
-# also voids the self-test's arming record: with the request gone, a later boot of the default entry proves nothing
-drop_var() { rm -f "$STATE/boot-once-armed"; [ -e "$VAR" ] && { chattr -i "$VAR" 2>/dev/null; rm -f "$VAR"; }; return 0; }
+remove_var() {
+  if [ -e "$VAR" ]; then
+    chattr -i "$VAR" 2>/dev/null
+    rm -f "$VAR" || return 1
+  fi
+  [ ! -e "$VAR" ]
+}
+
+# Arm replaces its own arming record. Clear keeps it until the request is verifiably gone.
+drop_var() { rm -f "$STATE/boot-once-armed"; remove_var; return 0; }
+
+# 0: present, 1: absent, 2: unavailable. strings can succeed after a failed read.
+store_has_one_shot() (
+  f=$(store_file) && [ -f "$f" ] || exit 2
+  copy=$(mktemp) || exit 2
+  trap 'rm -f -- "$copy" </dev/null' EXIT
+  cat -- "$f" > "$copy" || exit 2
+  names=$(strings -a -e l "$copy") || exit 2
+  printf '%s\n' "$names" | grep -qxF LoaderEntryOneShot
+)
+
+clear_incomplete() { die "cancellation incomplete: $*"; }
 
 cmd_clear() {
-  drop_var; [ -x "$SAVE" ] && "$SAVE" || echo "k114s-boot-once: no saver ($SAVE); the variable is only gone from this boot's memory" >&2
-  f=$(store_file) && [ -r "$f" ] && strings -a -e l "$f" | grep -qxF LoaderEntryOneShot && die "U-Boot's file still holds LoaderEntryOneShot"
+  [ -d "$EFIVARS" ] && [ -r "$EFIVARS" ] && [ -x "$EFIVARS" ] || clear_incomplete "cannot read efivarfs"
+  # With no runtime request, store pointer, or record, there is nothing to save.
+  needs_save=0
+  if [ -e "$VAR" ]; then
+    needs_save=1
+  elif [ -e "$STORE_POINTER" ] || [ -e "$STATE/boot-once-armed" ]; then
+    store_has_one_shot
+    case $? in
+      0) needs_save=1 ;;
+      1) ;;
+      *) clear_incomplete "cannot read U-Boot's variable file" ;;
+    esac
+  fi
+  if [ "$needs_save" = 1 ]; then
+    remove_var || clear_incomplete "cannot remove LoaderEntryOneShot from efivarfs"
+    [ -x "$SAVE" ] || clear_incomplete "no saver ($SAVE)"
+    "$SAVE" || clear_incomplete "efi-vars-save failed"
+    [ -d "$EFIVARS" ] && [ -r "$EFIVARS" ] && [ -x "$EFIVARS" ] && [ ! -e "$VAR" ] ||
+      clear_incomplete "cannot verify LoaderEntryOneShot is absent from efivarfs"
+    store_has_one_shot
+    case $? in
+      0) clear_incomplete "U-Boot's file still holds LoaderEntryOneShot" ;;
+      1) ;;
+      *) clear_incomplete "cannot read U-Boot's variable file after the save" ;;
+    esac
+  fi
+  # The lid gate needs the record on the next boot if the request could still be pending.
+  rm -f "$STATE/boot-once-armed" || clear_incomplete "cannot retire the arming record"
   echo "cleared"
 }
 
@@ -254,7 +301,7 @@ cmd_arm() {
   cat "$tmp" > "$VAR" || { rm -f "$STATE/boot-once-armed"; die "cannot write $VAR; nothing armed"; }                                                           # one write(2), as efivarfs needs
   if [ -x "$SAVE" ]; then "$SAVE" || { drop_var; die "efi-vars-save failed: the request would be lost at reset; taken back"; }; else drop_var; die "no $SAVE: U-Boot's file cannot be updated; taken back"; fi
   store_has "$id"; rc=$?
-  [ $rc = 0 ] || { cmd_clear >/dev/null 2>&1; die "U-Boot's variable file does not hold '$id' after the save (code $rc): not hang-safe; taken back"; }
+  [ $rc = 0 ] || { cmd_clear >/dev/null; die "U-Boot's variable file does not hold '$id' after the save (code $rc): not hang-safe; taken back"; }
   echo "armed: the next boot starts '$target' (id $id) once. Limine erases the request when it reads it."
   echo "       U-Boot's variable file holds it now. default_entry stays $(default_value). A hang before the root filesystem leaves the default entry ($dp) as the next boot."
 }
