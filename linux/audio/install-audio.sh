@@ -15,7 +15,7 @@
 #     the running Mac's) and neither reloads systemd nor touches any service. Switching between the plain
 #     and the beamformed graph is a re-run with or without --with-beamformer.
 #
-# What it installs (every file is new; an existing file of the same name is kept as *.k114s-orig).
+# What it installs. Replaced jack and microphone files are backed up as *.k114s-orig.
 # The guard (3 and 4) is installed on every run, first, even when the run then refuses; --undo keeps it.
 #   1. ALSA UCM profiles for the two cards the kernel creates:
 #        /usr/share/alsa/ucm2/conf.d/macaudio/MacBook Pro K114.conf                              (jack)
@@ -92,6 +92,7 @@ while [[ $# -gt 0 ]]; do
   shift
 done
 if [[ -n $ROOT ]]; then STATE=$ROOT/usr/local/lib/omarchy-k114s/audio; fi
+CREATED_AUDIO=$STATE/created-audio-files
 
 # a --check without the flag compares against the graph that was installed
 [[ $mode == --check && $beam == 0 ]] && grep -qx 'beamformer=1' "$STATE/installed" 2>/dev/null && beam=1
@@ -117,20 +118,51 @@ mkdirs() {
   while [[ -n $d && ! -d $d ]]; do new=("$d" "${new[@]}"); d=${d%/*}; done
   for x in "${new[@]}"; do mkdir "$x"; echo "$x" >> "$STATE/dirs"; done
 }
-# remove the files of one list (stdin), restoring *.k114s-orig
+path_exists() { [[ -e $1 || -L $1 ]]; }
+created_audio_file() { [[ -f $CREATED_AUDIO ]] && grep -Fxq -- "$1" "$CREATED_AUDIO"; }
+
+# Backups also cover replacements made by older installers. For audio files with no backup,
+# only the per-file creation record establishes ownership.
 remove_pairs() {
+  local group=$1 src dst fmode file backup
   while IFS='|' read -r src dst fmode; do
-    if [[ -e $ROOT$dst.k114s-orig ]]; then mv -f "$ROOT$dst.k114s-orig" "$ROOT$dst"; say "restored $dst"
-    elif [[ -f $ROOT$dst ]]; then rm -f "$ROOT$dst"; say "removed $dst"; fi
+    file=$ROOT$dst; backup=$file.k114s-orig
+    if [[ -f $backup || -L $backup ]]; then
+      mv -fT -- "$backup" "$file"
+      say "restored $dst"
+    elif [[ $group == guard ]] || created_audio_file "$dst"; then
+      if [[ -f $file || -L $file ]]; then rm -f -- "$file"; say "removed $dst"; fi
+    elif path_exists "$file"; then
+      say "kept $dst (no record that the installer created it)"
+    fi
   done
 }
 # put the files of one list (stdin) in place
 put_pairs() {
+  local group=$1 src dst fmode file backup keep_original
   while IFS='|' read -r src dst fmode; do
-    if [[ -f $ROOT$dst ]] && cmp -s "$HERE/$src" "$ROOT$dst"; then continue; fi
-    if [[ -e $ROOT$dst && ! -e $ROOT$dst.k114s-orig && $fresh == 1 ]]; then mv "$ROOT$dst" "$ROOT$dst.k114s-orig"; say "kept the existing $dst as $dst.k114s-orig"; fi
-    mkdirs "$(dirname "$ROOT$dst")"
-    install -m "$fmode" "$HERE/$src" "$ROOT$dst"
+    file=$ROOT$dst; backup=$file.k114s-orig
+    if [[ -f $file ]] && cmp -s "$HERE/$src" "$file"; then continue; fi
+    if [[ $group == guard ]]; then
+      keep_original=$fresh
+    elif [[ -f $backup || -L $backup ]] || created_audio_file "$dst"; then
+      keep_original=0
+    elif path_exists "$backup"; then
+      die "cannot back up $dst: $backup is neither a file nor a symlink"
+    elif path_exists "$file"; then
+      keep_original=1
+    else
+      keep_original=0
+      # Record the absent path before writing so an interrupted install can still be undone.
+      printf '%s\n' "$dst" >> "$CREATED_AUDIO"
+    fi
+    if [[ $keep_original == 1 ]] && path_exists "$file" && ! path_exists "$backup"; then
+      [[ -f $file || -L $file ]] || die "cannot back up $dst: expected a file or symlink"
+      mv -T -- "$file" "$backup"
+      say "kept the existing $dst as $dst.k114s-orig"
+    fi
+    mkdirs "$(dirname "$file")"
+    install -T -m "$fmode" "$HERE/$src" "$file"
     say "installed $dst"
   done
 }
@@ -157,11 +189,11 @@ reload() {
 if [[ $mode == --remove-guard ]]; then
   [[ -e $ROOT/etc/omarchy-k114s/speaker-qualification ]] ||
     die "refused: the owner's /etc/omarchy-k114s/speaker-qualification does not exist, so the guard stays (create that file only when docs/r3-audio.md Stage B has every proof)"
-  guard_pairs | remove_pairs
+  guard_pairs | remove_pairs guard
   prune_dirs
 elif [[ $mode == --undo ]]; then
-  pairs | remove_pairs
-  rm -f "$STATE/installed"
+  pairs | remove_pairs audio
+  rm -f "$CREATED_AUDIO" "$STATE/installed"
   prune_dirs
   say "the speaker guard and the tree check stay (install-audio.sh --remove-guard removes them, once the owner has qualified the speakers)"
 else
@@ -171,7 +203,7 @@ else
   fresh=0; [[ -e $STATE/installed ]] || fresh=1
   d=$STATE; new=(); while [[ ! -d $d ]]; do new=("$d" "${new[@]}"); d=${d%/*}; done
   mkdir -p "$STATE"; for x in "${new[@]}"; do echo "$x" >> "$STATE/dirs"; done
-  guard_pairs | put_pairs
+  guard_pairs | put_pairs guard
   # no sound tree with a speaker path, and no packaged tree of a sibling model: then no UCM, WirePlumber or microphone files
   refuse=
   if [[ -e $ROOT/usr/local/lib/omarchy-k114s/use-packaged-dtb ]]; then
@@ -184,9 +216,9 @@ else
   fi
   if [[ -n $refuse ]]; then
     reload
-    die "$refuse. The speaker guard is installed; the jack and microphone files are not"
+    die "$refuse. The speaker guard is installed. This run skipped the jack and microphone files"
   fi
-  pairs | put_pairs
+  pairs | put_pairs audio
   { date -u +%Y-%m-%dT%H:%M:%SZ; echo "beamformer=$beam"; } > "$STATE/installed"
 fi
 

@@ -271,6 +271,10 @@ else sk "readiness: the user-manager check is for the seat user, not root"; fi
 # the installer
 mk() { rm -rf "$1"; mkdir -p "$1/usr/share/alsa/ucm2/conf.d/macaudio/cs42l84" "$1/proc/device-tree" "$1/etc"; : > "$1/usr/share/alsa/ucm2/conf.d/macaudio/cs42l84/HiFi-jack.conf"; }
 inst() { K114S_DT_COMPATIBLE="$W/compat" bash "$INS" --root "$I" "$@"; }
+audio_state=usr/local/lib/omarchy-k114s/audio
+jack_path='usr/share/alsa/ucm2/conf.d/macaudio/MacBook Pro K114.conf'
+mic_path='usr/share/alsa/ucm2/conf.d/aop_audio/MacBook Pro K114 High-Power Audio Interface.conf'
+printf 'original jack profile\nsecond line\n' > "$W/original-jack"
 I=$W/i1; mk "$I"; find "$I" | sort > "$W/before"
 [ "$(rc_of inst)" = 0 ] && ok "install: installs into a fake root" || { no "install: install failed"; cat "$W/o"; }
 g=$(find "$I" -name 99-k114s-speaker-guard.conf | wc -l)
@@ -313,6 +317,39 @@ inst > /dev/null; inst --with-beamformer > /dev/null
 inst > /dev/null; [ "$(rc_of inst --check)" = 0 ] && ok "install: --check after going back to the plain graph" || no "install: --check after the plain graph"
 inst --undo > /dev/null; mkdir -p "$I/etc/omarchy-k114s"; : > "$I/etc/omarchy-k114s/speaker-qualification"; inst --remove-guard > /dev/null; rm -r "$I/etc/omarchy-k114s"; find "$I" | sort > "$W/after"
 diff -q "$W/before" "$W/after" > /dev/null && ok "install: --undo after two runs is exact" || { no "install: --undo after two runs"; diff "$W/before" "$W/after" | head; }
+
+I=$W/undo-original; mk "$I"
+cp "$W/original-jack" "$I/$jack_path"
+mkdir -p "$(dirname "$I/$mic_path")"; cp "$A/ucm2/aop_audio-k114-hpai.conf" "$I/$mic_path"
+[ "$(rc_of inst)" = 0 ] && [ "$(rc_of inst)" = 0 ] &&
+  cmp -s "$A/ucm2/macaudio-k114.conf" "$I/$jack_path" && cmp -s "$W/original-jack" "$I/$jack_path.k114s-orig" &&
+  ok "install: reinstall keeps the original jack backup" || no "install: reinstall lost the jack backup"
+rm "$I/usr/share/alsa/ucm2/conf.d/macaudio/cs42l84/HiFi-jack.conf"
+[ "$(rc_of inst)" = 1 ] && grep -q 'HiFi-jack.conf is missing' "$W/o" &&
+  ok "install: a reinstall is refused when the jack verb disappears" || no "install: missing jack verb did not refuse reinstall"
+[ "$(rc_of inst --undo)" = 0 ] && cmp -s "$W/original-jack" "$I/$jack_path" &&
+  [ ! -e "$I/$jack_path.k114s-orig" ] && ok "install: --undo restores the pre-existing jack profile" || no "install: --undo lost the original jack profile"
+[ ! -e "$I/usr/share/alsa/ucm2/conf.d/aop_audio/k114/HiFi.conf" ] &&
+  [ ! -e "$I/etc/wireplumber/wireplumber.conf.d/82-k114-audio.conf" ] &&
+  [ ! -e "$I/usr/local/share/omarchy-k114s/audio/mic.json" ] &&
+  ok "install: --undo after refused reinstall removes the files created by the successful install" || no "install: --undo left files created by the successful install"
+[ "$(rc_of inst --undo)" = 0 ] && cmp -s "$W/original-jack" "$I/$jack_path" &&
+  ok "install: repeated --undo preserves the restored jack profile" || no "install: repeated --undo deleted the restored jack profile"
+cmp -s "$A/ucm2/aop_audio-k114-hpai.conf" "$I/$mic_path" &&
+  ok "install: --undo keeps a pre-existing profile that matched the installer copy" || no "install: --undo deleted the matching pre-existing microphone profile"
+[ "$(find "$I" -name 99-k114s-speaker-guard.conf | wc -l)" = 12 ] && [ -x "$I/$audio_state/tree-check" ] &&
+  [ -f "$I/etc/systemd/user/wireplumber.service.d/99-k114s-stage-a-tree.conf" ] &&
+  ok "install: repeated --undo keeps all speaker safeguards" || no "install: repeated --undo removed a speaker safeguard"
+
+I=$W/undo-legacy; mk "$I"
+mkdir -p "$I/$audio_state" "$(dirname "$I/$mic_path")"
+printf '2026-01-01T00:00:00Z\nbeamformer=0\n' > "$I/$audio_state/installed"
+cp "$A/ucm2/macaudio-k114.conf" "$I/$jack_path"; cp "$W/original-jack" "$I/$jack_path.k114s-orig"
+cp "$A/ucm2/aop_audio-k114-hpai.conf" "$I/$mic_path"
+[ "$(rc_of inst --undo)" = 0 ] && [ "$(rc_of inst --undo)" = 0 ] &&
+  cmp -s "$W/original-jack" "$I/$jack_path" && cmp -s "$A/ucm2/aop_audio-k114-hpai.conf" "$I/$mic_path" &&
+  ok "install: --undo restores a legacy backup and keeps a legacy file of unknown ownership" || no "install: --undo lost legacy data"
+
 # refusals
 I=$W/i3; mk "$I"; mkdir -p "$I/proc/device-tree/sound/dai-link@0"; printf 'apple,j714-macaudio\0apple,macaudio\0' > "$I/proc/device-tree/sound/compatible"
 refused() { # the jack and microphone files are absent, the guard (12 drop-ins, tree-check, the WirePlumber drop-in) is in place
@@ -321,9 +358,12 @@ refused() { # the jack and microphone files are absent, the guard (12 drop-ins, 
 }
 [ "$(rc_of inst)" = 1 ] && refused "$I" && ok "install: refuses a booted tree with another model's card, installs the guard and nothing else" || no "install: accepted a J714 tree, or left no guard"
 I=$W/i4; mk "$I"; mkdir -p "$I/usr/local/lib/omarchy-k114s"; : > "$I/usr/local/lib/omarchy-k114s/use-packaged-dtb"
+cp "$W/original-jack" "$I/$jack_path"
 [ "$(rc_of inst)" = 1 ] && refused "$I" && ok "install: use-packaged-dtb refuses the jack and microphone files but still installs the guard" || no "install: use-packaged-dtb: accepted, or no guard"
 rm "$I/usr/local/lib/omarchy-k114s/use-packaged-dtb"; mkdir -p "$I/etc/omarchy-k114s"
 [ "$(rc_of inst --undo)" = 0 ] && [ "$(find "$I" -name 99-k114s-speaker-guard.conf | wc -l)" = 12 ] && ok "install: --undo after a refused install keeps the guard" || no "install: --undo after a refusal"
+cmp -s "$W/original-jack" "$I/$jack_path" &&
+  ok "install: --undo after a first refusal preserves the pre-existing jack profile" || no "install: --undo after a first refusal deleted the pre-existing jack profile"
 I=$W/i6; mk "$I"; rm "$I/usr/share/alsa/ucm2/conf.d/macaudio/cs42l84/HiFi-jack.conf"
 [ "$(rc_of inst)" = 1 ] && refused "$I" && ok "install: a missing jack verb refuses the jack files but still installs the guard" || no "install: missing verb"
 I=$W/i5; mk "$I"; [ "$(rc_of env K114S_DT_COMPATIBLE="$W/compat-j714s" bash "$INS" --root "$I")" = 1 ] && ok "install: refuses a Mac that is not apple,k114s" || no "install: accepted a J714s"
