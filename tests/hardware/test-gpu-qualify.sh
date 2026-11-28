@@ -62,4 +62,23 @@ out=$(PATH="$t/bin:$PATH" REAL_CAT=$(command -v cat) FAKE_READS=$t/reads \
   K114S_SYSFS=$t/sys K114S_PROC=$t/proc "$here/k114s-gpu-qualify.sh" 0 1 2>&1); rc=$?
 [[ $rc -eq 1 && $out == *"RESULT: FAIL (kernel log unreadable after sampling)"* && $out != *"private journal read error"* ]] &&
   ok "a failed final log read prevents qualification without exposing raw errors" || { bad "final read rc=$rc"; echo "$out"; }
+cat >"$t/bin/journalctl" <<'SH'
+#!/bin/bash
+echo '-- No entries --'
+SH
+cat >"$t/bin/dmesg" <<'SH'
+#!/bin/bash
+[[ ${FAKE_DMESG:-unavailable} == readable ]] || exit 1
+echo 'boot ok'
+SH
+chmod +x "$t/bin/journalctl" "$t/bin/dmesg"
+out=$(PATH="$t/bin:$PATH" REAL_CAT=$(command -v cat) K114S_KLOG= \
+  K114S_SYSFS=$t/sys K114S_PROC=$t/proc "$here/k114s-gpu-qualify.sh" 0 1 2>&1); rc=$?
+[[ $rc -eq 1 && $out == *"RESULT: FAIL (kernel log unreadable before sampling)"* ]] &&
+  ok "a journal with no kernel records and no fallback cannot pass" || { bad "empty journal rc=$rc"; echo "$out"; }
+echo ' 67: 1 200 AIC2 1 Level 2302600000.mailbox-recv' >"$t/proc/interrupts"
+out=$(PATH="$t/bin:$PATH" REAL_CAT=$(command -v cat) K114S_KLOG= FAKE_DMESG=readable \
+  K114S_SYSFS=$t/sys K114S_PROC=$t/proc "$here/k114s-gpu-qualify.sh" 0 1 2>&1); rc=$?
+[[ $rc -eq 0 && $out == *"RESULT: PASS"* ]] &&
+  ok "a readable fallback with kernel records can qualify the run" || { bad "fallback rc=$rc"; echo "$out"; }
 exit $fail

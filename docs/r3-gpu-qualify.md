@@ -33,7 +33,7 @@ Upstream owners for the remaining gaps: aurora-silicon (G17S power and DVFS repo
 `tests/hardware/k114s-gpu-qualify.sh [INTERVAL [SAMPLES]]` is read-only. It samples GPU utilisation, the GPU mailbox interrupt rate,
 the hottest SMC temperature, fans, total system power and the count of `aurora` fault lines, prints which telemetry is
 `unsupported`, and ends `RESULT: PASS` or `RESULT: FAIL`. A PASS requires readable kernel logs
-throughout the sample interval. The sampler uses one log source for the full run.
+with kernel records throughout the sample interval. The sampler uses one log source for the full run.
 `tests/hardware/test-gpu-qualify.sh` tests its logic against a fake
 sysfs. Agent-run on the live GPU desktop for 3 samples at idle: PASS, 0 fault lines, 15.9-21 W total, hottest SMC channel
 about 72 C, fans about 2200 RPM.

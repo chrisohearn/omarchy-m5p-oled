@@ -35,7 +35,12 @@ for h in "$sys"/class/hwmon/hwmon*; do [[ $(rd "$h/name") == macsmc_hwmon ]] && 
 irq() { awk '/2302600000\.mailbox-recv/ { s = 0; for (i = 2; i <= NF && $i ~ /^[0-9]+$/; i++) s += $i; print s }' "$proc/interrupts"; }
 faults() (
   set -o pipefail
-  "${klog[@]}" 2>/dev/null | awk 'tolower($0) ~ /aurora.*(fault|timeout|hang|error)/ { n++ } END { print n+0 }'
+  "${klog[@]}" 2>/dev/null | awk '
+    /^-- .* --$/ { next }
+    NF { entries=1 }
+    tolower($0) ~ /aurora.*(fault|timeout|hang|error)/ { n++ }
+    END { if (!entries) exit 1; print n+0 }
+  '
 )
 log_failed() { echo "RESULT: FAIL (kernel log unreadable $1)"; exit 1; }
 hottest() { [[ -n $hw ]] || { echo "?"; return; }
@@ -49,13 +54,15 @@ echo "# unsupported GPU telemetry: $(awk '$2 == "unsupported" || $2 == "unavaila
 echo "# time util_dev% util_rend% busy_ms_delta mbox_irq/s hottest_C fans_rpm | total_W aurora_faults"
 i0=$(irq); [[ -n $i0 ]] || { echo "no 2302600000.mailbox-recv in $proc/interrupts: GPU mailbox not interrupt-driven here" >&2; exit 1; }
 # Keep the same source throughout so the before/after counts are comparable.
-klog=(journalctl -k -b --no-pager)
+klog=(journalctl -k -b --no-pager --quiet -o cat)
 if [[ -n ${K114S_KLOG:-} ]]; then
   klog=(cat -- "$K114S_KLOG")
-elif ! "${klog[@]}" >/dev/null 2>&1; then
-  klog=(dmesg)
 fi
-f0=$(faults) || log_failed "before sampling"
+if ! f0=$(faults); then
+  [[ -z ${K114S_KLOG:-} ]] || log_failed "before sampling"
+  klog=(dmesg)
+  f0=$(faults) || log_failed "before sampling"
+fi
 b0=$(stat busy_ns); t0=$(date +%s.%N)
 n=0; bad=0; irqmoved=0; ip=$i0; bp=$b0; tp=$t0
 while [[ $n -lt $samples ]]; do
