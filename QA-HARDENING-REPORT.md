@@ -175,7 +175,18 @@ owner merges or closes that PR.
 | #375 · Complete initcpio slot inventory | #381 at `af212383756c85c4a2e2152f0e5ccae57c65f063`. Exact head `8475eb4837b0f2e8ec495b2d72fd8fdb0a184a35` passed CI and independent review. The initcpio and overlay fixtures passed 15 and 137 checks. |
 | #356 · Recoverable exact overlay writes | #377 at `4c3a5cbdb4f2da5217c992fb4da79f8e389262a0`. Exact head `bd1e76e7388f7609eca503029fdc215a3552ba99` passed CI and independent review. The combined overlay and initcpio fixtures passed 149 and 15 checks. |
 | #376 · Legacy ESP space measurement | #382 at `57d6fcbf194fb50567142e01344c4ddebb2f3c50`. Exact head `6c7e901e052182cc17b4e2de76d87756e84ef5d0` passed CI and independent review. The guard suite passed 197 checks. |
+| #383 · Stage 2 board identity | #387 at `fbc7d609e220e0c6f0a2e5d0ad5463353200c49d`. Exact head `425e5c2051cc4e940779a21d500a06b4bf295511` passed CI and independent review. Synthetic DTBs compiled with `dtc`. |
+| #386 · Numeric suspend counters | #390 at `9abd20b58136208934c2d518aa09414f59f60950`. Exact head `30e68ab975a40344e34d9acd05ad9df7608356c7` passed CI and independent review. Fake power and `pm_test` cleanup. |
+| #384 · Display brightness evidence | #389 at `e80760f9ccb369c134a2cc499c854ae45e616fc7`. Exact head `552a1326bea61f7db2bb02c710dbd2a9ca90d39b` passed CI and independent review. 42 display assertions. |
+| #385 · QEMU module workload | #391 at `2a25e33a7be9f9403731e3dcc4b48dc9c9ed9a2f`. Exact head `e273c62ce516e2f0e80966b0a4fe31c01c9a9b3f` passed CI and independent review. 13 fake-QEMU cases and native setup download fixtures. |
+| #392 · Complete ESP trim backup | #400 at `87a04cfadfc7b8f2dcf1de0096d772955c9e1607`. Exact head `cb1e1b86fbc27a42b530598e16c8d51fb17ab815` passed CI and independent review. 39 fake-root trim and restore checks. |
+| #393 · Unresolved overlay undo | #401 at `be06491392f9b460f4e065aae532b7077759b88d`. Exact head `64b8104ba48258c8a9cafd1dd592e7e28c804bfb` passed CI and independent review. 158 simulated package overlay assertions. |
+| #395 · Complete greeter Lua reads | #402 at `32a6d9f2bca0dc0451197e9c3e7cd43f9206950e`. Exact head `eb95057ce69ee9117b71f3a99a691bbcc5ba7786` passed CI and independent review. 27 greeter and 204 display runbook assertions. |
+| #396 · Staged desktop colour rendering | #404 at `c9ef7230b8f510737d482c9a1617cf0cafe0d49b`. Exact head `43cae05f590b27f87504d35f50b84d75cca23659` passed CI and independent review. 30 fake configuration assertions. |
+| #399 · Verified VRR connector output | #405 at `ab2ab78ad27aa4c6126e62ece659ad91d015d5c9`. Exact head `c62ad9ee60b379206e06c74904c8e6b946dfd1d9` passed CI and independent review. 44 synthetic display assertions. |
+| #366 · Verified rebuilt UKI and retry | #388 at `64837a376914222888b4f64df44abc8da71a0121`. Exact head `063578f5fa4f3f2dfc77dbfc177d56ef1f5befe5` passed CI and independent review. 28 publication, 214 sandboxed pacman and 198 release assertions. |
+| #394 · Complete lid-sleep backup | #403 at `af6c3da6d3778040d14db07a8eb7b039e3a111b0`. Exact head `47ec86db72481d7f314a4445b307ee6dc7447635` passed CI and independent review. 168 lid-sleep and 24 sleep-gate assertions. |
+| #397 · Staged headphone profile replacement | #407 at `f15b5dc7a064e3484019c56253b90fff422871c9`. Exact head `997e99a2c56b64ef5ee4221110dff552fe81eeff` passed CI and independent review. 92 scoped audio checks. The optional PipeWire graph was skipped for this change. |
 
-The verified total is 34 P1. Native build tools and
-downstream patch management remain under review. Physical checks and private
-fixture requirements still use the boundaries in the initial report.
+The verified total is 46 P1. Physical checks and owner-held fixture requirements
+remain outstanding.
