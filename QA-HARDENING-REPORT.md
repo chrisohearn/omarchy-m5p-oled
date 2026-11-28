@@ -164,7 +164,9 @@ owner merges or closes that PR.
 | #350 · Integration DTB inputs | #353 at `650b0a8ea59837a853900b3e876b841a75f73fe1`. Exact head `39403f622eff176fe1e1a69e9bbf5718ecd9e79f` passed CI and independent review. Both wrappers passed with a minimal device-tree fixture. |
 | #349 · Module relocation comparison | #355 at `dbe7f65fb1e75bb6481e509cd5b92636f0f01deb`. Exact head `57eeb44f473d461bf540a7c095db9716859d692c` passed CI and independent review. Synthetic AArch64 object comparison passed. #360 tracks reordering of independent relocations. |
 | #359 · Incoming titlebar ABI | #362 at `3e387b3fd59d85f22e362c5c16bf73ff66aa9312`. Exact head `198c804fbab88d6d469c3dbf86ca4796d55b333a` passed CI and independent review. The installer and ABI helper passed 55 checks. |
+| #348 · Complete native R1 checkout | #361 at `0bac823f60c8fc3a66aefbfca7374bd6f86652f6`. Exact head `ffe29dd8de5a73c9855c934344e3cf0622f72b61` passed CI and independent review. The R1, toolchain download and Aura source fixtures passed. |
+| #358 · Overlay refresh staging | #364 at `da1fca7f719dca540b510429ad90bf0561337c93`. Exact head `c49b4ac249ec357f988295182313860a1d9e22e1` passed CI and independent review. All 127 synthetic overlay checks passed on the merge revision. |
 
-The verified total is 23 P1. Native build tools and
+The verified total is 25 P1. Native build tools and
 downstream patch management remain under review. Physical checks and private
 fixture requirements still use the boundaries in the initial report.
