@@ -136,6 +136,10 @@ The installer copies replacements and sets their permissions in temporary direct
 takes out any installed patch. If staging fails, the installed sources, ownership records, hooks,
 and patched files stay in place. Fix the reported error and rerun the installer.
 
+If the installer reports **incomplete reversal**, it keeps the installed patch, its base folder,
+and its applied record for another attempt. The pacman hook and Limine guard stay installed.
+Restore Git if it is missing or resolve the conflicting edits before retrying.
+
 An exact patch is staged away from the installed files. Exact and three-way writes retain the
 pre-operation bytes until the patch and any new ownership record finish. A failed write restores
 those bytes where possible. If restoration fails, the hook or installer reports the saved copies

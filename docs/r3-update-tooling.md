@@ -156,7 +156,7 @@ replaces the proven boot path in one step.
 | Step | What happens | What stays |
 | --- | --- | --- |
 | before | the proven chain must be recorded (`mark-known-good`: the image the EFI stub was started from, its hash, the Stage 2 this boot came through and its hash, and the hash of the configured `m1n1/boot-ctxr.bin` the loader falls back to), intact and the one running; no boot-menu trial of someone else may be under way; the ESP must be the booted one; space is computed | nothing changes if any of this fails; the run says what it waits for |
-| stage | Stage 2 is frozen, the running kernel's release goes on the module keep list, the fixed packages are installed in one transaction (under the permit; they stay held). Omarchy's `11-omarchy-mac-saved-modules.hook` moves the running kernel's modules to `/usr/lib/modules/.old` in that transaction when the new kernel's release string sorts below the running one (the channel's `7.3.0-17-ARCH` against our `7.3.0-17.v272-4-ARCH`); the tool checks afterwards and moves them back (never into an existing folder: that is a PROBLEM note) before anything is recorded, or says PROBLEM. While it works on the ESP or `limine.conf` it holds `/run/lock/boot-partition.lock`, the mutex `limine-entry-tool` and `limine-snapper-sync` use, and lets it go while pacman runs. After the transaction it waits for the lock only after the module restore, and a timeout is a log line, not a stop: the Stage 2 put-back, the default entry and the trial record are always written. The system's own hooks build the new kernel's boot image as `omarchy_linux-aurora.efi` | the proven image byte for byte; `m1n1/boot-ctxr.bin` byte for byte, and the Stage 2 file a standing trial boots (both put back from the rollback set if anything changed them); the default menu entry (put back if a hook moved it); the proven kernel's modules. When the proven image **is** `omarchy_linux-aurora.efi`, it is first copied to `omarchy_linux-aurora-known-good.efi` with a first, default menu entry |
+| stage | Stage 2 is frozen, the running kernel's release goes on the module keep list, the fixed packages are installed in one transaction (under the permit; they stay held). Omarchy's `11-omarchy-mac-saved-modules.hook` moves the running kernel's modules to `/usr/lib/modules/.old` in that transaction when the new kernel's release string sorts below the running one (the channel's `7.3.0-17-ARCH` against our `7.3.0-17.v272-4-ARCH`); the tool checks afterwards and moves them back (never into an existing folder: that is a PROBLEM note) before anything is recorded, or says PROBLEM. While it works on the ESP or `limine.conf` it holds `/run/lock/boot-partition.lock`, the mutex `limine-entry-tool` and `limine-snapper-sync` use, and lets it go while pacman runs. After the transaction it waits for the lock only after the module restore, and a timeout still allows the existing restoration steps to run. Trial activation waits for a locked readback. The system hooks build `omarchy_linux-aurora.efi`. Before starting the trial, the tool checks the embedded kernel against the installed `vmlinuz` and release, and checks the EFI menu entry and its hash when present | the proven image byte for byte; `m1n1/boot-ctxr.bin` byte for byte, and the Stage 2 file a standing trial boots (both put back from the rollback set if anything changed them); the default menu entry (put back if a hook moved it); the proven kernel's modules. When the proven image **is** `omarchy_linux-aurora.efi`, it is first copied to `omarchy_linux-aurora-known-good.efi` with a first, default menu entry |
 | prove | `k114s-boot-success` must record a boot with result ok for exactly the trial's image hash and Stage 2 hash, from a **different boot** than the one that staged it | everything; the run that proves retires nothing |
 | retire | on a later run, with `RETIRE_AFTER_BOOTS` (2) recorded boots and the trial chain running: the entry removal and default change are published in one menu update before the old image is removed and the keep list empties | the old image stays in the rollback set; the menu as it was is kept beside it |
 
@@ -164,13 +164,31 @@ When staging a copy of the proven image, the tool publishes its menu entry and d
 before starting pacman. If the menu update fails, the live menu, original image and known-good
 record stay intact, and the release can be retried.
 
-`k114s-release abandon` gives a trial up: the old packages come back from the rollback set's
+Before calling pacman, the tool saves the pending release record with the original rollback set.
+If that write fails, the tool reports the set and leaves the packages held at their current versions.
+Pacman can finish installing packages even when its UKI hook fails. If the image or menu fails
+verification, `k114s-release status` shows a pending UKI stage and the original rollback set.
+Read `pacman.log` in that set and fix the rebuild error. Run `sudo limine-mkinitcpio linux-aurora`
+to rebuild only the standard image. Then run the `sudo k114s-release release ...` command listed
+in the pending message, or run `sudo k114s-release auto` if automatic boot releases are enabled.
+The retry checks the recorded package versions and verifies the original rollback set before
+publishing the trial. If the set is missing or a checksum fails, restore it at the recorded
+path before retrying. If publishing the trial record fails, fix the write error and retry the
+release. Once the trial is recorded, the tool checks the recorded package versions again
+before advising a restart. If they have changed, resolve the mismatch or use
+`sudo k114s-release abandon` to recover from the original set.
+
+`k114s-release abandon` gives up a trial or pending UKI stage: the old packages come back from the rollback set's
 archives as a pacman transaction (the saved module folder is handed back to its package with
-`--overwrite`). The packages stay held. If the rollback set contains `extras.tar`, the files
-in it must also be restored before the trial closes. If extraction fails, the command exits
-with an error and keeps the trial, module keep list, Stage 2 freeze and rollback set. See
-`abandon.log` in that set for the extraction error. Fix the cause and rerun `k114s-release abandon`
-before restarting. The retry uses the same package archives and restores all the extras again.
+`--overwrite`). The packages stay held. For a pending UKI stage, `abandon` verifies the
+original rollback manifest before changing any packages. If a listed file such as
+`extras.tar` is missing or damaged, restore the original file at its recorded path and retry.
+The pending record and Stage 2 freeze stay in place while verification fails. If the rollback
+set includes `extras.tar`, the trial closes only after the tool restores the files in it.
+If extraction fails, the command keeps the trial or pending record, the module keep list,
+the Stage 2 freeze, and the rollback set. See `abandon.log` in that set for the extraction
+error. Fix the cause and rerun `k114s-release abandon` before restarting. The retry uses
+the same package archives and restores all the extras again.
 
 **Stage 2** (m1n1, U-Boot, the device tree) is one file for every menu entry, so a new one cannot
 be an additional boot entry. It can be tried beside the proven file, though: the installed loader
