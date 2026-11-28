@@ -35,6 +35,9 @@ is no newer than the last unpack.
 - `python3 tests/test-firmware-check.py`: replica test with a made-up ADT and made-up bytes. It proves
   the comparisons, not a real machine.
 
+Run ADT fact probes from a repository checkout. The sound, speaker, display and USB probes
+use the ADT decoder in `build/k114s-adt.py`. Each probe owns its own board checks and output.
+
 Result on this Mac (agent-run, 2026-11-15): 17 files and 13 ADT identities, 0 failed.
 
 ## Findings

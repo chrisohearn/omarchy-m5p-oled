@@ -107,6 +107,12 @@ class Adt(unittest.TestCase):
         with self.assertRaises(ValueError):
             probe.parse_adt(b"\xff" * 64)
 
+    def test_empty_node_is_refused_at_each_depth(self):
+        empty = struct.pack("<II", 0, 0)
+        for blob in (empty, node("device-tree", children=[empty])):
+            with self.subTest(blob=blob), self.assertRaises(ValueError):
+                probe.parse_adt(blob)
+
 
 class Regs(unittest.TestCase):
     def controller(self, root, name, mode, status, power, data):

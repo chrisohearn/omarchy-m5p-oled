@@ -32,7 +32,7 @@ SOUND_NODES = [
 ]
 
 
-class AdtError(Exception):
+class AdtError(ValueError):
     pass
 
 
@@ -48,12 +48,12 @@ def mtd_path(name="adt", proc="/proc/mtd"):
     return None
 
 
-def parse(data, off=0, depth=0):
+def parse(data, off=0, depth=0, *, require_properties=False):
     """One node at @off: ({"name", "props", "children"}, end offset)."""
     if depth > 32 or off + 8 > len(data):
         raise AdtError("malformed ADT")
     nprops, nchildren = struct.unpack_from("<II", data, off)
-    if nprops > 4096 or nchildren > 4096:
+    if nprops > 4096 or nchildren > 4096 or (require_properties and nprops == 0):
         raise AdtError("malformed ADT node")
     off += 8
     props = {}
@@ -69,10 +69,27 @@ def parse(data, off=0, depth=0):
         off += (size + 3) & ~3
     children = []
     for _ in range(nchildren):
-        child, off = parse(data, off, depth + 1)
+        child, off = parse(data, off, depth + 1, require_properties=require_properties)
         children.append(child)
     name = props.get("name", b"").split(b"\0", 1)[0].decode("ascii", "replace")
     return {"name": name, "props": props, "children": children}, off
+
+
+class Node:
+    """Attribute-based view used by the display, speaker and USB fact probes."""
+
+    def __init__(self, node):
+        self.name = node["name"]
+        self.props = node["props"]
+        self.children = [Node(child) for child in node["children"]]
+
+    def child(self, name):
+        return next((child for child in self.children if child.name == name), None)
+
+
+def parse_nodes(data, off=0, depth=0, *, require_properties=False):
+    root, end = parse(data, off, depth, require_properties=require_properties)
+    return Node(root), end
 
 
 def load(path=None):

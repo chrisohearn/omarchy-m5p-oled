@@ -40,40 +40,7 @@ R3_IMAGE = "3D6C8857-E6F1-3D2E-9DFF-587028AE0C6E"
 UUID = re.compile(rb"[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}")
 
 
-class Node:
-    def __init__(self, name, props, children):
-        self.name, self.props, self.children = name, props, children
-
-    def child(self, name):
-        for c in self.children:
-            if c.name == name:
-                return c
-        return None
-
-
-def parse_adt(blob, pos=0, depth=0):
-    """m1n1 src/adt.h: u32 property count, u32 child count, then the properties (32-byte name,
-    u32 size with flags in the top bit, value padded to 4 bytes), then the children."""
-    if depth > 32:
-        raise ValueError("ADT nested too deep")
-    nprops, nchildren = struct.unpack_from("<II", blob, pos)
-    if nprops > 4096 or nchildren > 4096:
-        raise ValueError("not an ADT node at 0x%x" % pos)
-    pos += 8
-    props = {}
-    for _ in range(nprops):
-        name = blob[pos:pos + 32].split(b"\0", 1)[0].decode("ascii", "replace")
-        size = struct.unpack_from("<I", blob, pos + 32)[0] & 0x7FFFFFFF
-        if pos + 36 + size > len(blob):
-            raise ValueError("ADT property %s runs past the end" % name)
-        props[name] = blob[pos + 36:pos + 36 + size]
-        pos += 36 + ((size + 3) & ~3)
-    children = []
-    for _ in range(nchildren):
-        child, pos = parse_adt(blob, pos, depth + 1)
-        children.append(child)
-    name = props.get("name", b"").split(b"\0", 1)[0].decode("ascii", "replace")
-    return Node(name, props, children), pos
+parse_adt = run_path(str(Path(__file__).resolve().parents[1] / "build" / "k114s-adt.py"))["parse_nodes"]
 
 
 def find(root, path):

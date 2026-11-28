@@ -24,52 +24,18 @@ Exit 0: every fact holds. Exit 1: at least one does not. Exit 2: the ADT could n
 import argparse
 import struct
 import sys
+from pathlib import Path
+from runpy import run_path
 
 BOARD_ID = 0x14
 GPIO_FOURCC = 0x4750494F  # 'GPIO'
 MAX_ADT = 8 << 20
 
 
-class AdtError(Exception):
-    pass
-
-
-def parse(data, off=0, depth=0):
-    if depth > 32 or off + 8 > len(data):
-        raise AdtError("malformed ADT")
-    nprops, nchildren = struct.unpack_from("<II", data, off)
-    if nprops > 4096 or nchildren > 4096:
-        raise AdtError("malformed ADT node")
-    off += 8
-    props = {}
-    for _ in range(nprops):
-        if off + 36 > len(data):
-            raise AdtError("truncated ADT property")
-        name = data[off:off + 32].split(b"\0", 1)[0].decode("ascii", "replace")
-        size = struct.unpack_from("<I", data, off + 32)[0] & 0x7FFFFFFF
-        off += 36
-        if off + size > len(data):
-            raise AdtError("truncated ADT value")
-        props[name] = data[off:off + size]
-        off += (size + 3) & ~3
-    children = []
-    for _ in range(nchildren):
-        child, off = parse(data, off, depth + 1)
-        children.append(child)
-    name = props.get("name", b"").split(b"\0", 1)[0].decode("ascii", "replace")
-    return {"name": name, "props": props, "children": children}, off
-
-
-def mtd_path(name="adt", proc="/proc/mtd"):
-    try:
-        with open(proc) as f:
-            for line in f:
-                parts = line.split()
-                if len(parts) >= 4 and parts[3].strip('"') == name:
-                    return "/dev/" + parts[0].rstrip(":") + "ro"
-    except OSError:
-        pass
-    return None
+_adt = run_path(str(Path(__file__).resolve().parents[1] / "build" / "k114s-adt.py"))
+AdtError = _adt["AdtError"]
+parse = _adt["parse"]
+mtd_path = _adt["mtd_path"]
 
 
 def load(path):
