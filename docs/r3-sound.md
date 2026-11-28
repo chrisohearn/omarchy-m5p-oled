@@ -149,9 +149,10 @@ Install and undo (root; the lead or the owner):
     sudo bash linux/audio/install-audio.sh --undo    # the speaker guard stays; --remove-guard needs the owner's marker
     bash linux/audio/install-audio.sh --check
 
-It refuses any Mac that is not `apple,k114s`, keeps an existing file of the same name as
-`*.k114s-orig`, installs no package and touches no boot file. The profiles are inert until the
-cards exist, so they can be installed before the first sound boot.
+The installer is for `apple,k114s`. It backs up jack and microphone files it replaces as
+`*.k114s-orig` and records each newly created audio file. Undo uses those backups and records.
+See [the audio install procedure](r3-audio.md#install-the-lead-as-root) for older installations.
+The profiles are inert until the cards exist, so they can be installed before the first sound boot.
 
 ## Values that come from this Mac's Apple device tree
 
