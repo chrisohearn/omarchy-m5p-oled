@@ -476,13 +476,21 @@ record=$failed_root/var/lib/omarchy-k114s/release/trial
 marker=$failed_root/boot/efi/aura-try
 printf 'spent\n%s\n' "$TRY" > "$marker"
 spent=$(sum "$marker")
+printf 'leftover candidate\n' > "$failed_root/boot/efi/$TRY"
+leftover=$(sum "$failed_root/boot/efi/$TRY")
 mkdir "$record"
 out=$(run "$failed_root" k114s-release auto)
 ok "AUTO_STAGE2_SWITCH=yes: failed record publication does not arm the candidate" \
   "$(grep -c 'automatic Stage 2 switch did not go through' <<< "$out") $(grep -c 'candidate armed' <<< "$out") $(sum "$marker") $(sum "$failed_root/boot/efi/m1n1/boot-ctxr.bin")" \
   "1 0 $spent $conf"
-ok "failed Stage 2 publication keeps the freeze and leaves no partial record or candidate" \
-  "$(test -s "$failed_root/etc/omarchy-k114s/stage2-frozen"; status) $(find "${record%/*}" -name 'trial.*' | wc -l) $(test -e "$failed_root/boot/efi/$TRY"; status)" "0 0 1"
+ok "failed Stage 2 publication keeps the freeze and leftover candidate, with no partial record or draft" \
+  "$(test -s "$failed_root/etc/omarchy-k114s/stage2-frozen"; status) $(sum "$failed_root/boot/efi/$TRY") $(find "${record%/*}" "$failed_root/boot/efi/m1n1"     -name 'trial.*' -o -name 'boot-ctxr-prepare.*' | wc -l)" "0 $leftover 0"
+printf 'armed\n%s\n' "$TRY" > "$marker"
+armed=$(sum "$marker")
+out=$(run "$failed_root" k114s-release auto)
+ok "an orphan armed Stage 2 candidate is preserved" \
+  "$(grep -c 'unrecorded Stage 2 candidate is still armed' <<< "$out") $(sum "$marker") $(sum "$failed_root/boot/efi/$TRY")" "1 $armed $leftover"
+printf 'spent\n%s\n' "$TRY" > "$marker"
 rmdir "$record"
 out=$(run "$failed_root" k114s-release auto)
 ok "automatic Stage 2 retry publishes a complete record and then arms" \
