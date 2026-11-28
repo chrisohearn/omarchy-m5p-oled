@@ -17,6 +17,26 @@ import sys
 
 COMPARED_SECTIONS = (".text", ".init.text", ".exit.text", ".rodata", ".data")
 
+# Data relocations use their named width. The ARM64 module loader writes one
+# 32-bit instruction for the remaining supported instruction relocations.
+DATA_WIDTHS = {
+    f"R_AARCH64_{operation}{bits}": bits // 8
+    for operation in ("ABS", "PREL")
+    for bits in (16, 32, 64)
+}
+INSTRUCTION_RELOCATIONS = {
+    f"R_AARCH64_{name}" for name in (
+        "MOVW_UABS_G0_NC", "MOVW_UABS_G0", "MOVW_UABS_G1_NC", "MOVW_UABS_G1",
+        "MOVW_UABS_G2_NC", "MOVW_UABS_G2", "MOVW_UABS_G3", "MOVW_SABS_G0",
+        "MOVW_SABS_G1", "MOVW_SABS_G2", "MOVW_PREL_G0_NC", "MOVW_PREL_G0",
+        "MOVW_PREL_G1_NC", "MOVW_PREL_G1", "MOVW_PREL_G2_NC", "MOVW_PREL_G2",
+        "MOVW_PREL_G3", "LD_PREL_LO19", "ADR_PREL_LO21", "ADR_PREL_PG_HI21_NC",
+        "ADR_PREL_PG_HI21", "ADD_ABS_LO12_NC", "LDST8_ABS_LO12_NC",
+        "LDST16_ABS_LO12_NC", "LDST32_ABS_LO12_NC", "LDST64_ABS_LO12_NC",
+        "LDST128_ABS_LO12_NC", "TSTBR14", "CONDBR19", "JUMP26", "CALL26",
+    )
+}
+
 
 def read_sections(path, optional=False):
     try:
@@ -48,10 +68,12 @@ def read_sections(path, optional=False):
     sections = [entry["Section"] for entry in obj["Sections"]]
     symbols = [entry["Symbol"] for entry in obj["Symbols"]]
     section_ids = {}
+    section_sizes = {}
     ordinals = Counter()
     for section in sections:
         name = section["Name"]["Name"]
         section_ids[section["Index"]] = (name, ordinals[name])
+        section_sizes[section["Index"]] = section["Size"]
         ordinals[name] += 1
         if section["Type"]["Name"] not in ("SHT_NULL", "SHT_NOBITS"):
             if section["Offset"] + section["Size"] > len(data):
@@ -72,12 +94,21 @@ def read_sections(path, optional=False):
             raise ValueError(f"invalid symbol table link for {section['Name']['Name']}")
         for entry in entries:
             rel = entry["Relocation"]
+            kind = rel["Type"]["Name"]
+            if kind in ("R_ARM_NONE", "R_AARCH64_NONE"):
+                continue
+            width = 4 if kind in INSTRUCTION_RELOCATIONS else DATA_WIDTHS.get(kind)
+            if width is None:
+                raise ValueError(f"unsupported module relocation {kind}")
+            offset = rel["Offset"]
+            if offset < 0 or offset + width > section_sizes[target]:
+                raise ValueError(f"{kind} relocation extends past {section_ids[target][0]}")
             symbol = symbols[rel["Symbol"]["Value"]]
             shndx = symbol["Section"]
             # Symbol and section indices can change when debug information is stripped.
             definition = section_ids.get(shndx["Value"], shndx["Name"])
             relocations[target].append((
-                rel["Offset"], rel["Type"]["Value"], rel.get("Addend"),
+                offset, rel["Type"]["Value"], rel.get("Addend"),
                 symbol["Name"]["Name"], symbol["Binding"]["Value"], definition, symbol["Value"],
             ))
 

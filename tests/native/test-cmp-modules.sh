@@ -127,6 +127,34 @@ expect_error 'LLVM failure' 'fixture inspection diagnostic'
 PATH="$fixture/bin:$PATH" FIXTURE_INSPECT_STATUS=0 run_compare
 expect_error 'LLVM warning with exit zero' 'fixture inspection diagnostic'
 
+# Change only the report for valid fixtures. The comparator must check a
+# relocation's complete footprint even when the reader gives no diagnostic.
+cat > "$fixture/bin/llvm-readobj" <<'INSPECT'
+#!/bin/bash
+set -eo pipefail
+"$REAL_LLVM_READOBJ" "$@" | python3 -c '
+import json
+import os
+import sys
+
+kind = os.environ["FIXTURE_RELOC"]
+objects = json.load(sys.stdin)
+for obj in objects:
+    sections = [entry["Section"] for entry in obj["Sections"]]
+    for section in sections:
+        for entry in section["Relocations"]:
+            relocation = entry["Relocation"]
+            if relocation["Type"]["Name"] == kind:
+                target = sections[section["Info"]]
+                relocation["Offset"] = target["Size"] - (4 if kind.endswith("ABS64") else 0)
+json.dump(objects, sys.stdout)
+'
+INSPECT
+for kind in R_AARCH64_CALL26 R_AARCH64_ABS64; do
+  PATH="$fixture/bin:$PATH" FIXTURE_RELOC=$kind run_compare
+  expect_error 'out-of-section relocation' "$kind relocation extends past"
+done
+
 if ((failures)); then
   exit 1
 fi
