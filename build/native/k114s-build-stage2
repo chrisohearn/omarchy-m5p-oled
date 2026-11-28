@@ -9,6 +9,31 @@
 set -euo pipefail
 source "${K114S_BUILD_ROOT:-$HOME/k114s-build}/env.sh"
 v=${1:-base}; src=$B/aura/$v; rec=$B/recipe/release3/installer/recipes/m1n1-aurora-j714s
+
+verify_aura_base() {
+  local root base_commit head_commit status entry path
+  local -a git_at=(git --no-optional-locks -C "$src" -c core.fsmonitor=false)
+
+  root=$("${git_at[@]}" rev-parse --show-toplevel 2>/dev/null) &&
+    [[ $root == "$(cd "$src" && pwd -P)" ]] &&
+    # setup.sh verifies this ref against the pinned Aura tree.
+    base_commit=$("${git_at[@]}" rev-parse --verify 'refs/heads/base^{commit}' 2>/dev/null) &&
+    head_commit=$("${git_at[@]}" rev-parse --verify 'HEAD^{commit}' 2>/dev/null) &&
+    [[ $head_commit == "$base_commit" ]] &&
+    status=$("${git_at[@]}" status --porcelain --untracked-files=all) &&
+    [[ -z $status ]] &&
+    "${git_at[@]}" ls-files -v -z | while IFS= read -r -d '' entry; do
+      # Dirty or missing files can be hidden by assume-unchanged or skip-worktree.
+      path=$src/${entry:2}
+      [[ $entry == 'H '* && ( -e $path || -L $path ) ]] || exit 1
+    done
+}
+
+if [[ $v == base || $src -ef $B/aura/base ]] && ! verify_aura_base; then
+  printf 'k114s-build-stage2: %s needs a clean, complete checkout of refs/heads/base.\n' "$src" >&2
+  printf 'Move %s to an unused backup path, then rerun setup with the same build root.\n' "$B/aura/base" >&2
+  exit 1
+fi
 [[ -f $src/Makefile ]] || { echo "no $src" >&2; exit 1; }
 export RUSTUP_TOOLCHAIN=1.89.0
 rustup toolchain install 1.89.0 --profile minimal --target aarch64-unknown-none-softfloat >/dev/null

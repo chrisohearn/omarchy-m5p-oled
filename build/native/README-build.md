@@ -194,7 +194,13 @@ emulator. It proves nothing about K114s hardware: label it `emulator/replica`.
   `k114s-build-stage2 [VARIANT]` builds `aura/VARIANT/build/aura.bin` (the file packaged as
   `/usr/lib/asahi-boot/m1n1.bin`): Rust 1.89.0 with `aarch64-unknown-none-softfloat`, clang 23.1.3,
   `make RELEASE=1 CHAINLOADING=1 USE_CLANG=1 LOGO_DIR=... BUILTIN_LOGO=omarchy ESP_STAGE2=1`
-  (under a minute). For a variant: `cp -a --reflink=auto $B/aura/base $B/aura/NAME`.
+  (under a minute).
+  For the default build or an explicit `base` build, `aura/base` must be a clean, complete
+  checkout of the `refs/heads/base` commit verified by setup. Git-ignored build outputs can stay.
+  If the check fails, the wrapper stops before touching the output. Move `aura/base` to an unused
+  sibling path to preserve your work, then rerun `build/native/setup.sh` with the same build root.
+  For local changes, copy the checkout with `cp -a --reflink=auto "$B/aura/base" "$B/aura/NAME"`
+  and build it with `k114s-build-stage2 NAME`.
   Aura's Makefile reads `ARCH` as a cross prefix, so the script unsets the `ARCH=arm64` that
   `env.sh` exports; do the same if you call its `make` yourself (`env -u ARCH make ...`).
   `aura/base` also has upstream `origin/main` for cherry-picks (for example aura #226).
