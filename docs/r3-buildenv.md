@@ -68,13 +68,13 @@ aurora-silicon/m1n1 is not needed: the Stage 2 this stack boots is Aura (package
 | The two native builds against each other (different output directories, same label) | `Image` differs in 69 bytes: three modification times in the built-in default initramfs (9 bytes; the label is not a date, so `gen_init_cpio` takes the clock) and three copies of the 20-byte build ID, a hash over the linked image. Modules: the same 1725/3 result against the installed tree |
 | Modules built | 1728, the same list as `/usr/lib/modules/7.3.0-17.v272-4-ARCH/kernel` |
 | `modinfo -F vermagic drivers/hid/hid-magicmouse.ko` | `7.3.0-17.v272-4-ARCH SMP preempt mod_unload aarch64`, identical to the installed `updates/hid-magicmouse.ko` |
-| Module contents against the installed modules (`k114s-cmp-modules`: `.text .init.text .exit.text .rodata .data`) | 1725 of 1728 identical byte for byte, including `hid-magicmouse` against the installed `updates/` copy. The other three (`apple-pmp`, `apple-sep`, `snd-soc-t8152-aop-audio`) differ only in `.rodata`: Rust code that embeds the path of the Rust standard library sources on the build machine |
+| Module section bytes against the installed modules (original byte-only `k114s-cmp-modules`) | 1725 of 1728 identical byte for byte, including `hid-magicmouse` against the installed `updates/` copy. The other three (`apple-pmp`, `apple-sep`, `snd-soc-t8152-aop-audio`) differ only in `.rodata`: Rust code that embeds the path of the Rust standard library sources on the build machine |
 | `Image` | 54086144 bytes, the size of the installed `vmlinuz`; not identical, as expected: the banner carries the longer compiler string and another label, and Rust code carries build paths |
 | 137 Apple device trees built | yes (`arch/arm64/boot/dts/apple`) |
 
-So this toolchain generates the same code as the one that built the running kernel. A variant
-built here differs from the running kernel by its source changes and nothing else, and
-`k114s-cmp-modules` lists exactly which modules a variant changes.
+The module comparison above measured section bytes. The current `k114s-cmp-modules` also
+checks relocation targets in the compared sections. See the
+[native build checks](../build/native/README-build.md) for its scope and failure behavior.
 
 The kernel tree's own `apple/t6050-k114s.dtb` from this build has sha256 `d5c1f1541b21...`, the
 same as the packaged `/usr/lib/modules/7.3.0-17.v272-4-ARCH/dtbs/t6050-k114s.dtb`.
