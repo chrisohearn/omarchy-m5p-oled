@@ -78,9 +78,25 @@ fi
 # The packaged tree is the kernel tree's own preliminary t6050-k114s.dts, not a tree of dts/ (which the Stage 2 carries).
 # Printed so nobody takes it for an r3 tree: it lacks the N1, USB and SMC sensor nodes.
 echo "info packaged t6050-k114s.dtb sha256 $(sha256sum "$m/dtbs/t6050-k114s.dtb" | cut -c1-64) (the preliminary kernel tree, NOT an r3 tree from dts/)"
-bad=$(find "$m" -name '*.ko' -print0 | xargs -0 -n200 modinfo -F vermagic | grep -vc "^$rel ")
-total=$(find "$m" -name '*.ko' | wc -l)
-[ "$bad" = 0 ] && ok "$total modules, all with vermagic $rel" || no "$bad of $total modules have another vermagic"
+total=0
+bad=0
+if find "$m" -type f -name '*.ko' -print0 > "$w/module-paths"; then
+  while IFS= read -r -d '' module; do
+    total=$((total + 1))
+    if ! vermagic=$(modinfo -F vermagic "$module" 2>/dev/null); then
+      no "${module#"$m/"}: could not read vermagic"
+    elif [[ $vermagic != "$rel "* || $vermagic == *$'\n'* ]]; then
+      no "${module#"$m/"}: vermagic '${vermagic:-missing}' (expected $rel)"
+    else
+      continue
+    fi
+    bad=$((bad + 1))
+  done < "$w/module-paths"
+  if (( total == 0 )); then no "no modules to check for vermagic"
+  elif (( bad == 0 )); then ok "$total modules, all with vermagic $rel"; fi
+else
+  no "could not enumerate modules for vermagic checks"
+fi
 if [[ $want == linux-k114s-r3b-t1 ]]; then
   kiwi=$m/kernel/drivers/hid/hid-apple-mtp-kiwi.ko
   [[ -s $kiwi ]] && ok "touchscreen Kiwi module present" || no "touchscreen Kiwi module missing"
