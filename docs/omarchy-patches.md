@@ -132,6 +132,13 @@ when every file it touches differs from the package's. After that the install is
 every installed patch from the lowest one the change reaches is taken out from the top down, and
 the wanted set goes back on from the bottom up.
 
+If a three-way reversal cannot restore its files after a write failure, the installer retains the
+patch, its applied record and a `<patch>.undo-recovery` link to the saved originals. A later undo
+or refresh reports the incomplete reversal and gives the same recovery location. Undo also stops
+if it finds an older rescue directory with no recovery link. Reinstall the affected Omarchy
+package to restore its files, then move the reported recovery copies and any corresponding
+`<patch>.undo-recovery` link aside before retrying.
+
 ## The patches
 
 | Patch | Fixes | Upstream | State |

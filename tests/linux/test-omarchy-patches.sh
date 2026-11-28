@@ -150,12 +150,30 @@ ok "stuck apply: hook succeeds and reports a new rescue directory" "$rc:$( [[ $w
 diff -r "$backup" "$w" >/dev/null 2>&1
 ok "stuck apply: exact originals at the reported path, older rescue preserved" "$?:$(cat "$d/bin/omarchy-a")" "0:stale"
 
-r=$(nearby_root); inst "$r" "$M" >/dev/null
-cp "$r"/usr/bin/omarchy-{a,b} "$backup/bin/"
-out=$(PATH=$shim:$PATH FAIL_RESCUE_COPY=1 TMPDIR=$BASE inst "$r" "$M" --undo); rc=$?; w=$(rescue_path "$out")
-ok "stuck undo: reports retained workspace when rescue copy fails" "$rc:$( [[ $w == "$BASE"/k114s-omarchy-merge.*/keep && -d $w ]] && echo yes )" "1:yes"
-diff -r "$backup" "$w" >/dev/null 2>&1
-ok "stuck undo: retained originals match and the applied record survives" "$?:$(markers "$r")" "0:0001-test.applied "
+for fail_copy in 0 1; do
+  r=$(nearby_root); inst "$r" "$M" >/dev/null
+  cp "$r"/usr/bin/omarchy-{a,b} "$backup/bin/"
+  d=$r/usr/local/lib/omarchy-k114s/omarchy-patches
+  if (( fail_copy )); then
+    kind=workspace
+    expected="$BASE/k114s-omarchy-merge.*/keep"
+  else
+    kind=directory
+    expected="$d/0001-test.rescue.*"
+  fi
+  out=$(PATH=$shim:$PATH FAIL_RESCUE_COPY=$fail_copy TMPDIR=$BASE inst "$r" "$M" --undo); rc=$?; w=$(rescue_path "$out")
+  ok "stuck undo ($kind): fails and reports the retained originals" "$rc:$( [[ $w == $expected && -d $w ]] && echo yes )" "1:yes"
+  diff -r "$backup" "$w" >/dev/null 2>&1
+  ok "stuck undo ($kind): originals match and applied record survives" "$?:$(markers "$r")" "0:0001-test.applied "
+  damaged=$(sumof "$r")
+  ok "stuck undo ($kind): the injected restore failure damaged a target" "$(cmp -s "$backup/bin/omarchy-a" "$r/usr/bin/omarchy-a"; echo "$?")" 1
+
+  out=$(inst "$r" "$M" --undo); rc=$?
+  ok "undo retry ($kind): fails and reports the same originals" "$rc:$(rescue_path "$out")" "1:$w"
+  diff -r "$backup" "$w" >/dev/null 2>&1
+  ok "undo retry ($kind): keeps original copies, patch, record and current bytes" \
+    "$?:$(test -f "$d/0001-test.patch" && echo yes):$(test -f "$d/0001-test.applied" && echo yes):$(sumof "$r")" "0:yes:yes:$damaged"
+done
 # Omarchy ships the fix in one file and changes only context in the other: nothing is written,
 # and --undo leaves Omarchy's own fix alone.
 r=$(mk); inst "$r" "$M" >/dev/null; orig "$r"; sed -i 's/^key=user$/key=user-org/' "$r/usr/bin/omarchy-a"; sed -i 's/^# end$/# finish/' "$r/usr/bin/omarchy-b"; shipped "$r"

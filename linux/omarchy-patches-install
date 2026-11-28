@@ -31,8 +31,21 @@ have_patch || die "GNU patch is not installed (sudo pacman -S patch); nothing ch
 shopt -s nullglob
 [[ ${1:-} == "" || ${1:-} == --undo ]] || die "unknown argument $1"
 
+# Damaged targets can fail both the exact and the merge presence checks.
+for recovery in "$DEST"/*.undo-recovery; do
+  rescue=$(readlink -- "$recovery") || die "incomplete reversal recorded at $recovery"
+  [[ -d $rescue ]] ||
+    die "incomplete reversal recorded at $recovery; recovery directory $rescue is missing. Reinstall the Omarchy package to restore its files."
+  die "incomplete reversal. Copies of the originals are in $rescue/. Reinstall the Omarchy package to restore its files."
+done
+
 if [[ ${1:-} == --undo ]]; then
   [[ -d $DEST || -e $HOOK || -e $APPLY ]] || die "nothing to undo"
+  # Older installers kept rescue copies without recording which operation failed.
+  for rescue in "$DEST"/*.rescue.??????; do
+    [[ -d $rescue ]] || continue
+    die "prior recovery needs attention. Copies of the originals are in $rescue/. Reinstall the Omarchy package to restore its files."
+  done
   migrate "$DEST"
   # The hook goes first, so an update meanwhile cannot put a fix back.
   rm -f "$HOOK"
