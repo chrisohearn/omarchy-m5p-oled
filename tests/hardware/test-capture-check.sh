@@ -18,7 +18,7 @@ mk() { # name; $2 = broken makes the --no-dmabuf path fail
   mkdir -p "$b" "$d/root/sys/class/drm/card0" "$d/root/sys/class/drm/renderD128" "$d/tmp"
   printf '#!/bin/sh\necho portal\n' >"$b/gpu-screen-recorder"
   printf '#!/bin/sh\necho iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGD4DwABBAEAwS2OUAAAAABJRU5ErkJggg== | base64 -d >"$1"\n' >"$b/grim"
-  printf '#!/bin/sh\nfor a; do [ "$a" = --no-dmabuf ] && nd=1; done\n[ "${nd:-}" = 1 ] && [ "%s" = broken ] && exit 1\nwhile [ $# -gt 0 ]; do [ "$1" = -f ] && echo clip >"$2"; shift; done\n' "${2:-good}" >"$b/wf-recorder"
+  printf '#!/bin/sh\nfor a; do [ "$a" = --no-dmabuf ] && nd=1; done\n[ "${nd:-}" = 1 ] && [ "%s" = broken ] && exit 1\nwhile [ $# -gt 0 ]; do [ "$1" = -f ] && echo clip >"$2"; shift; done\ncase "%s" in early-error) exit 1 ;; timed-out) exit 124 ;; killed) exit 137 ;; esac\n' "${2:-good}" "${2:-good}" >"$b/wf-recorder"
   printf '#!/bin/sh\nfor l; do :; done\n[ -s "$l" ] && echo h264,3024,1986\n' >"$b/ffprobe"
   chmod +x "$b"/*
 }
@@ -28,6 +28,14 @@ mk a; run a
 [[ $out == *"INFO card0: driver"* && $out == *"INFO renderD128: driver"* ]] && ok "topology lines printed" || bad "topology: $out"
 [[ $out == *"PASS gpu-screen-recorder lists only the portal"* ]] && ok "portal-only recorder detected" || bad "portal: $out"
 [[ $rc -eq 0 && -z $(ls -A "$t/a/tmp") ]] && ok "exit 0 and temp removed" || bad "rc=$rc tmp=$(ls -A "$t/a/tmp")"
+for fault in early-error killed; do
+  mk "$fault" "$fault"; run "$fault"
+  [[ $rc -eq 1 && $out == *"FAIL wf-recorder default"* && $out == *"FAIL wf-recorder no-dmabuf"* &&
+     $out != *"PASS wf-recorder"* ]] && ok "$fault fails even with readable output" || bad "$fault: $out rc=$rc"
+done
+mk deadline timed-out; run deadline
+[[ $rc -eq 0 && $out == *"PASS wf-recorder default"* && $out == *"PASS wf-recorder no-dmabuf"* ]] &&
+  ok "planned deadline with a readable clip passes" || bad "deadline: $out rc=$rc"
 mk b broken; run b
 [[ $out == *"FAIL wf-recorder no-dmabuf"* && $rc -eq 1 ]] && ok "failing --no-dmabuf path is a FAIL, exit 1" || bad "broken: $out rc=$rc"
 rm "$t/b/bin/grim" "$t/b/bin/ffprobe"; run b

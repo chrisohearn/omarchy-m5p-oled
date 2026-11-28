@@ -59,8 +59,14 @@ if have wf-recorder && have ffprobe; then
     # -o and no stdin: with an external monitor wf-recorder would otherwise ask which output and wait.
     have omarchy-hyprland-monitor-focused && extra+=(-o "$(omarchy-hyprland-monitor-focused)")
     timeout -s INT -k 5 5 wf-recorder "${extra[@]}" -f "$tmp/$mode.mkv" -y >/dev/null 2>"$tmp/$mode.err" </dev/null
+    rc=$?
+    # GNU timeout returns 124 after sending the planned interrupt. The clip must still probe successfully.
+    if [[ $rc -ne 0 && $rc -ne 124 ]]; then
+      bad "wf-recorder $mode: recording failed (exit $rc); stderr: $(head -c 200 "$tmp/$mode.err" | tr '\n' ' ')"
+      continue
+    fi
     info=$(probe "$tmp/$mode.mkv")
-    [[ $info == h264,* ]] && pass "wf-recorder $mode, 5 s: $info" ||
+    [[ $info == h264,* ]] && pass "wf-recorder $mode: readable clip ($info)" ||
       bad "wf-recorder $mode: unreadable clip ($info); stderr: $(head -c 200 "$tmp/$mode.err" | tr '\n' ' ')"
   done
 else need "wf-recorder or ffprobe missing"; fi
