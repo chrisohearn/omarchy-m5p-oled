@@ -73,6 +73,73 @@ ok "default_entry is untouched" "$(grep default_entry $W/a/esp/limine.conf)" "de
 out=$(run a status); has "status shows the request" "$out" "efivarfs: LoaderEntryOneShot = Omarchy.linux-k114s"; has "status shows it in U-Boot's file" "$out" "holds LoaderEntryOneShot"
 out=$(run a clear); has "clear" "$out" "cleared"; out=$(run a status); has "after clear: gone from efivarfs" "$out" "no LoaderEntryOneShot (none requested"; has "after clear: gone from U-Boot's file" "$out" "no LoaderEntryOneShot"
 
+# Clear is a no-op without a request, even on a boot with no advertised store or saver.
+mk clear-empty
+rm "$W/clear-empty/save"
+out=$(run clear-empty clear); ok "clear with two empty stores and no saver" "$? $out" "0 cleared"
+rm "$W/clear-empty/efivars/RTStorageVolatile-$RT" "$W/clear-empty/esp/ubootefi.var"
+out=$(run clear-empty clear); ok "clear with no request and no advertised store" "$? $out" "0 cleared"
+
+# A consumed request can leave a historical arming record (promotion P0b).
+mk clear-stale
+printf 'boot0 Omarchy.linux-k114s\n' > "$W/clear-stale/state/boot-once-armed"
+out=$(run clear-stale clear)
+ok "clear retires the historical record when both stores are empty" "$? $out $(ls "$W/clear-stale/state")" "0 cleared boot-once-selftest-ok"
+
+# A zero exit from the saver is insufficient when the old request is still on disk.
+mk clear-verify
+run clear-verify arm Omarchy/linux-k114s >/dev/null
+mv "$W/clear-verify/save" "$W/clear-verify/save-ok"
+printf '#!/bin/sh\nexit 0\n' > "$W/clear-verify/save"
+chmod +x "$W/clear-verify/save"
+out=$(run clear-verify clear)
+ok "clear refuses success if the store still holds the one-shot" "$?" 1
+has "clear reports the surviving request" "$out" "cancellation incomplete.*still holds LoaderEntryOneShot"
+ok "clear keeps the original record if the request survived" "$(cat "$W/clear-verify/state/boot-once-armed")" "boot1 Omarchy.linux-k114s"
+cat > "$W/clear-verify/save" <<'SAVE'
+#!/bin/sh
+# The arming record must still be in place when cancellation is saved.
+[ "$(cat "$K114S_STATE/boot-once-armed")" = "boot1 Omarchy.linux-k114s" ] || exit 1
+exec "$K114S_SAVE-ok"
+SAVE
+out=$(run clear-verify clear)
+ok "retry clears a disk-only request and retires its record" "$? $out $(ls "$W/clear-verify/state")" "0 cleared boot-once-selftest-ok"
+ok "the retry leaves both stores clear" "$(test ! -e "$W/clear-verify/efivars/LoaderEntryOneShot-$BLI" && test ! -s "$W/clear-verify/esp/ubootefi.var"; echo $?)" 0
+
+for failure in failed-remove runtime-restored no-saver no-pointer no-store failed-read; do
+  mk "clear-$failure"
+  run "clear-$failure" arm Omarchy/linux-k114s >/dev/null
+  d=$W/clear-$failure
+  clear_path=$PATH
+  case $failure in
+    failed-remove)
+      rm "$d/efivars/LoaderEntryOneShot-$BLI"
+      mkdir "$d/efivars/LoaderEntryOneShot-$BLI" ;;
+    runtime-restored)
+      cp "$d/efivars/LoaderEntryOneShot-$BLI" "$d/one-shot"
+      cat > "$d/save" <<'SAVE'
+#!/bin/sh
+: > "$K114S_ESP/ubootefi.var"
+cp "$K114S_STATE/../one-shot" "$K114S_EFIVARS/LoaderEntryOneShot-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f"
+SAVE
+      ;;
+    no-saver) rm "$d/save" ;;
+    no-pointer) rm "$d/efivars/RTStorageVolatile-$RT" ;;
+    no-store) mv "$d/esp/ubootefi.var" "$d/esp/unavailable.var"
+      printf '#!/bin/sh\nexit 0\n' > "$d/save" ;;
+    failed-read)
+      # A scanner failure must not be interpreted as absence after an otherwise successful save.
+      mkdir "$d/bin"
+      printf '#!/bin/sh\nexit 1\n' > "$d/bin/strings"
+      chmod +x "$d/bin/strings"
+      clear_path=$d/bin:$PATH ;;
+  esac
+  out=$(PATH=$clear_path run "clear-$failure" clear)
+  ok "clear fails on $failure" "$?" 1
+  has "clear reports incomplete cancellation on $failure" "$out" "cancellation incomplete"
+  ok "clear keeps the original record on $failure" "$(cat "$d/state/boot-once-armed")" "boot1 Omarchy.linux-k114s"
+done
+
 # Limine erases the variable when it reads it: what Linux then sees
 run a arm Omarchy/linux-k114s >/dev/null; rm -f $W/a/efivars/LoaderEntryOneShot-$BLI; : > $W/a/esp/ubootefi.var
 out=$(run a status); has "consumed: nothing left in either place" "$out" "U-Boot file .*: no LoaderEntryOneShot"
