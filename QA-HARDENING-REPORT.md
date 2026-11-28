@@ -166,7 +166,16 @@ owner merges or closes that PR.
 | #359 · Incoming titlebar ABI | #362 at `3e387b3fd59d85f22e362c5c16bf73ff66aa9312`. Exact head `198c804fbab88d6d469c3dbf86ca4796d55b333a` passed CI and independent review. The installer and ABI helper passed 55 checks. |
 | #348 · Complete native R1 checkout | #361 at `0bac823f60c8fc3a66aefbfca7374bd6f86652f6`. Exact head `ffe29dd8de5a73c9855c934344e3cf0622f72b61` passed CI and independent review. The R1, toolchain download and Aura source fixtures passed. |
 | #358 · Overlay refresh staging | #364 at `da1fca7f719dca540b510429ad90bf0561337c93`. Exact head `c49b4ac249ec357f988295182313860a1d9e22e1` passed CI and independent review. All 127 synthetic overlay checks passed on the merge revision. |
+| #357 · Overlay undo recovery | #363 at `df9dc97344cdf11d8be89d42263a760aa5b2ff4e`. Exact head `2c3a3cb6741ddfc1614e716e8c639d4525d6d60e` passed CI and independent review. The integrated overlay suite passed 137 checks. |
+| #365 · Known-good menu preparation | #370 at `261e8bb03f28ea89cc9cfffa0fa7435d187abdd3`. Exact head `ec26da16ad833bffc3851cf3acd49f9e99c36a44` passed CI and independent review. The simulated release suite passed 194 checks. |
+| #368 · One-shot qualification evidence | #372 at `d90bc0fb5447a6d75067cb8bba6328c8896cab81`. Exact head `8dc1bdaf77843759c653ed4c52cdf78baa4351b0` passed CI and independent review. The one-shot and lid-sleep suites passed 155 and 130 checks. |
+| #369 · Required Stage 2 recovery copy | #378 at `c6927f48158713ee94cb1dd54be9543f94a76b45`. Exact head `8570e3722b75b6569906a3498c5abea80e9c07f4` passed CI and independent review. The recovery and release suites passed 78 and 194 checks. |
+| #367 · Stage 2 trial record publication | #371 at `5ffb072169e3c046aecc6789df42cedca2d3a0e7`. Exact head `ef7de61faa027b58c59197f7647426c45605f158` passed CI and independent review. The release suite passed 198 replica checks. |
+| #374 · Per-module vermagic evidence | #380 at `74a23ee6980564f2f34a08a9cce26e1c471d7787`. Exact head `708863fa74927c6c996ea7a9ea53415b7f43ac00` passed CI and independent review. The normal checker passed four synthetic archive cases. |
+| #375 · Complete initcpio slot inventory | #381 at `af212383756c85c4a2e2152f0e5ccae57c65f063`. Exact head `8475eb4837b0f2e8ec495b2d72fd8fdb0a184a35` passed CI and independent review. The initcpio and overlay fixtures passed 15 and 137 checks. |
+| #356 · Recoverable exact overlay writes | #377 at `4c3a5cbdb4f2da5217c992fb4da79f8e389262a0`. Exact head `bd1e76e7388f7609eca503029fdc215a3552ba99` passed CI and independent review. The combined overlay and initcpio fixtures passed 149 and 15 checks. |
+| #376 · Legacy ESP space measurement | #382 at `57d6fcbf194fb50567142e01344c4ddebb2f3c50`. Exact head `6c7e901e052182cc17b4e2de76d87756e84ef5d0` passed CI and independent review. The guard suite passed 197 checks. |
 
-The verified total is 25 P1. Native build tools and
+The verified total is 34 P1. Native build tools and
 downstream patch management remain under review. Physical checks and private
 fixture requirements still use the boundaries in the initial report.
