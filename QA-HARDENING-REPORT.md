@@ -157,7 +157,14 @@ owner merges or closes that PR.
 | #336 · Built-in trackpad binding | #343 at `e86dca048e7b1a258de1ca3c5427e0a54a85421e`. Exact head `520fbca1261237f8a2b8879f831b9a06bb722b80` passed CI and independent review. The combined release suite passed 184 checks. |
 | #339 · Wi-Fi qualification journals | #344 at `776acfb8583c014442da1589bbb52a10f5bbce3b`. Exact head `c0981848a544420645e6dffe07c80f33bb8901f1` passed CI and independent review. All 15 synthetic Wi-Fi checks passed on the merge revision. |
 | #340 · GPU soak kernel evidence | #345 at `e34a109ce103e648153324284893219ffdac7ae8`. Exact head `93a63b253710434f32dd43fb4dfd96120c7221cb` passed CI and independent review. All ten synthetic GPU checks passed on the merge revision. |
+| #337 · Module cleanup ownership | #352 at `7965d2023325e7a6f3695ee81acfd3fb0834982c`. Exact head `e6bdf52733cbd310c343147db49b8b7104b15ab4` passed CI and independent review. The release suite passed 190 replica checks. |
+| #342 · Audio undo ownership | #347 at `cf658063608517664be8539f1e29e07759f7a049`. Exact head `00b1b7ea8b41fa3bd7933644743a90ef0d4bfc31` passed CI and independent review. The temporary-root suite passed 90 checks. The optional private PipeWire graph was skipped. |
+| #341 · One-boot cancellation | #346 at `e35a4647e41757119b4f37d3536d817ece944142`. Exact head `4b1352101a1f27cf5a6db5d97252d3c90be56581` passed CI and independent review. The fake variable-store and lid suites passed 150 and 130 checks. |
+| #351 · Native bootstrap downloads | #354 at `1346dcd98d71228b8718080b20aa4d64811f6364`. Exact head `84d8115a7de5e98de2e4f11b11a0ee0303f13c86` passed CI and independent review. Synthetic LLVM and Rust installer cache checks passed. |
+| #350 · Integration DTB inputs | #353 at `650b0a8ea59837a853900b3e876b841a75f73fe1`. Exact head `39403f622eff176fe1e1a69e9bbf5718ecd9e79f` passed CI and independent review. Both wrappers passed with a minimal device-tree fixture. |
+| #349 · Module relocation comparison | #355 at `dbe7f65fb1e75bb6481e509cd5b92636f0f01deb`. Exact head `57eeb44f473d461bf540a7c095db9716859d692c` passed CI and independent review. Synthetic AArch64 object comparison passed. #360 tracks reordering of independent relocations. |
+| #359 · Incoming titlebar ABI | #362 at `3e387b3fd59d85f22e362c5c16bf73ff66aa9312`. Exact head `198c804fbab88d6d469c3dbf86ca4796d55b333a` passed CI and independent review. The installer and ABI helper passed 55 checks. |
 
-These five fixes bring the verified total to 16 P1. Native build tools and
+The verified total is 23 P1. Native build tools and
 downstream patch management remain under review. Physical checks and private
 fixture requirements still use the boundaries in the initial report.
