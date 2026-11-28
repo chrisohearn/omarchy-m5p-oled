@@ -15,7 +15,7 @@ coming back over it. The full account is in `docs/r3-titlebars.md`.
 | `titlebars-abi-check` | says whether the installed `titlebars.so` was compiled against the installed Hyprland binary; `--disarm` moves a mismatched one aside |
 | `00-k114s-titlebars-guard.hook` | pacman PreTransaction hook: stops any change to the plugin or `hyprland-m5` (a downgrade included) without the owner's marker; runs `titlebars-abi-check --pre` |
 | `02-k114s-titlebars-abi.hook` | pacman PostTransaction hook that runs `titlebars-abi-check --disarm` after the plugin or Hyprland changes |
-| `install.sh` | root step: installs the script and both hooks, then the package, under a one-transaction permit and allow-low-esp; fails unless titlebars.so is installed and the ABI check says ok |
+| `install.sh` | root step that checks the archive ABI, installs the guards and package under a one-transaction permit and allow-low-esp, then checks the installed plugin |
 | `test-abi-check.sh`, `test-install.sh` | tests of `titlebars-abi-check` and `install.sh` in throwaway roots |
 
 ## Build (no root)
@@ -46,6 +46,10 @@ first titlebar press, with a crash report of the nested Hyprland in the artifact
 
 `sudo packaging/omarchy-hyprland-titlebars-m5/install.sh <package file>`. Installing arms it:
 Omarchy loads `/usr/lib/omarchy-hyprland-titlebars/titlebars.so` the next time a workspace floats.
+Before installing the hooks or calling `pacman -U`, the installer reads `titlebars.abi` directly
+from the archive with `bsdtar` and checks its build ID against the installed Hyprland binary.
+A missing or mismatched build ID stops the installer before it replaces the installed plugin
+and stamp. After the transaction, the installer checks the plugin and stamp on disk.
 See "Install and rollback" in `docs/r3-titlebars.md`.
 
 ## When to rebuild

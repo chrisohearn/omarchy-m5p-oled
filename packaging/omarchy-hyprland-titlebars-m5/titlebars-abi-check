@@ -10,6 +10,9 @@
 #                                   on stdin): exit 1 for a transaction that would install, upgrade or
 #                                   DOWNGRADE the plugin or hyprland-m5, unless the owner's marker or
 #                                   a release permit allows it. Nothing has changed when it stops.
+#   titlebars-abi-check --incoming-abi
+#                                   compare a required archive stamp on stdin with installed Hyprland.
+#                                   Exit 1 if the build IDs cannot be matched.
 #
 # Why. Hyprland refuses a plugin whose headers report another commit hash than its own, and the
 # plugin package depends on "hyprland=<version>". A patched Hyprland built from the release
@@ -25,10 +28,11 @@ dir=$root/usr/lib/omarchy-hyprland-titlebars
 lib=$dir/titlebars.so
 abi=$dir/titlebars.abi
 hyprland=$root/usr/bin/Hyprland
-disarm=0 pre=0
+disarm=0 pre=0 incoming=0
 case ${1:-} in
   --disarm) disarm=1 ;;
   --pre) pre=1 ;;
+  --incoming-abi) incoming=1 ;;
   "") ;;
   *) echo "titlebars-abi-check: unknown argument $1" >&2; exit 2 ;;
 esac
@@ -79,27 +83,33 @@ owner() { # the package that owns the Hyprland binary
   pacman -Qqo "$hyprland" 2> /dev/null
 }
 
-if [ ! -e "$lib" ]; then
-  say "no titlebars.so is installed, nothing can be loaded"
-  exit 0
-fi
-if [ ! -e "$hyprland" ]; then
-  say "no Hyprland binary at $hyprland, nothing to compare with"
-  exit 0
+if [ "$incoming" = 1 ]; then
+  abi=- # read the stamp from stdin
+else
+  if [ ! -e "$lib" ]; then
+    say "no titlebars.so is installed, nothing can be loaded"
+    exit 0
+  fi
+  if [ ! -e "$hyprland" ]; then
+    say "no Hyprland binary at $hyprland, nothing to compare with"
+    exit 0
+  fi
 fi
 
-have=$(build_id "$hyprland")
-pkg=$(owner)
 why=
-if [ -f "$abi" ]; then
-  want=$(sed -n 's/^hyprland_build_id=//p' "$abi")
-  built_for="$(sed -n 's/^hyprland_package=//p' "$abi") $(sed -n 's/^hyprland_version=//p' "$abi")"
+if [ "$incoming" = 1 ] || [ -f "$abi" ]; then
+  stamp=$(cat "$abi")
+  want=$(printf '%s\n' "$stamp" | sed -n 's/^hyprland_build_id=//p')
+  built_for="$(printf '%s\n' "$stamp" | sed -n 's/^hyprland_package=//p') $(printf '%s\n' "$stamp" | sed -n 's/^hyprland_version=//p')"
+  have=$(build_id "$hyprland")
   if [ -z "$have" ]; then
     why="cannot read the build ID of $hyprland"
+  elif [ -z "$want" ]; then
+    why="titlebars.abi has no Hyprland build ID"
   elif [ "$have" != "$want" ]; then
     why="titlebars.so was compiled against $built_for (build ID $want), the installed Hyprland is another build ($have)"
   fi
-elif [ "$pkg" = hyprland ]; then
+elif pkg=$(owner) && [ "$pkg" = hyprland ]; then
   say "ok: the channel's plugin beside the channel's own hyprland package (Omarchy pins that pair)"
   exit 0
 else
@@ -112,6 +122,7 @@ if [ -z "$why" ]; then
 fi
 
 say "MISMATCH: $why."
+[ "$incoming" = 0 ] || exit 1
 say "Loaded like this it crashes the compositor on the first click on a floating workspace."
 if [ "$disarm" = 1 ]; then
   if mv -f "$lib" "$lib.disabled-k114s"; then
