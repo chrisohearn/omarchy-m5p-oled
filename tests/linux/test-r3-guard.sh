@@ -18,6 +18,39 @@ ok "install hook: every install and upgrade" "$(grep -c -E '^(Operation = Instal
 ok "remove hook: every removal" "$(grep -c -E '^(Operation = Remove|Target = \*|Exec = /usr/local/lib/omarchy-k114s/k114s-guard remove)$' "$L/00-k114s-guard-remove.hook")" 3
 ok "esp hook has no catch-all trigger" "$(grep -c -E '^Target = \*$' "$L/01-k114s-guard-esp.hook")" 0
 
+# Legacy source guard used by linux-persist.sh. Both mount and df are synthetic.
+legacy=$(mkroot)
+legacy_bin=$(mktemp -d "$BASE/legacy-guard.XXXXXX")
+cat > "$legacy_bin/mountpoint" <<'SH'
+#!/bin/sh
+exit "${LEGACY_MOUNT_RC:-0}"
+SH
+cat > "$legacy_bin/df" <<'SH'
+#!/bin/sh
+case $LEGACY_DF in
+  failed) printf 'Avail\n200000000\n'; exit 1 ;;
+  malformed) printf 'Avail\nunknown\n' ;;
+  low) printf 'Avail\n1000\n' ;;
+  enough) printf 'Avail\n200000000\n' ;;
+esac
+SH
+chmod +x "$legacy_bin/mountpoint" "$legacy_bin/df"
+legacy_guard() {
+  PATH="$legacy_bin:$PATH" K114S_ROOT=$legacy K114S_NO_MOUNTCHECK= K114S_ESP_MIN_FREE=$((100 * MB)) \
+    LEGACY_DF=$1 LEGACY_MOUNT_RC=${2:-0} sh "$L/esp-space-guard" 2>&1
+}
+for reading in failed malformed; do
+  out=$(legacy_guard "$reading")
+  ok "legacy ESP: $reading measurement stops with a diagnostic" \
+    "$? $(grep -Fc 'free space could not be measured' <<< "$out")" "1 1"
+done
+out=$(legacy_guard low); ok "legacy ESP: a small readable value stops" "$?" 1
+out=$(legacy_guard enough); ok "legacy ESP: a sufficient readable value passes" "$?" 0
+: > "$legacy/etc/omarchy-k114s/allow-low-esp"
+out=$(legacy_guard failed); ok "legacy ESP: an explicit override skips the space read" "$?" 0
+out=$(legacy_guard enough 1); ok "legacy ESP: the explicit override still needs a mounted ESP" \
+  "$? $(grep -Fc 'is not mounted' <<< "$out")" "1 1"
+
 # --- install: what is held, and the names the review found missing --------------------------------
 r=$(mkroot)
 out=$(printf 'firefox\nglibc\nomarchy-dev\n' | guard "$r" install); ok "ordinary upgrade passes" "$?" 0
