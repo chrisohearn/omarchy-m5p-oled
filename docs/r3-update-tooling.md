@@ -67,7 +67,7 @@ The criteria are data. Check types: `version-newer`, `file-exists`, `file-contai
 `file-matches`, `dtb-root-compatible`, `dtb-node`, `dtb-okay`, `dtb-prop`, `kconfig`,
 `module-parm`, `code-imm16`, `tree-drivers`, `depends-on`, `not-installed`, `manual`. A `package` line may end in `keep-held` (see the userland rule below), and `keep-held` may be followed by `gpu`: the explicit marker of the GPU stack (`mesa-aurora`, `vulkan-aurora`), the only packages that follow `AUTO_RELEASE_GPU` and the GPU trial. `asahi-fwextract` and `omarchy-mac` are `keep-held` without it. `check` lines must all pass;
 `any` lines of one label need one pass. An unknown type or an unreadable package is `error`, never
-a pass.
+a pass. A required compressed file must decompress successfully to pass its file criterion.
 
 | Package | Class | Fit when |
 | --- | --- | --- |
