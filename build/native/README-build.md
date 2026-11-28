@@ -166,12 +166,21 @@ Checks before you report a build:
 ```bash
 k114s-qemu-smoke shell   out      # boots to a busybox userspace, prints the banner, powers off; exit 0 = PASS (7 s)
 k114s-qemu-smoke console out      # interactive shell on the serial console (Ctrl-A X quits)
-K114S_QEMU_TEST_INIT=REPO/build/qemu-test-init k114s-qemu-smoke modules out   # modprobe every built module (4 min)
+K114S_QEMU_TEST_INIT=REPO/build/qemu-test-init k114s-qemu-smoke modules out   # probe the installed .ko files (4 min)
 ```
 
-Shell and modules modes pass only when QEMU exits successfully within the timeout, `tee` records
-the serial log successfully, and the log contains the expected markers. A modules pass means the
-test run completed. Read the `K114S-TEST modprobe` lines for individual module failures.
+Shell and modules modes require QEMU to exit successfully within the timeout and `tee` to
+record the serial log. Shell mode checks the guest release and completion marker. Modules
+mode with the shipped `build/qemu-test-init` checks that `K114S-TEST begin` reports the release
+in `OBJDIR/include/config/kernel.release`, the `K114S-TEST modprobe` summary records at least
+one attempt, and `K114S-TEST end` appears. Both successful and failed loads count as attempts.
+Read the serial report for individual module failures. The wrapper compares the staged init
+byte for byte with the shipped script, so a renamed copy gets the same checks.
+`build/native/setup.sh` installs the reference as `$B/qemu-test-init` for the installed wrapper.
+
+For a custom workload, pass `k114s-qemu-smoke modules OBJDIR INIT` or set
+`K114S_QEMU_TEST_INIT` to your script. The wrapper checks for `K114S-TEST end` to report
+completion. Read the custom workload's output for its result.
 
 Machine `virt`, `-cpu max`, 4 CPUs, TCG (pure emulation; KVM is deliberately not used on this
 machine). Baseline results: shell PASS; modules `ok=1721 failed=7` (`tcrypt ipmi_si cppc_cpufreq
