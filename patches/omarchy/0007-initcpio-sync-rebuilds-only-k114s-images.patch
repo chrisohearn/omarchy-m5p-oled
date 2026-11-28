@@ -9,14 +9,17 @@ the 79 MB stock image back on the EFI partition and left 48 MB free.
 Follow 0006's rebuild rules on apple,k114s: require Limine alone, require the
 K114s pre-build hook, and rebuild the installed linux-k114s kernels one at a
 time. Pass the space guard's minimum plus the boot theme's size to the hook,
-which checks under Limine's lock. Save the hash only after every rebuild
-succeeds. Other machines keep the upstream behavior.
+which checks under Limine's lock. Require a complete package ownership query
+before rebuilding and save the hash only after every rebuild succeeds. Other
+machines keep the upstream behavior.
 
 Based on omarchy-dev 4.0.0.r8421.ga43cedd-1. Paths are relative to /usr.
 
+diff --git a/bin/omarchy-boot-sync-initcpio b/bin/omarchy-boot-sync-initcpio
+index 270f8c5..01106ea 100644
 --- a/bin/omarchy-boot-sync-initcpio
 +++ b/bin/omarchy-boot-sync-initcpio
-@@ -87,6 +87,39 @@
+@@ -87,6 +87,44 @@ has_installed_kernels() {
    return 1
  }
  
@@ -24,18 +27,23 @@ Based on omarchy-dev 4.0.0.r8421.ga43cedd-1. Paths are relative to /usr.
 +# partition. Rebuild only the K114s kernels and let Limine's pre-build hook check space
 +# under its lock for each image, using the same budget as the boot screen rebuild.
 +rebuild_k114s() {
-+  local backend theme need kernel
++  local backend inventory theme need kernel
 +  local -a kernels=()
 +  backend=$("$BACKEND_CMD" --managed 2>/dev/null | paste -sd' ') || backend=
 +  if [[ $backend != limine ]]; then
 +    echo "Omarchy manages '${backend:-no}' boot images here, not Limine alone; the boot images were not rebuilt (this Mac's change covers Limine only)." >&2
 +    return 1
 +  fi
-+  mapfile -t kernels < <({ pacman -Qqo "$MODULES"/*/modules.builtin 2>/dev/null || true; } | sort -u | sed -n -E '/^linux-k114s(-|$)/p')
-+  if (( ${#kernels[@]} == 0 )); then
++  if ! inventory=$(pacman -Qqo "$MODULES"/*/modules.builtin 2>/dev/null |
++    sort -u | sed -n -E '/^linux-k114s(-|$)/p'); then
++    echo "Could not query the complete kernel package inventory; the boot images were not rebuilt." >&2
++    return 1
++  fi
++  if [[ -z $inventory ]]; then
 +    echo "No linux-k114s kernel is installed; the boot images were not rebuilt." >&2
 +    return 1
 +  fi
++  mapfile -t kernels <<< "$inventory"
 +  local guard=$ROOT/etc/boot/hooks/pre.d/00-k114s-boot-rebuild-guard
 +  if [[ ! -f $guard || ! -x $guard ]]; then
 +    echo "The K114s Limine pre-build guard is missing or disabled. Reinstall the K114s Omarchy patches before rebuilding." >&2
@@ -56,7 +64,7 @@ Based on omarchy-dev 4.0.0.r8421.ga43cedd-1. Paths are relative to /usr.
  write_state() {
    local hash=$1 dir tmp
    dir=$(dirname "$STATE")
-@@ -108,7 +141,10 @@
+@@ -108,7 +146,10 @@ case ${1:-} in
    write_state "$(compute_hash)"
    ;;
  --pacman-hook | "")
@@ -68,7 +76,7 @@ Based on omarchy-dev 4.0.0.r8421.ga43cedd-1. Paths are relative to /usr.
      exit 0
    fi
  
-@@ -123,7 +159,11 @@
+@@ -123,7 +164,11 @@ case ${1:-} in
    fi
  
    echo "Omarchy initramfs inputs changed; rebuilding boot images..."
