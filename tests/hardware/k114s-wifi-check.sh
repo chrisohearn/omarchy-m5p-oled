@@ -10,6 +10,7 @@
 #   k114s-wifi-check.sh resume      after a suspend/resume: PASS when a resume happened this boot, the
 #                                   link is up, the gateway answers and no Wi-Fi firmware or join
 #                                   failure was logged since that resume
+# Both checks require successful reads of the relevant kernel and iwd journals.
 set -u
 dev=${K114S_WIFI_DEV:-wlan0}
 
@@ -26,17 +27,27 @@ gateway_ok() {
   [[ -n $gw ]] && ping -c 3 -W 2 -q "$gw" >/dev/null 2>&1
 }
 
-fail_lines() { # kernel and iwd lines (optional journalctl args, e.g. --since) that mean a join or firmware failure
-  # -k and -u are ANDed by journalctl, so the two sources are queried separately.
-  { journalctl -b --no-pager -o cat -k "$@"; journalctl -b --no-pager -o cat -u iwd "$@"; } 2>/dev/null |
-    grep -i -E 'firmware.*(dead|crash|timeout)|assoc.*fail|auth.*fail|sae.*fail|join.*fail|wlan.*reset' || true
-}
-
 redact() { sed -E 's/([0-9a-f]{2}:){5}[0-9a-f]{2}/<mac>/gI; s/[0-9]{1,3}(\.[0-9]{1,3}){3}/<ip>/g; s/([0-9a-f]{1,4}:){3,}[0-9a-f]{0,4}/<ip>/gI; s/"[^"]*"/"<name>"/g'; }
 
+journal_fail_lines() (
+  set -o pipefail
+  journalctl -b --no-pager -o cat "$@" 2>/dev/null |
+    awk 'tolower($0) ~ /firmware.*(dead|crash|timeout)|assoc.*fail|auth.*fail|sae.*fail|join.*fail|wlan.*reset/'
+)
+
 report_fails() { # args: journalctl args; prints ok/FAIL, returns 1 on failure
-  local out n
-  out=$(fail_lines "$@"); n=$(grep -c . <<<"$out")
+  local kernel iwd out n
+  # -k and -u are ANDed by journalctl, so the two sources are queried separately.
+  if ! kernel=$(journal_fail_lines -k "$@"); then
+    echo "FAIL could not read the kernel journal ${when}"
+    return 1
+  fi
+  if ! iwd=$(journal_fail_lines -u iwd "$@"); then
+    echo "FAIL could not read the iwd journal ${when}"
+    return 1
+  fi
+  out=$(printf '%s\n' "$kernel" "$iwd" | sed '/^$/d')
+  n=$(grep -c . <<<"$out")
   if ((n == 0)); then echo "ok   no join or firmware failure logged ${when}"; return 0; fi
   echo "FAIL $n failure line(s) ${when}:"; redact <<<"$out" | tail -5; return 1
 }
@@ -71,8 +82,10 @@ case ${1:-status} in
   resume)
     rc=0
     # Last resume this boot: the kernel's "PM: suspend exit" line. No such line means no resume to check.
-    t=$(journalctl -b --no-pager -k -o short-unix 2>/dev/null | awk '/PM: suspend exit/ {t=$1} END {print int(t)}')
-    if [[ ${t:-0} -gt 0 ]]; then
+    if ! t=$(set -o pipefail; journalctl -b --no-pager -k -o short-unix 2>/dev/null |
+        awk '/PM: suspend exit/ {t=$1} END {print int(t)}'); then
+      echo "FAIL could not read the kernel journal for the last resume"; rc=1; t=0
+    elif [[ ${t:-0} -gt 0 ]]; then
       echo "ok   a resume happened this boot"; when="since the last resume"
     else
       echo "FAIL no suspend/resume logged this boot, nothing to check"; rc=1; when="this boot"
