@@ -671,7 +671,7 @@ stage2_room() { # stage2_room COPIES: room for that many Stage 2 sized files and
   [[ $free =~ ^[0-9]+$ ]] && ((free >= $1 * $(size "$ESP/$STAGE2_REL") + $(setting ESP_MARGIN_MB 8) * MIB))
 }
 cmd_stage2() {
-  local dtb= rearm=0 id dir new hook foreign candidate
+  local dtb= rearm=0 id dir new hook foreign candidate record
   while (($#)); do case $1 in --dtb) dtb=${2:?}; shift 2 ;; --rearm) rearm=1; shift ;; *) die "unknown argument $1" ;; esac; done
   [[ -z $dtb || $dtb == packaged || $dtb == pinned ]] || die "--dtb takes packaged or pinned"
   esp_is_mounted || die "nothing is mounted at $ESP"
@@ -725,22 +725,19 @@ cmd_stage2() {
   if ((STAGE2_AUTO)) && grep -Fxq -- "$new" "$STATE/stage2-given-up" 2>/dev/null; then
     rm -f "$candidate"; note "the Stage 2 built from the installed packages was given up before (abandon); it is not tried again by itself. Try it by hand: sudo k114s-release stage2"; return 0
   fi
-  {
-    echo "id $id"
-    echo "kind stage2"
-    echo "packages m1n1-aurora uboot-aurora (device tree: $dtb)"
-    echo "dtb $dtb"
-    echo "uki $(kv "$KNOWN" uki)"
-    echo "uki_sha256 $(kv "$KNOWN" uki_sha256)"
-    echo "stage2 $STAGE2_TRY_REL"
-    echo "stage2_sha256 $new"
-    echo "configured_stage2_sha256 $(known_configured)"
-    echo "old_stage2 $(known_stage2)"
-    echo "old_stage2_sha256 $(kv "$KNOWN" stage2_sha256)"
-    echo "rollback $dir"
-    echo "started $(now)"
-    echo "boot_id $(boot_id)"
-  } > "$TRIAL"
+  if ! record=$(mktemp -- "$TRIAL.XXXXXX"); then
+    rm -f -- "$candidate"
+    die "could not prepare the Stage 2 trial record; nothing armed (rollback: $dir)"
+  fi
+  if ! printf '%s\n' "id $id" 'kind stage2' "packages m1n1-aurora uboot-aurora (device tree: $dtb)" \
+      "dtb $dtb" "uki $(kv "$KNOWN" uki)" "uki_sha256 $(kv "$KNOWN" uki_sha256)" \
+      "stage2 $STAGE2_TRY_REL" "stage2_sha256 $new" "configured_stage2_sha256 $(known_configured)" \
+      "old_stage2 $(known_stage2)" "old_stage2_sha256 $(kv "$KNOWN" stage2_sha256)" \
+      "rollback $dir" "started $(now)" "boot_id $(boot_id)" > "$record" ||
+      ! sync "$record" || ! mv -fT -- "$record" "$TRIAL"; then
+    rm -f -- "$record" "$candidate"
+    die "could not save the Stage 2 trial record; nothing armed (rollback: $dir)"
+  fi
   log "Stage 2 candidate written BESIDE the proven one: $STAGE2_TRY_REL (${new:0:16}), device tree $dtb. $STAGE2_REL is unchanged"
   aura_try_arm "$STAGE2_TRY_REL" || { note "the Stage 2 candidate is written but the trial could not be armed. Arm it: sudo k114s-release stage2 --rearm"; return 0; }
   note "Stage 2 candidate armed for ONE start. Each start recorded ok through it arms it again; it becomes the configured file on a later run"

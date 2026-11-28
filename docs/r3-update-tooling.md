@@ -179,9 +179,11 @@ the owner unless `AUTO_STAGE2_SWITCH=yes`: `sudo k114s-release stage2 [--dtb pac
 | Step | What happens | What stays |
 | --- | --- | --- |
 | before | the proven chain is intact and running; no other trial is under way (a standing trial in `/etc/omarchy-k114s/stage2-trial`, an armed `aura-try` naming another file, a boot-menu trial in `/etc/omarchy-k114s/trial-default`, a boot that came through someone else's trial); room for three Stage 2 sized files and the margin | nothing is written if any of this fails |
-| try | the Stage 2 hook builds a candidate from the installed packages as `m1n1/boot-ctxr-try.bin`, with the named tree; `aura-try` is armed for it | `m1n1/boot-ctxr.bin` byte for byte (the fallback on the next start); the freeze |
+| try | the Stage 2 hook builds a candidate from the installed packages as `m1n1/boot-ctxr-try.bin`, with the named tree; the trial record is saved before `aura-try` is armed | `m1n1/boot-ctxr.bin` byte for byte (the fallback on the next start); the freeze |
 | boots | each start through the candidate that `k114s-boot-success` records as ok arms it again for the next start. A start that is not ok, a start that hung and was reset, or a start through the configured file leaves it spent; `auto` says so (`stage2 --rearm` tries again) | the proven file is what the next start uses unless the trial is armed |
 | switch | on a later run, with `RETIRE_AFTER_BOOTS` (2) recorded ok starts through the candidate and the candidate running: the configured file is copied to `k114s-repair/known-good/boot-ctxr.bin` (with its hash), the candidate replaces `m1n1/boot-ctxr.bin` (written beside, renamed, verified), the marker goes, the freeze goes, the tree choice is kept in `use-packaged-dtb` | the old file on the ESP for the way back from macOS, and in the rollback set. The candidate file stays until a start no longer comes through it |
+
+If saving the trial record fails, the candidate stays unarmed and the configured file and freeze remain in place. Fix the reported write error, then retry.
 
 If promotion stops after replacing the configured Stage 2, rerun `sudo k114s-release retire`.
 It verifies the configured candidate and both copies of the original before completing the
