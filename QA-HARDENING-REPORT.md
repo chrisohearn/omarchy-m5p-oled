@@ -5,6 +5,10 @@ The sprint started on November 28, 2026, at 11:11 a.m. Pacific Time in
 `1f3c998a357c4846d5c155d833de883eacee0875`.
 [Tracking issue #306](https://github.com/chrisohearn/omarchy-m5p-oled/issues/306)
 
+**PARTIAL - BLOCKED.** The sprint reached 50 of 50 qualifying fixes.
+All 50 are P1, verified on `main` and closed. One architecture batch remains
+blocked. The final verified code revision is `2973d3e27a805d6300cc154d67c47f06c8cb1cc0`.
+
 **First delivery wave.** Eleven qualifying issues were verified on
 `main` and closed before discovery resumed. The initial code revision verified for this report was
 `59ade5fa745f10bbd47f30fefdacc132c51b9eb8`.
@@ -96,15 +100,15 @@ The source needed to verify its installed behavior was outside the public
 checkout. #203 and #208 concern agent credential state and depend on their
 owning upstream paths. These issues remain on their original records.
 
-## Integration coverage
+## First-wave integration coverage
 
 - The first merged wave at `81c61cfaddf4577e33d098f69e5101658ecb17e9`
   passed `bash tests/linux/run-r3.sh` with 1,755 assertions.
-- The final Linux tooling run at `878ed5ab067233c7a5f786d2cfff8298358a08c3`
+- The first-wave Linux tooling run at `878ed5ab067233c7a5f786d2cfff8298358a08c3`
   passed the same command with 1,786 assertions, zero failures and zero
   skipped test files. The Linux tooling and its tests match the last verified
-  code revision byte for byte.
-- On the last verified code revision, `bash tests/macos/test-no-original-uki.sh`,
+  code revision of that wave byte for byte.
+- On the first-wave code revision, `bash tests/macos/test-no-original-uki.sh`,
   `bash tests/macos/test-promoted-esp.sh` and
   `bash tests/macos/test-repair-tool-install.sh` passed 245 assertions. Two
   optional real build-artifact checks skipped.
@@ -112,7 +116,7 @@ owning upstream paths. These issues remain on their original records.
   `bash tests/native/test-qemu-smoke.sh`, and
   `bash tests/native/test-fetch-alarm-pkg.sh` passed. The last two used fake
   QEMU and mirror processes to exercise errors without a guest or a download.
-- `bash build/check-publishable.sh` passed on the last verified code revision.
+- `bash build/check-publishable.sh` passed on the first-wave code revision.
 - Fourteen standalone synthetic hardware-diagnostic suites passed. They cover
   capture, GPU, input, media, parity, setup, sleep, snapshots, Vulkan, Widevine,
   Wi-Fi and camera command behavior in prepared test environments.
@@ -191,6 +195,44 @@ owner merges or closes that PR.
 | [#398](https://github.com/chrisohearn/omarchy-m5p-oled/issues/398) · Required microphone limiter | [#414](https://github.com/chrisohearn/omarchy-m5p-oled/pull/414) at `a6c5379aef3cfb6bb5d127237053790a5359cfec`. Exact head `93dd7dae0fbaf4b34ffc182a1ff58d324c12e6b3` passed CI and independent review. 96 audio assertions, including startup of the plain graph on a private PipeWire socket. The optional beamformed graph requires Triforce. |
 | [#408](https://github.com/chrisohearn/omarchy-m5p-oled/issues/408) · Offline r2c assembly | [#415](https://github.com/chrisohearn/omarchy-m5p-oled/pull/415) at `54d3d327cdf7acfe787175fd1c764cf1b3764199`. Exact head `3f4fe853107b23734c51becc812a914a1ed403ac` passed CI and independent review. Five synthetic bundle assembly cases, including publication failures and retry. |
 | [#406](https://github.com/chrisohearn/omarchy-m5p-oled/issues/406) · Pinned Aura reference build | [#413](https://github.com/chrisohearn/omarchy-m5p-oled/pull/413) at `207172e51a708e6f9450f68a61337fd505e26434`. Exact head `b64413cec9f4600f23da68be24618589c740250e` passed CI and independent review. Local repositories and a stub toolchain proved refusal after source drift and continued named-variant support. |
+| [#409](https://github.com/chrisohearn/omarchy-m5p-oled/issues/409) · Complete LLVM extraction | [#416](https://github.com/chrisohearn/omarchy-m5p-oled/pull/416) at `2973d3e27a805d6300cc154d67c47f06c8cb1cc0`. Exact head `896ddd84913a04d35ccd262e3b44adc9ad58f0d1` passed CI and independent review. Offline tests covered extractor failure, truncated libclang, cache recovery and healthy legacy reuse. |
 
-The verified total is 49 P1. Physical checks and owner-held fixture requirements
-remain outstanding.
+## Resumed integration coverage
+
+- The Linux update-tooling replica run passed 1,948 assertions, with zero
+  failures and zero skipped test files. The run used a temporary source export
+  of `21946b58dfcb0f3f4eb27b6f72a741b6d34a9e22` and omitted the single
+  assertion that probes the host's mount path. The suite exercised signed
+  pacman transactions, release preparation and rollback, one-shot handling,
+  ESP trim and restore, and the synthetic display runbooks.
+- The three macOS recovery replicas passed 245 assertions with two optional
+  real artifact checks skipped. The r2c assembler passed five separate
+  synthetic publication cases.
+- All eight native fixtures, the five bundle assembly cases and
+  `bash build/check-publishable.sh` passed at the final verified code revision.
+  Files used by the Linux update-tooling and macOS repair suites match the
+  replica run inputs. The official LLVM archive and native toolchain
+  installation remain outside the synthetic proof.
+- The overlay fixture passed 158 assertions. The boot splash and initcpio
+  rebuild fixtures passed 22 and 15 assertions respectively.
+- The audio installer and private PipeWire run passed 96 assertions. The
+  plain graph initialized with the signed LSP package extracted into scratch.
+  The optional beamformed graph requires Triforce.
+
+## Outstanding work
+
+- [#326](https://github.com/chrisohearn/omarchy-m5p-oled/issues/326) and [draft #331](https://github.com/chrisohearn/omarchy-m5p-oled/pull/331)
+  need a supported D5b verdict to admit the two owner-authorized correction
+  rounds. Review reproduced repair-entry boundary and pending-menu provenance
+  failures in the draft.
+- [#292](https://github.com/chrisohearn/omarchy-m5p-oled/issues/292) stays blocked on
+  [#305](https://github.com/chrisohearn/omarchy-m5p-oled/pull/305). Once the owner merges or closes that PR,
+  recheck the resulting package contract before sharing the slot mapping.
+  [#373](https://github.com/chrisohearn/omarchy-m5p-oled/issues/373) also waits on #305 for its separate
+  embedded kernel configuration check.
+- [#410](https://github.com/chrisohearn/omarchy-m5p-oled/issues/410), [#411](https://github.com/chrisohearn/omarchy-m5p-oled/issues/411), and
+  [#412](https://github.com/chrisohearn/omarchy-m5p-oled/issues/412) record further reproduced firmware,
+  owner-session and screen recording qualification defects as follow-up work.
+- Historical FAT32 recovery and nightly post-update verification need
+  owner-held inputs. Physical boot, current Edge update and rollback, watchdog
+  recovery, and peripherals remain with the owner.
