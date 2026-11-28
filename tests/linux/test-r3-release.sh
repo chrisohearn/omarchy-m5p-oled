@@ -53,12 +53,15 @@ run() { # run ROOT TOOL ARG...: a tool in the fake root, booted from the image i
     bash ${TRACE:+-x} "$(lib "$r")/$tool" "$@" 2>&1
 }
 known() { awk -v k="$2" '$1 == k { print $2 }' "$1/var/lib/omarchy-k114s/release/known-good" 2>/dev/null; }
+known_fields() { awk '{print $1}' "$1/var/lib/omarchy-k114s/release/known-good" | paste -sd' '; }
+known_identity='uki uki_sha256 kernel kernel_release stage2 stage2_sha256 configured_stage2_sha256'
 notes() { cat "$1/var/lib/omarchy-k114s/notify.log" 2>/dev/null; }
 
 # --- the proven chain ---------------------------------------------------------------------------
 r=$(mk); out=$(run "$r" k114s-release mark-known-good); ok "mark-known-good records the running chain" "$?" 0
 ok "known-good: image, its hash, Stage 2 hash, kernel release" "$(known "$r" uki) $(known "$r" uki_sha256) $(known "$r" stage2_sha256) $(known "$r" kernel_release)" \
   "EFI/Linux/omarchy_linux-aurora-k114s.efi $(sum "$r/boot/efi/EFI/Linux/omarchy_linux-aurora-k114s.efi") $(sum "$r/boot/efi/m1n1/boot-ctxr.bin") $KOLD"
+ok "manual known-good keeps the existing record layout" "$(known_fields "$r")" "$known_identity recorded source"
 out=$(run "$r" k114s-release status); ok "status: intact and running; holds in place; no trial" "$(echo "$out" | grep -c -E 'intact and running|the holds are in place|trial:     none')" 3
 ok "status: the EFI partition, the default entry by title" "$(echo "$out" | grep -c -E 'ESP:       314 MB free|default entry 1: Omarchy K114s repair r1')" 2
 r=$(mk); rm "$r/stub-id"; out=$(run "$r" k114s-release mark-known-good); ok "no way to tell the booted image: nothing recorded" "$? $(test -e "$r/var/lib/omarchy-k114s/release/known-good"; status)" "1 1"
@@ -313,6 +316,9 @@ ok "retire: its block and marker are out of the menu; every other line is as it 
 ok "retire: the default is the new image's entry, counted as Limine counts (directories too)" "$(sed -n 's/^default_entry: //p' "$r/boot/efi/limine.conf")" 2
 ok "retire: the menu as it was is kept beside the rollback set" "$(grep -c '^/Omarchy K114s repair' "$r/var/lib/omarchy-k114s/rollback/t1/limine.conf.before-retire")" 1
 ok "retire: known-good is the new chain; freeze and keep list are gone" "$(known "$r" uki) $(test -e "$r/etc/omarchy-k114s/stage2-frozen"; status) $(wc -w < "$r/etc/omarchy-k114s/keep-modules" | tr -d ' ')" "EFI/Linux/omarchy_linux-aurora.efi 1 0"
+ok "retire writes the same layout and supplies the configured digest for a historical trial" \
+  "$(known_fields "$r") $(known "$r" stage2) $(known "$r" configured_stage2_sha256)" \
+  "$known_identity recorded source m1n1/boot-ctxr.bin $(sum "$r/boot/efi/m1n1/boot-ctxr.bin")"
 r=$(mk); trial "$r"; out=$(BOOT_ID=aaaa0003 UNAME_R=$KOLD run "$r" k114s-release auto >/dev/null; stub "$r" EFI/Linux/omarchy_linux-aurora-k114s.efi)
 r=$(mk); trial "$r"; stub "$r" EFI/Linux/omarchy_linux-aurora-k114s.efi; out=$(BOOT_ID=aaaa0003 run "$r" k114s-release auto)
 ok "retire waits while the old entry is the one running" "$(test -e "$r/boot/efi/EFI/Linux/omarchy_linux-aurora-k114s.efi"; status) $(echo "$out" | grep -c 'retire waits: the boot chain on trial is not the one running')" "0 1"
@@ -403,6 +409,7 @@ aura() { # aura ROOT: the Mac as found on 2026-11-14: a standing trial of $GPU, 
 r=$(mk); aura "$r"; out=$(K114S_AURA_TRIAL=$GPU run "$r" k114s-release mark-known-good)
 ok "mark-known-good under a standing trial: what booted is the trial image, the configured file is recorded beside it" \
   "$? $(known "$r" stage2) $(known "$r" stage2_sha256) $(known "$r" configured_stage2_sha256) $(known "$r" trial)" "0 $GPU $(sum "$r/boot/efi/$GPU") $(sum "$r/boot/efi/m1n1/boot-ctxr.bin") $GPU"
+ok "manual known-good keeps its optional trial line in the same place" "$(known_fields "$r")" "$known_identity trial recorded source"
 out=$(K114S_AURA_TRIAL=$GPU run "$r" k114s-release status); ok "status: intact and running, the booted Stage 2 and the other trial are shown" \
   "$(echo "$out" | grep -c -E "intact and running|^booted:    Stage 2 $GPU \(a one-boot trial\)|^elsewhere: a standing Stage 2 trial of $GPU|^aura-try:  spent $GPU")" 4
 out=$(K114S_AURA_TRIAL= run "$r" k114s-release status); ok "a start through the configured file is not the proven chain while the trial image is" "$(echo "$out" | grep -c "did not come through the proven Stage 2 ($GPU); it came through m1n1/boot-ctxr.bin")" 1
@@ -454,6 +461,7 @@ ok "the old configured file is kept on the ESP with its hash, and in the rollbac
 ok "proven now: the configured file; the trial is closed, the freeze and the marker are gone, the tree choice is kept" \
   "$(known "$r" stage2) $(known "$r" stage2_sha256) $(known "$r" configured_stage2_sha256) $(test -e "$r/var/lib/omarchy-k114s/release/trial"; status) $(test -e "$r/etc/omarchy-k114s/stage2-frozen"; status) $(test -e "$r/boot/efi/aura-try"; status) $(test -e "$(lib "$r")/use-packaged-dtb"; status)" \
   "m1n1/boot-ctxr.bin $new $new 1 1 1 0"
+ok "Stage 2 promotion keeps the established record layout" "$(known_fields "$r")" "$known_identity recorded source"
 ok "the candidate file stays while this start runs from it, and the chain is intact" "$(test -e "$r/boot/efi/$TRY"; status) $(K114S_AURA_TRIAL=$TRY run "$r" k114s-release status | grep -c 'intact and running')" "0 1"
 rm -rf "$REPO/edge"; out=$(BOOT_ID=aaaa0004 K114S_AURA_TRIAL= run "$r" k114s-release auto); ok "the next start comes through the configured file: the candidate leaves the ESP" "$(test -e "$r/boot/efi/$TRY"; status) $(K114S_AURA_TRIAL= BOOT_ID=aaaa0004 run "$r" k114s-release status | grep -c 'intact and running')" "1 1"
 r=$(mk); s2trial "$r"; out=$(BOOT_ID=aaaa0002 run "$r" k114s-release abandon); ok "abandon of a Stage 2 trial: disarmed, candidate gone, configured untouched, frozen" \

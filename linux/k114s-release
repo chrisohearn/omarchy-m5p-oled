@@ -153,6 +153,22 @@ known_good_ok() { # is the proven chain recorded, intact and the one running? se
     { why="this boot did not come through the proven Stage 2 ($(known_stage2)); it came through $(booted_stage2)"; return 1; }
   [[ $(booted_uki) == "$uki" || $(booted_uki) == "${1:-$uki}" ]] || { why="this boot did not come from the proven boot image ($uki)"; return 1; }
 }
+write_known() {
+  local source=$1 uki=$2 uki_sha=$3 stage2=$4 stage2_sha=$5 configured_sha=$6 trial=${7:-}
+  {
+    echo "uki $uki"
+    echo "uki_sha256 $uki_sha"
+    echo "kernel $(running_version)"
+    echo "kernel_release $(running_release)"
+    echo "stage2 $stage2"
+    echo "stage2_sha256 $stage2_sha"
+    echo "configured_stage2_sha256 $configured_sha"
+    [[ -z $trial ]] || echo "trial $trial"
+    echo "recorded $(now)"
+    echo "source $source"
+  } > "$KNOWN.new"
+  mv -f "$KNOWN.new" "$KNOWN"
+}
 cmd_mark_known_good() {
   local uki banner
   esp_is_mounted || die "nothing is mounted at $ESP"
@@ -167,19 +183,8 @@ cmd_mark_known_good() {
     OMARCHY_ROOT=$ROOT "$LIB/k114s-booted-esp" >/dev/null || die "$ESP is not the ESP this boot came from"
   fi
   mkdir -p "$STATE"
-  {
-    echo "uki $uki"
-    echo "uki_sha256 $(sum "$ESP/$uki")"
-    echo "kernel $(running_version)"
-    echo "kernel_release $(running_release)"
-    echo "stage2 $(booted_stage2)"
-    echo "stage2_sha256 $(booted_stage2_sum)"
-    echo "configured_stage2_sha256 $(sum "$ESP/$STAGE2_REL")"
-    [[ -z $(booted_trial) ]] || echo "trial $(booted_trial)"
-    echo "recorded $(now)"
-    echo "source mark-known-good: the image and Stage 2 the running system booted from"
-  } > "$KNOWN.new"
-  mv -f "$KNOWN.new" "$KNOWN"
+  write_known "mark-known-good: the image and Stage 2 the running system booted from" \
+    "$uki" "$(sum "$ESP/$uki")" "$(booted_stage2)" "$(booted_stage2_sum)" "$(sum "$ESP/$STAGE2_REL")" "$(booted_trial)"
   log "proven boot chain recorded: $uki, Stage 2 $(booted_stage2) $(kv "$KNOWN" stage2_sha256 | cut -c1-16)"
   if [[ -n $(booted_trial) ]]; then
     log "note: this boot came through a one-boot Stage 2 trial ($(booted_trial)), and that is what was recorded as proven. The configured $STAGE2_REL ($(sum "$ESP/$STAGE2_REL" | cut -c1-16)), which the loader falls back to, is recorded too and must stay as it is"
@@ -800,26 +805,15 @@ retire() {
     old_release=$(kv "$TRIAL" old_release)
     if [[ -f $KEEP_MODULES && -n $old_release ]]; then grep -Fxv -- "$old_release" "$KEEP_MODULES" > "$KEEP_MODULES.new" || true; mv -f "$KEEP_MODULES.new" "$KEEP_MODULES"; fi
   fi
-  write_known "retired trial $(kv "$TRIAL" id) ($(kv "$TRIAL" packages)) after $(trial_boots) recorded boots" \
+  write_known_from_trial "retired trial $(kv "$TRIAL" id) ($(kv "$TRIAL" packages)) after $(trial_boots) recorded boots" \
     "$(kv "$TRIAL" stage2)" "$(kv "$TRIAL" stage2_sha256)" "$(kv "$TRIAL" configured_stage2_sha256)"
   mkdir -p "$STATE/history"; mv -f "$TRIAL" "$STATE/history/$(kv "$TRIAL" id)"
   note "the new boot chain is now the proven one and the default; the old boot image${old_uki:+ ($old_uki)} was retired. Its copy and the old packages stay in $dir"
   [[ ! -f $FROZEN ]] || note "Stage 2 is still the earlier proven file (frozen). Switch it to the installed loader packages when ready: sudo k114s-release stage2"
   [[ -e $LIB/use-packaged-dtb ]] || log "the device tree in Stage 2 is still the pinned K114s tree; the released kernel's own tree passed the criteria: sudo k114s-release stage2 --dtb packaged"
 }
-write_known() { # write_known SOURCE STAGE2_REL STAGE2_SHA CONFIGURED_SHA: the trial's chain, now running, becomes the proven one
-  {
-    echo "uki $(kv "$TRIAL" uki)"
-    echo "uki_sha256 $(kv "$TRIAL" uki_sha256)"
-    echo "kernel $(running_version)"
-    echo "kernel_release $(running_release)"
-    echo "stage2 ${2:-$STAGE2_REL}"
-    echo "stage2_sha256 $3"
-    echo "configured_stage2_sha256 ${4:-$3}"
-    echo "recorded $(now)"
-    echo "source $1"
-  } > "$KNOWN.new"
-  mv -f "$KNOWN.new" "$KNOWN"
+write_known_from_trial() { # Older UKI trial records only have the Stage 2 hash.
+  write_known "$1" "$(kv "$TRIAL" uki)" "$(kv "$TRIAL" uki_sha256)" "${2:-$STAGE2_REL}" "$3" "${4:-$3}"
 }
 advance() { # move a trial forward: prove it from the boot records; retire on a later run
   local explicit=${1:-0} count need kind
@@ -1003,7 +997,7 @@ promote_stage2() { # the candidate, proven and running, becomes the configured S
   # The candidate file itself stays until a start no longer comes through it (tidy_stage2): this one did.
   case $(kv "$TRIAL" dtb) in packaged) : > "$LIB/use-packaged-dtb" ;; pinned) rm -f "$LIB/use-packaged-dtb" ;; esac
   rm -f "$FROZEN"
-  write_known "Stage 2 trial $(kv "$TRIAL" id) after $(trial_boots) recorded boots" "$STAGE2_REL" "$new" "$new"
+  write_known_from_trial "Stage 2 trial $(kv "$TRIAL" id) after $(trial_boots) recorded boots" "$STAGE2_REL" "$new" "$new"
   mkdir -p "$STATE/history"; mv -f "$TRIAL" "$STATE/history/$(kv "$TRIAL" id)"
   note "the tried Stage 2 is now the configured $STAGE2_REL (${new:0:16}; was ${old:0:16}). The old file is kept on the ESP as k114s-repair/known-good/boot-ctxr.bin and in $dir"
   say "If Linux does not start any more: start macOS, mount the Linux EFI partition and copy"
