@@ -38,6 +38,8 @@ done
 need_root
 [[ $label =~ ^[A-Za-z0-9._+-]+$ ]] || die "the label may hold letters, digits, . _ + - only"
 esp_is_mounted || die "nothing is mounted at $ESP; a recovery set without the ESP boot files would be half a set"
+stage2=$ESP/$STAGE2_REL
+[[ -f $stage2 && -s $stage2 && -r $stage2 ]] || die "configured Stage 2 is missing, empty or unreadable: $stage2"
 default_place=0
 if [[ -z $out ]]; then out=$VAR/recovery/$(now)-$label; default_place=1; fi
 [[ ! -e $out ]] || die "$out exists already"
@@ -69,13 +71,19 @@ copy_esp() { # copy_esp REL: keep the folder structure
   cp -p "$ESP/$1" "$out/esp/$1"
 }
 copy_esp limine.conf
-for file in "$ESP"/m1n1/*.bin; do [[ -f $file ]] && copy_esp "m1n1/${file##*/}"; done
+for file in "$ESP"/m1n1/*.bin; do [[ -f $file && $file != "$stage2" ]] && copy_esp "m1n1/${file##*/}"; done
 copy_esp "$AURA_TRY_REL"
 copy_esp k114s-repair/k114s.dtb
 for file in "$ESP"/EFI/BOOT/*; do [[ -f $file ]] && copy_esp "EFI/BOOT/${file##*/}"; done
 if ((uki)); then
   for file in "$ESP"/EFI/Linux/*.efi; do [[ -f $file ]] && copy_esp "EFI/Linux/${file##*/}"; done
 fi
+stage2_copy=$out/esp/$STAGE2_REL
+mkdir -p "$(dirname "$stage2_copy")"
+cp -p "$stage2" "$stage2_copy" || die "could not copy configured Stage 2: $stage2"
+[[ -s $stage2_copy ]] && stage2_sha=$(sha256sum < "$stage2_copy") &&
+  [[ $stage2_sha == "$(sha256sum < "$stage2")" ]] ||
+  die "could not verify the copy of configured Stage 2: $stage2"
 (cd "$ESP" && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 -r sha256sum) > "$out/esp-files.sha256"
 
 # Files no package owns that this boot depends on
@@ -103,7 +111,7 @@ fi
     echo "default entry   $default: $(limine_title_of "$conf" "$(limine_default_index "$conf")")"
   fi
   echo "esp free bytes  $(esp_free)"
-  echo "stage2 sha256   $(sum "$ESP/$STAGE2_REL")   ($STAGE2_REL, the configured Stage 2)"
+  echo "stage2 sha256   ${stage2_sha%% *}   ($STAGE2_REL, the configured Stage 2)"
   echo "booted stage2   $(booted_stage2) $(booted_stage2_sum)"
   [[ -z $(aura_try_path) ]] || echo "aura-try        $(sed -n 1p "$ESP/$AURA_TRY_REL") $(aura_try_path)"
   echo "archived        ${made[*]:-}"
