@@ -129,7 +129,7 @@ say "bindgen: $("$K114S_BINDGEN" --version)"
 
 # 8. src/r1 = base + pull request 1568 as the running kernel has it (patch, not git am: one hunk needs fuzz)
 r1_recovery() {
-  printf 'setup: %s is not the expected clean checkout.\n' "$1" >&2
+  printf 'setup: %s is not the expected clean, complete checkout.\n' "$1" >&2
   echo 'setup: move it to an unused backup path, then rerun setup.' >&2
   exit 1
 }
@@ -140,12 +140,24 @@ r1_patch_recovery() {
 }
 
 prepare_r1() (
-  local base=$B/src/base checkout=$B/src/r1 patch_file=$repo/patches/linux/pr1568.patch
-  local scratch base_objects base_tree expected_tree
+  local base=$B/src/base checkout=$B/src/r1
+  local patch_source=$repo/patches/linux/pr1568.patch manifest=$repo/releases/r1/SHA256SUMS
+  local scratch patch_file patch_digest base_objects base_tree expected_tree
   local -a expected_git patch_paths
 
   scratch=$(mktemp -d "$B/src/.r1.XXXXXXXX")
   trap 'rm -r -- "$scratch" </dev/null' EXIT
+  # Replay the same bytes that pass the published release checksum.
+  patch_file=$scratch/pr1568.patch
+  if ! patch_digest=$(awk '$2 == "./src/pr1568.patch" { print $1 }' "$manifest") ||
+    [[ ! $patch_digest =~ ^[0-9a-f]{64}$ ]] ||
+    ! cp -- "$patch_source" "$patch_file" ||
+    [[ $(sha256sum < "$patch_file") != "$patch_digest  -" ]]; then
+    printf 'setup: %s failed the SHA-256 check from %s. Restore the release sources, then rerun setup.\n' \
+      "$patch_source" "$manifest" >&2
+    exit 1
+  fi
+
   mkdir "$scratch/files"
   git init -q --bare --object-format=sha1 "$scratch/expected.git"
   base_objects=$(git -C "$base" rev-parse --path-format=absolute --git-path objects)
@@ -162,24 +174,36 @@ prepare_r1() (
 
   # numstat lists paths without applying hunks. A file can occur in several parts.
   "${expected_git[@]}" apply --numstat -z "$patch_file" | cut -z -f3- | sort -zu > "$scratch/paths" ||
-    r1_patch_recovery "$patch_file"
+    r1_patch_recovery "$patch_source"
   mapfile -d '' -t patch_paths < "$scratch/paths"
-  "${expected_git[@]}" checkout-index -- "${patch_paths[@]}" || r1_patch_recovery "$patch_file"
+  "${expected_git[@]}" checkout-index -- "${patch_paths[@]}" || r1_patch_recovery "$patch_source"
   if ! patch -d "$scratch/files" --batch -Np1 --no-backup-if-mismatch < "$patch_file" > "$scratch/patch.log"; then
     cat "$scratch/patch.log" >&2
-    r1_patch_recovery "$patch_file"
+    r1_patch_recovery "$patch_source"
   fi
   "${expected_git[@]}" add -- "${patch_paths[@]}"
   expected_tree=$("${expected_git[@]}" write-tree)
 
+  r1_is_materialized() {
+    local path=$1 entry tracked_path
+    while IFS= read -r -d '' entry; do
+      # Skip-worktree and assume-unchanged entries can hide changes from status.
+      [[ $entry == 'H '* ]] || return 1
+      tracked_path=$path/${entry:2}
+      [[ -e $tracked_path || -L $tracked_path ]] || return 1
+    done < "$scratch/index-paths"
+  }
+
   r1_matches() {
     local path=$1 status
-    local -a git_at=(git --no-optional-locks -C "$path")
+    local -a git_at=(git --no-optional-locks -C "$path" -c core.fsmonitor=false)
     [[ ! -L $path && -d $path/.git ]] &&
       [[ $("${git_at[@]}" rev-parse --show-toplevel) == "$(cd "$path" && pwd -P)" ]] &&
       [[ $("${git_at[@]}" symbolic-ref -q HEAD) == refs/heads/r1 ]] &&
       [[ $("${git_at[@]}" rev-parse --verify 'refs/heads/r1^1^{tree}') == "$base_tree" ]] &&
       [[ $("${git_at[@]}" rev-parse --verify 'refs/heads/r1^{tree}') == "$expected_tree" ]] &&
+      "${git_at[@]}" ls-files -v -z > "$scratch/index-paths" &&
+      r1_is_materialized "$path" &&
       status=$("${git_at[@]}" status --porcelain --untracked-files=all --ignored=matching) &&
       [[ -z $status ]]
   }

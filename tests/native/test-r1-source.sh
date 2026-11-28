@@ -9,8 +9,15 @@ export B="$scratch/build" repo="$scratch/recipe"
 base=$B/src/base
 checkout=$B/src/r1
 patch_file=$repo/patches/linux/pr1568.patch
+manifest=$repo/releases/r1/SHA256SUMS
 
-mkdir -p "$B/src" "$repo/patches/linux"
+record_fixture_digest() {
+  local digest
+  digest=$(sha256sum < "$patch_file")
+  printf '%s  ./src/pr1568.patch\n' "${digest%% *}" > "$manifest"
+}
+
+mkdir -p "$B/src" "$repo/patches/linux" "$repo/releases/r1"
 git config --global user.name "R1 fixture"
 git config --global user.email r1-fixture@localhost
 git init -q -b upstream "$base"
@@ -30,6 +37,7 @@ for line in 5 15 30; do
   git -C "$base" commit -qam "patch line $line"
 done
 git -C "$base" format-patch --stdout "$upstream" > "$patch_file"
+record_fixture_digest
 
 git -C "$base" checkout -qb base "$upstream"
 # Change the outer context of the last hunk so it needs fuzz on the pinned base.
@@ -65,17 +73,29 @@ bash "$block"
 echo 'Fresh R1 and clean rerun passed.'
 
 expect_refusal() {
-  local case_name=$1 recovery_path=$2 output
+  local case_name=$1 recovery_path=$2 diagnosis=${3:-} output
   if output=$(bash "$block" 2>&1); then
     echo "R1 setup accepted $case_name" >&2
-    exit 1
+    return 1
   fi
-  if [[ $output != *"$recovery_path"* || $output != *'rerun setup'* ]]; then
+  if [[ $output != *"$recovery_path"* || $output != *'rerun setup'* || $output != *"$diagnosis"* ]]; then
     printf 'R1 setup gave no recovery for %s:\n%s\n' "$case_name" "$output" >&2
-    exit 1
+    return 1
   fi
   echo "R1 setup refused $case_name."
 }
+
+regressions_failed=0
+# A real sparse checkout can hide absent patched and unmodified files from git status.
+git -C "$checkout" sparse-checkout set --no-cone /driver-b /driver-c /localversion.10-pkgrel
+[[ -z $(git -C "$checkout" status --porcelain) ]]
+[[ ! -e $checkout/driver-a && ! -e $checkout/untouched ]]
+expect_refusal 'a clean sparse checkout missing patched and unchanged files' "$checkout" || regressions_failed=1
+[[ ! -e $checkout/driver-a && ! -e $checkout/untouched ]]
+[[ $(git -C "$checkout" rev-parse HEAD) == "$r1_commit" ]]
+git -C "$checkout" sparse-checkout disable
+bash "$block"
+[[ $(git -C "$checkout" rev-parse HEAD) == "$r1_commit" ]]
 
 # A clean r1 branch with one file missing from the four-part patch.
 cp "$base/driver-b" "$checkout/driver-b"
@@ -118,10 +138,22 @@ expect_refusal 'a base branch with the wrong localversion' "$base"
 git -C "$base" reset -q --hard "$base_commit"
 
 cp "$patch_file" "$patch_file-good"
+# Cut at the start of the fourth mail, keeping three complete and applicable patches.
+awk '/^From [0-9a-f]+ Mon Sep 17 00:00:00 2001$/ && ++part == 4 { exit } { print }' \
+  "$patch_file-good" > "$patch_file"
+[[ $(grep -c '^Subject: \[PATCH ' "$patch_file") -eq 3 ]]
+git apply --numstat "$patch_file" > /dev/null
+expect_refusal 'a patch truncated at a valid mail boundary' "$patch_file" 'SHA-256' || regressions_failed=1
+[[ $regressions_failed -eq 0 ]]
+[[ ! -e $checkout && -z $(find "$B/src" -maxdepth 1 -name '.r1.*' -print -quit) ]]
+
+cp "$patch_file-good" "$patch_file"
 sed -i 's/^-30$/-missing preimage/' "$patch_file"
-expect_refusal 'a patch whose last part fails' "$patch_file"
+record_fixture_digest
+expect_refusal 'a digest-matching patch whose last part fails' "$patch_file" 'could not apply'
 [[ ! -e $checkout ]]
 mv -- "$patch_file-good" "$patch_file"
+record_fixture_digest
 bash "$block"
 [[ $(git -C "$checkout" rev-parse 'HEAD^{tree}') == "$(git -C "$checkout-good" rev-parse 'HEAD^{tree}')" ]]
 [[ -z $(find "$B/src" -maxdepth 1 -name '.r1.*' -print -quit) ]]
