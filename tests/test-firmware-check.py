@@ -110,5 +110,26 @@ with tempfile.TemporaryDirectory(prefix="k114fw.") as d:
     check(len(rows) == 1 and rows[0]["firmware_name"] == "k114saop" and rows[0]["segment_names"] == ["__TEXT", "__DATA"],
           "firmware_identities reads name, type, uuid, segments")
 
+    # A flagged, unaligned property precedes a child. Both views must consume the same bytes.
+    child = node("chosen")
+    flagged = b"opaque".ljust(32, b"\0") + struct.pack("<I", 0x80000003) + b"abc\0"
+    blob = struct.pack("<II", 1, 1) + flagged + child
+    root, end = k.parse(blob)
+    fact_root, fact_end = k.parse_nodes(blob)
+    check(root["props"] == fact_root.props == {"opaque": b"abc"} and
+          root["children"][0]["name"] == fact_root.child("chosen").name and
+          end == fact_end == len(blob), "both ADT views decode flags, padding and child boundaries")
+
+    for name, malformed in (("node header", blob[:7]), ("property header", blob[:43]),
+                            ("property value", blob[:46]), ("child", blob[:-2])):
+        for parse in (k.parse, k.parse_nodes):
+            try:
+                parse(malformed)
+            except k.AdtError:
+                refused = True
+            else:
+                refused = False
+            check(refused, f"{parse.__name__} refuses truncated {name}")
+
 print(f"firmware-check tests: {'FAILED' if fails else 'passed'} ({fails} failed)")
 sys.exit(1 if fails else 0)
