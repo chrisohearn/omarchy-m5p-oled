@@ -22,7 +22,14 @@ db=$r/var/lib/pacman/local
 case " $* " in
   *" -Sp "*) printf 'linux-aurora 2-1\n' ;;
   *" -U "*)
-    [[ $# -gt 0 && ${!#} == "$TEST_ARCHIVE" ]] || exit 2
+    if [[ ${!#} == "$r"/var/lib/omarchy-k114s/rollback/*/packages/linux-aurora-1-1.pkg.tar.zst ]]; then
+      [[ $(cat -- "${!#}") == "old package evidence" ]]
+      mv "$db/linux-aurora-2-1" "$db/linux-aurora-1-1"
+      sed -i 's/^2-1$/1-1/' "$db/linux-aurora-1-1/desc"
+      printf '%s\n' rollback >> "$r/transactions"
+      exit 0
+    fi
+    [[ ${!#} == "$TEST_ARCHIVE" ]] || exit 2
     [[ ! -f $r/refuse-transaction ]] || exit 1
     printf '%s\n' transaction >> "$r/transactions"
     mv "$db/linux-aurora-1-1" "$db/linux-aurora-2-1"
@@ -92,7 +99,15 @@ dir=$2
 mkdir -p "$dir/packages"
 printf 'old package evidence\n' > "$dir/packages/linux-aurora-1-1.pkg.tar.zst"
 cp -r "$K114S_ROOT/boot/efi" "$dir/esp"
-(cd "$dir" && sha256sum esp/limine.conf packages/*.zst > SHA256SUMS)
+if [[ -f $K114S_ROOT/etc/m1n1.conf ]]; then
+  bsdtar -cf "$dir/extras.tar" -C "$K114S_ROOT" etc/m1n1.conf
+fi
+(
+  cd "$dir"
+  files=(esp/limine.conf packages/*.zst)
+  [[ ! -f extras.tar ]] || files+=(extras.tar)
+  sha256sum "${files[@]}" > SHA256SUMS
+)
 SH
   chmod +x "$d/k114s-release-check" "$d/k114s-recovery-set"
 }
@@ -221,4 +236,31 @@ ok "new-format active trial checks the recorded package version after cleanup" \
 sed -i '/^kernel_release /d; /^package_version /d' "$state/trial"
 out=$(run release linux-aurora)
 ok "historical trial without recorded versions retains its existing advice" "$(grep -ci 'restart and choose' <<< "$out")" 1
+# A pending-only rollback must validate the extras archive before changing any package.
+r=$BASE/abandon-extras; fake_root "$r"; state=$r/var/lib/omarchy-k114s/release
+printf '[options]\n' > "$r/etc/pacman.conf"
+printf 'saved loader configuration\n' > "$r/etc/m1n1.conf"
+config=$(sum "$r/etc/m1n1.conf")
+run mark-known-good >/dev/null
+touch "$r/fail-hook"
+out=$(run auto)
+pending=$(sum "$state/pending-uki"); rollback=$(today_roll "$state/pending-uki")
+frozen=$r/etc/omarchy-k114s/stage2-frozen
+freeze=$(sum "$frozen"); holds_before=$(sum "$r/etc/pacman.conf")
+ok "failed hook leaves a pending-only release with manifest-listed extras and Stage 2 frozen" \
+  "$(verified_roll "$rollback"; echo $?) $(grep -c '  extras.tar$' "$rollback/SHA256SUMS") $(test -s "$state/pending-uki"; echo $?) $(test -s "$frozen"; echo $?) $(test -e "$state/trial"; echo $?)" "0 1 0 0 1"
+mv -- "$rollback/extras.tar" "$r/extras.saved"
+rm -- "$r/etc/m1n1.conf" </dev/null
+out=$(run auto)
+ok "auto asks for the original rollback set to be restored before any retry" \
+  "$(failed_without_advice 'Restore the original set at that path before retrying'; echo $?) $(grep -c 'k114s-release abandon' <<< "$out") $(sum "$state/pending-uki")" "0 0 $pending"
+out=$(run abandon); rc=$?
+ok "abandon refuses missing extras before package, hold, or state mutation" \
+  "$rc $(grep -c 'Restore the original set at that path before retrying' <<< "$out") $(wc -l < "$r/transactions") $(test -d "$r/var/lib/pacman/local/linux-aurora-2-1"; echo $?) $(sum "$state/pending-uki") $(sum "$frozen") $(sum "$r/etc/pacman.conf")" \
+  "1 1 1 0 $pending $freeze $holds_before"
+mv -- "$r/extras.saved" "$rollback/extras.tar"
+out=$(run abandon); rc=$?
+ok "abandon retry restores the old package and saved config before clearing pending and freeze" \
+  "$rc $(grep -c '^rollback$' "$r/transactions") $(test -d "$r/var/lib/pacman/local/linux-aurora-1-1"; echo $?) $(sum "$r/etc/m1n1.conf") $(test -e "$state/pending-uki"; echo $?) $(test -e "$frozen"; echo $?) $(sum "$state/history/${rollback##*/}.abandoned")" \
+  "0 1 0 $config 1 1 $pending"
 finish "UKI record publication"

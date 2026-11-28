@@ -442,6 +442,9 @@ uki_rollback_ok() { # RECORD: the original manifest validates the files and cove
   done
   (cd -- "$dir" && sha256sum --strict --status -c SHA256SUMS)
 }
+uki_rollback_problem() {
+  printf 'rollback set %s is unavailable or failed verification. Restore the original set at that path before retrying.' "$1"
+}
 uki_package_versions_ok() { # RECORD: check every package in the record, setting $why on failure
   local packages pkg version
   packages=$(kv "$1" packages)
@@ -481,7 +484,7 @@ finish_uki_stage() { # caller holds the boot partition lock
     { pending_uki_note "could not establish the proven entry as the default"; return 0; }
   uki_package_versions_ok "$PENDING_UKI" || { pending_uki_note "$why"; return 0; }
   uki_rollback_ok "$PENDING_UKI" ||
-    { pending_uki_note "rollback set $dir is unavailable or failed verification"; return 0; }
+    { note "UKI staging pending: $(uki_rollback_problem "$dir") Keep the proven entry."; return 0; }
   image_hash=$(sum "$ESP/$std") || image_hash=
   if [[ ! $rel =~ ^[A-Za-z0-9._+-]+$ || -z $image_hash || $image_hash == "$(sum "$dir/esp/$std" || true)" ]] ||
       ! uki_matches_kernel "$ESP/$std" "$ROOT/usr/lib/modules/$rel/vmlinuz" "$rel" ||
@@ -828,7 +831,7 @@ advance() { # move a trial forward: prove it from the boot records; retire on a 
   fi
   if uki_stage_published; then
     uki_rollback_ok "$TRIAL" ||
-      { pending_uki_note "rollback set $(kv "$TRIAL" rollback) is unavailable or failed verification"; return 0; }
+      { note "UKI staging pending: $(uki_rollback_problem "$(kv "$TRIAL" rollback)") Keep the proven entry."; return 0; }
     clear_published_uki_stage ||
       { pending_uki_note "could not clear the pending record after saving the trial. Fix the write error and retry"; return 0; }
   fi
@@ -1020,7 +1023,11 @@ cmd_abandon() {
   [[ -f $record ]] || record=$PENDING_UKI
   [[ -f $record ]] || die "no trial or UKI release is in progress"
   kind=$(kv "$record" kind); dir=$(kv "$record" rollback)
-  [[ -d $dir ]] || die "the rollback set $dir is gone"
+  if [[ $record == "$PENDING_UKI" ]] || uki_stage_published; then
+    uki_rollback_ok "$record" || die "$(uki_rollback_problem "$dir")"
+  else
+    [[ -d $dir ]] || die "the rollback set $dir is gone"
+  fi
   if [[ $kind == stage2 ]]; then
     if [[ $(sum "$ESP/$STAGE2_REL") == "$(kv "$record" stage2_sha256)" ]]; then
       die "the candidate is already configured after an interrupted promotion; finish with sudo k114s-release retire"
@@ -1034,7 +1041,6 @@ cmd_abandon() {
     mkdir -p "$ETC"; kv "$record" configured_stage2_sha256 > "$FROZEN"
   else
     if uki_stage_published; then
-      uki_rollback_ok "$record" || die "rollback set $dir is unavailable or failed verification"
       clear_published_uki_stage || die "could not clear the pending UKI record. Fix the write error and retry"
     fi
     packages=$(kv "$record" packages)
