@@ -190,6 +190,8 @@ Mains power connected for tests 1 to 8. Save open work first.
 `tests/hardware/k114s-sleep-check.sh` runs the steps and prints a PASS or FAIL line. Its `pm-test`
 and `cycle` modes write to `/sys/power` directly, so logind, inhibitors and the lock screen are
 not involved and agents may keep running (they are frozen for the duration).
+PASS requires a successful state write and numeric `success` and `fail` counters
+before and after the write. `success` must rise by one and `fail` must stay the same.
 
 | # | Do | Expect |
 | --- | --- | --- |
@@ -211,8 +213,9 @@ before sharing it.
 
 ### If something goes wrong
 
-- **A `pm-test` step fails**: the machine is awake and nothing is harmed. `last_failed_dev` names
-  the driver. Stop there and report it; do not go on to a real cycle.
+- **A `pm-test` step fails**: stop there and report the result before running a real cycle.
+  Include `last_failed_dev` if it names a driver. If the result reports invalid counters,
+  include the before and after readings shown on the FAIL line.
 - **It does not wake** (tests 5 to 10): hold the power button about 10 s to power off, then boot.
   Filesystems were synced before the suspend. The failed sleep leaves no log, which is why the
   `pm-test` levels come first.
