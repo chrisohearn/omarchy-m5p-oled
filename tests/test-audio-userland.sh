@@ -350,6 +350,23 @@ cp "$A/ucm2/aop_audio-k114-hpai.conf" "$I/$mic_path"
   cmp -s "$W/original-jack" "$I/$jack_path" && cmp -s "$A/ucm2/aop_audio-k114-hpai.conf" "$I/$mic_path" &&
   ok "install: --undo restores a legacy backup and keeps a legacy file of unknown ownership" || no "install: --undo lost legacy data"
 
+I=$W/undo-after-write-failure; mk "$I"
+mkdir "$W/failed-install-bin"
+cat >"$W/failed-install-bin/install" <<'SH'
+#!/bin/bash
+[[ ${!#} != "$FAILED_AUDIO_PATH" ]] || exit 1
+exec "$REAL_INSTALL" "$@"
+SH
+chmod +x "$W/failed-install-bin/install"
+real_install=$(command -v install)
+[ "$(REAL_INSTALL=$real_install PATH="$W/failed-install-bin:$PATH" \
+  FAILED_AUDIO_PATH="$I/$jack_path" rc_of inst)" = 1 ] && [ ! -e "$I/$jack_path" ] &&
+  ok "install: simulated write failure leaves the jack path absent" || no "install: write failure fixture did not leave an absent path"
+cp "$W/original-jack" "$I/$jack_path"
+rm "$I/usr/share/alsa/ucm2/conf.d/macaudio/cs42l84/HiFi-jack.conf"
+[ "$(rc_of inst)" = 1 ] && [ "$(rc_of inst --undo)" = 0 ] && cmp -s "$W/original-jack" "$I/$jack_path" &&
+  ok "install: --undo preserves a profile created after a failed write" || no "install: --undo deleted an unowned profile after a failed write"
+
 # refusals
 I=$W/i3; mk "$I"; mkdir -p "$I/proc/device-tree/sound/dai-link@0"; printf 'apple,j714-macaudio\0apple,macaudio\0' > "$I/proc/device-tree/sound/compatible"
 refused() { # the jack and microphone files are absent, the guard (12 drop-ins, tree-check, the WirePlumber drop-in) is in place

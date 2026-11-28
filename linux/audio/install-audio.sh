@@ -139,10 +139,11 @@ remove_pairs() {
 }
 # put the files of one list (stdin) in place
 put_pairs() {
-  local group=$1 src dst fmode file backup keep_original
+  local group=$1 src dst fmode file backup keep_original mark_created
   while IFS='|' read -r src dst fmode; do
     file=$ROOT$dst; backup=$file.k114s-orig
     if [[ -f $file ]] && cmp -s "$HERE/$src" "$file"; then continue; fi
+    mark_created=0
     if [[ $group == guard ]]; then
       keep_original=$fresh
     elif [[ -f $backup || -L $backup ]] || created_audio_file "$dst"; then
@@ -153,8 +154,7 @@ put_pairs() {
       keep_original=1
     else
       keep_original=0
-      # Record the absent path before writing so an interrupted install can still be undone.
-      printf '%s\n' "$dst" >> "$CREATED_AUDIO"
+      mark_created=1
     fi
     if [[ $keep_original == 1 ]] && path_exists "$file" && ! path_exists "$backup"; then
       [[ -f $file || -L $file ]] || die "cannot back up $dst: expected a file or symlink"
@@ -163,6 +163,7 @@ put_pairs() {
     fi
     mkdirs "$(dirname "$file")"
     install -T -m "$fmode" "$HERE/$src" "$file"
+    if ((mark_created)); then printf '%s\n' "$dst" >> "$CREATED_AUDIO"; fi
     say "installed $dst"
   done
 }
