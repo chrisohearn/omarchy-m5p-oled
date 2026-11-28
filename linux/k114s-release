@@ -636,7 +636,13 @@ advance() { # move a trial forward: prove it from the boot records; retire on a 
     fi
     return 0
   fi
-  [[ $(kv "$TRIAL" kind) != stage2 || $(booted_stage2) == "$STAGE2_TRY_REL" ]] || { stage2_trial_note; return 0; }
+  if [[ $(kv "$TRIAL" kind) == stage2 && $(booted_stage2) != "$STAGE2_TRY_REL" ]]; then
+    # After an interrupted promotion the next boot can use the candidate at the configured path.
+    if [[ $(booted_stage2) != "$STAGE2_REL" ]] || ! running_trial; then
+      stage2_trial_note
+      return 0
+    fi
+  fi
   need=$(setting RETIRE_AFTER_BOOTS 2)
   if ((explicit)) || { enabled AUTO_RETIRE yes && ((count >= need)); }; then
     retire "$explicit"
@@ -742,28 +748,33 @@ cmd_stage2() {
   say "Stop trying it: sudo k114s-release abandon"
 }
 promote_stage2() { # the candidate, proven and running, becomes the configured Stage 2; the old file is kept
-  local candidate=$ESP/$STAGE2_TRY_REL new old keep foreign dir
-  new=$(kv "$TRIAL" stage2_sha256); old=$(sum "$ESP/$STAGE2_REL"); dir=$(kv "$TRIAL" rollback)
+  local candidate=$ESP/$STAGE2_TRY_REL new old live keep foreign dir
+  new=$(kv "$TRIAL" stage2_sha256); old=$(kv "$TRIAL" configured_stage2_sha256)
+  live=$(sum "$ESP/$STAGE2_REL"); dir=$(kv "$TRIAL" rollback)
   foreign=$(foreign_trial "$STAGE2_TRY_REL")
   [[ -z $foreign ]] || { note "the Stage 2 switch waits: $foreign"; return 0; }
   [[ $(sum "$candidate") == "$new" ]] || { note "the Stage 2 switch waits: $STAGE2_TRY_REL is not the candidate that was proven"; return 0; }
-  [[ $old == "$(kv "$TRIAL" configured_stage2_sha256)" ]] || { note "the Stage 2 switch waits: $STAGE2_REL is not the file the trial began with"; return 0; }
+  [[ $live == "$old" || $live == "$new" ]] || { note "the Stage 2 switch waits: $STAGE2_REL is not the file the trial began with"; return 0; }
   [[ $(sum "$dir/esp/$STAGE2_REL") == "$old" ]] || { note "the Stage 2 switch waits: the rollback set $dir does not hold the configured Stage 2"; return 0; }
   keep=$ESP/k114s-repair/known-good
-  if [[ $(sum "$keep/boot-ctxr.bin") == "$old" ]]; then stage2_room 1 || { note "the Stage 2 switch waits for room on the ESP for a temp file"; return 0; }
-  else stage2_room 2 || { note "the Stage 2 switch waits for room on the ESP for the kept copy and a temp file"; return 0; }; fi
-  # The file the loader falls back to stays on the ESP: the way back when Linux does not start is from macOS.
-  mkdir -p "$keep"
-  if [[ $(sum "$keep/boot-ctxr.bin") != "$old" ]]; then
-    cp "$ESP/$STAGE2_REL" "$keep/boot-ctxr.bin.k114s-new" && sync "$keep/boot-ctxr.bin.k114s-new" && mv -f "$keep/boot-ctxr.bin.k114s-new" "$keep/boot-ctxr.bin"
-  fi
-  echo "$old  boot-ctxr.bin" > "$keep/boot-ctxr.bin.sha256"
-  [[ $(sum "$keep/boot-ctxr.bin") == "$old" ]] || { note "the Stage 2 switch waits: could not keep a copy of $STAGE2_REL on the ESP"; return 0; }
-  cp "$candidate" "$ESP/$STAGE2_REL.k114s-new" && sync "$ESP/$STAGE2_REL.k114s-new" && mv -f "$ESP/$STAGE2_REL.k114s-new" "$ESP/$STAGE2_REL"
-  if [[ $(sum "$ESP/$STAGE2_REL") != "$new" ]]; then
-    cp "$keep/boot-ctxr.bin" "$ESP/$STAGE2_REL.k114s-new" && sync "$ESP/$STAGE2_REL.k114s-new" && mv -f "$ESP/$STAGE2_REL.k114s-new" "$ESP/$STAGE2_REL"
-    note "PROBLEM: the new Stage 2 did not verify after it was written; the old file was put back ($(sum "$ESP/$STAGE2_REL" | cut -c1-16)). Check before restarting: sudo k114s-release status"
-    return 0
+  if [[ $live == "$new" ]]; then
+    [[ $(sum "$keep/boot-ctxr.bin") == "$old" ]] || { note "the Stage 2 switch waits: the previous Stage 2 is missing from $keep"; return 0; }
+  else
+    if [[ $(sum "$keep/boot-ctxr.bin") == "$old" ]]; then stage2_room 1 || { note "the Stage 2 switch waits for room on the ESP for a temp file"; return 0; }
+    else stage2_room 2 || { note "the Stage 2 switch waits for room on the ESP for the kept copy and a temp file"; return 0; }; fi
+    # The fallback copy stays on the ESP so it can be restored from macOS.
+    mkdir -p "$keep"
+    if [[ $(sum "$keep/boot-ctxr.bin") != "$old" ]]; then
+      cp "$ESP/$STAGE2_REL" "$keep/boot-ctxr.bin.k114s-new" && sync "$keep/boot-ctxr.bin.k114s-new" && mv -f "$keep/boot-ctxr.bin.k114s-new" "$keep/boot-ctxr.bin"
+    fi
+    echo "$old  boot-ctxr.bin" > "$keep/boot-ctxr.bin.sha256"
+    [[ $(sum "$keep/boot-ctxr.bin") == "$old" ]] || { note "the Stage 2 switch waits: could not keep a copy of $STAGE2_REL on the ESP"; return 0; }
+    cp "$candidate" "$ESP/$STAGE2_REL.k114s-new" && sync "$ESP/$STAGE2_REL.k114s-new" && mv -f "$ESP/$STAGE2_REL.k114s-new" "$ESP/$STAGE2_REL"
+    if [[ $(sum "$ESP/$STAGE2_REL") != "$new" ]]; then
+      cp "$keep/boot-ctxr.bin" "$ESP/$STAGE2_REL.k114s-new" && sync "$ESP/$STAGE2_REL.k114s-new" && mv -f "$ESP/$STAGE2_REL.k114s-new" "$ESP/$STAGE2_REL"
+      note "PROBLEM: the new Stage 2 did not verify after it was written; the old file was put back ($(sum "$ESP/$STAGE2_REL" | cut -c1-16)). Check before restarting: sudo k114s-release status"
+      return 0
+    fi
   fi
   aura_try_clear "$STAGE2_TRY_REL"
   # The candidate file itself stays until a start no longer comes through it (tidy_stage2): this one did.
@@ -789,6 +800,9 @@ cmd_abandon() {
   kind=$(kv "$TRIAL" kind); dir=$(kv "$TRIAL" rollback)
   [[ -d $dir ]] || die "the rollback set $dir is gone"
   if [[ $kind == stage2 ]]; then
+    if [[ $(sum "$ESP/$STAGE2_REL") == "$(kv "$TRIAL" stage2_sha256)" ]]; then
+      die "the candidate is already configured after an interrupted promotion; finish with sudo k114s-release retire"
+    fi
     # Nothing proven was overwritten: the trial is disarmed and the candidate goes. While this
     # start came through it, the file stays until a later run (tidy_stage2).
     aura_try_clear "$STAGE2_TRY_REL"

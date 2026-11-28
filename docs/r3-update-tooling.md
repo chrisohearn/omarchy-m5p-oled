@@ -183,6 +183,11 @@ the owner unless `AUTO_STAGE2_SWITCH=yes`: `sudo k114s-release stage2 [--dtb pac
 | boots | each start through the candidate that `k114s-boot-success` records as ok arms it again for the next start. A start that is not ok, a start that hung and was reset, or a start through the configured file leaves it spent; `auto` says so (`stage2 --rearm` tries again) | the proven file is what the next start uses unless the trial is armed |
 | switch | on a later run, with `RETIRE_AFTER_BOOTS` (2) recorded ok starts through the candidate and the candidate running: the configured file is copied to `k114s-repair/known-good/boot-ctxr.bin` (with its hash), the candidate replaces `m1n1/boot-ctxr.bin` (written beside, renamed, verified), the marker goes, the freeze goes, the tree choice is kept in `use-packaged-dtb` | the old file on the ESP for the way back from macOS, and in the rollback set. The candidate file stays until a start no longer comes through it |
 
+If promotion stops after replacing the configured Stage 2, rerun `sudo k114s-release retire`.
+It verifies the configured candidate and both copies of the original before completing the
+release record. This also works after starting through the already-configured candidate.
+`abandon` refuses once the candidate is configured so the interrupted promotion remains recoverable.
+
 `k114s-release abandon` during a Stage 2 trial disarms it (only a marker that names our candidate)
 and removes the candidate; nothing proven was overwritten, so nothing has to be put back.
 `--dtb packaged` is how the pinned K114s tree is given up for the released kernel's own.
