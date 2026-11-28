@@ -414,6 +414,47 @@ r=$(mk); s2trial "$r"; out=$(BOOT_ID=aaaa0002 run "$r" k114s-release abandon); o
   "$? $(test -e "$r/boot/efi/aura-try"; status) $(test -e "$r/boot/efi/$TRY"; status) $(sum "$r/boot/efi/m1n1/boot-ctxr.bin") $(test -s "$r/etc/omarchy-k114s/stage2-frozen"; status)" "0 1 1 $(known "$r" configured_stage2_sha256) 0"
 r=$(mk); s2trial "$r"; printf 'armed\nm1n1/boot-ctxr-x.bin\n' > "$r/boot/efi/aura-try"; out=$(BOOT_ID=aaaa0002 run "$r" k114s-release abandon); ok "abandon leaves another's marker alone" "$(sed -n 2p "$r/boot/efi/aura-try")" m1n1/boot-ctxr-x.bin
 
+mkdir -p "$BASE/promotion-fault"
+cat > "$BASE/promotion-fault/mv" <<'SH'
+#!/bin/bash
+if [[ ${!#} == */release/known-good ]]; then exit 1; fi
+exec "$K114S_REAL_MV" "$@"
+SH
+chmod +x "$BASE/promotion-fault/mv"
+for resume in same-boot configured-boot; do
+  r=$(mk); s2trial "$r"; mkdir -p "$r/var/lib/omarchy-k114s/release/boots"; s2boots "$r"
+  trial=$r/var/lib/omarchy-k114s/release/trial
+  old=$(known "$r" configured_stage2_sha256); new=$(sum "$r/boot/efi/$TRY")
+  BOOT_ID=aaaa0003 K114S_AURA_TRIAL=$TRY run "$r" k114s-release auto >/dev/null
+  out=$(K114S_REAL_MV=$(command -v mv) PATH="$BASE/promotion-fault:$PATH" \
+    BOOT_ID=aaaa0003 K114S_AURA_TRIAL=$TRY run "$r" k114s-release retire)
+  ok "interrupted promotion ($resume) leaves the configured candidate and original record" \
+    "$? $(sum "$r/boot/efi/m1n1/boot-ctxr.bin") $(known "$r" configured_stage2_sha256) $(test -f "$trial"; status)" "1 $new $old 0"
+  out=$(BOOT_ID=aaaa0003 K114S_AURA_TRIAL=$TRY run "$r" k114s-release abandon)
+  ok "abandon preserves an interrupted promotion ($resume)" \
+    "$? $(sum "$r/boot/efi/m1n1/boot-ctxr.bin") $(test -f "$trial"; status)" "1 $new 0"
+  if [[ $resume == same-boot ]]; then
+    kept=$r/boot/efi/k114s-repair/known-good/boot-ctxr.bin
+    mv -- "$kept" "$kept.saved"
+    out=$(BOOT_ID=aaaa0003 K114S_AURA_TRIAL=$TRY run "$r" k114s-release retire)
+    ok "promotion cannot resume without the preserved original on the ESP" \
+      "$(grep -c 'the previous Stage 2 is missing' <<< "$out") $(test -f "$trial"; status)" "1 0"
+    mv -- "$kept.saved" "$kept"
+    out=$(BOOT_ID=aaaa0003 K114S_AURA_TRIAL=$TRY run "$r" k114s-release retire)
+  else
+    out=$(BOOT_ID=aaaa0004 K114S_AURA_TRIAL= run "$r" k114s-release auto)
+  fi
+  ok "promotion retry finishes from $resume and retains the original" \
+    "$? $(known "$r" configured_stage2_sha256) $(test -f "$trial"; status) $(sum "$r/boot/efi/k114s-repair/known-good/boot-ctxr.bin")" \
+    "0 $new 1 $old"
+done
+r=$(mk); s2trial "$r"; mkdir -p "$r/var/lib/omarchy-k114s/release/boots"; s2boots "$r"
+BOOT_ID=aaaa0003 K114S_AURA_TRIAL=$TRY run "$r" k114s-release auto >/dev/null
+printf 'unrelated Stage 2\n' > "$r/boot/efi/m1n1/boot-ctxr.bin"; other=$(sum "$r/boot/efi/m1n1/boot-ctxr.bin")
+out=$(BOOT_ID=aaaa0003 K114S_AURA_TRIAL=$TRY run "$r" k114s-release retire)
+ok "promotion still refuses unrelated configured bytes" \
+  "$(grep -c 'is not the file the trial began with' <<< "$out") $(sum "$r/boot/efi/m1n1/boot-ctxr.bin")" "1 $other"
+
 # the Stage 2 trial started for real (the hook builds the candidate), given up, and the automatic switch
 r=$(mk); mkdir -p "$r/usr/lib/asahi-boot"; printf 'M1N1-STAGE2-PREFIX' > "$r/usr/lib/asahi-boot/m1n1.bin"
 python3 -I "$T/mkfdt.py" "$r/j.dtb" j714s; python3 -I "$T/mkfdt.py" "$r/packaged.dtb" k114s-bare; python3 -I "$T/mkfdt.py" "$r/boot/efi/k114s-repair/k114s.dtb" k114s-full
