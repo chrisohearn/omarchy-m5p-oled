@@ -60,7 +60,9 @@ SH
 }
 run() { # run NAME EXPECT [ARGS...]
   local d=$W/$1; shift
-  out=$(PATH=$d/bin:$PATH K114S_DT=$d/dt K114S_SYS=$d/sys K114S_DEV=$d/dev K114S_DMESG_FILE=$d/dmesg K114S_INTERRUPTS=$d/irq \
+  local dmesg_file=$d/dmesg
+  [ -x "$d/bin/dmesg" ] && dmesg_file=
+  out=$(PATH=$d/bin:$PATH K114S_DT=$d/dt K114S_SYS=$d/sys K114S_DEV=$d/dev K114S_DMESG_FILE=$dmesg_file K114S_INTERRUPTS=$d/irq \
     K114S_MODETEST=$d/bin/modetest K114S_SYSTEMCTL=$d/systemctl K114S_HYPRCTL=$d/hyprctl K114S_BACKLIGHT_STATE=$d/bl \
     bash "$here/k114s-display-check.sh" --expect "$@" --loader-log "$d/loader.log" --wait 1 --hypr 2>&1); rc=$?
 }
@@ -86,11 +88,37 @@ mk j none; printf '#!/bin/sh\necho "HYPRLAND_INSTANCE_SIGNATURE not set"\n' > "$
 mk fl published; mkdir -p "$W/fl/dt/soc/dcp@48ae00000/panel"; printf '\000\000\000\012' > "$W/fl/dt/soc/dcp@48ae00000/panel/apple,min-brightness"
 printf '[    2.20] apple-drm display-subsystem: brightness requests below 10 nits are raised to 10 nits\n' >> "$W/fl/dmesg"
 run fl published --floor; ok "--floor on the brightness build: exit 0, the floor line and the tree property are ok" "$rc $(printf '%s\n' "$out" | grep -c '^ok    kernel: brightness requests below') $(printf '%s\n' "$out" | grep -c 'apple,min-brightness 10')" "0 1 1"
+for n in pc pf pn; do
+  mk "$n" published
+  printf '#!/bin/sh\ncat "%s"\nexit 1\n' "$W/$n/dmesg" > "$W/$n/bin/dmesg"
+  chmod +x "$W/$n/bin/dmesg"
+done
+echo '[    3.0] apple-drm display-subsystem: DCP has crashed' >> "$W/pc/dmesg"
+run pc published
+ok "published: a crash reported by a failed dmesg read is BAD" "$rc $(printf '%s\n' "$out" | grep -c '^BAD   kernel log: .*DCP has crashed')" "1 1"
+cp "$W/fl/dmesg" "$W/pf/dmesg"; cp -r "$W/fl/dt/soc/dcp@48ae00000/panel" "$W/pf/dt/soc/dcp@48ae00000/"
+run pf published --floor
+ok "--floor: a floor message from a failed read is insufficient" "$rc $(printf '%s\n' "$out" | grep -c '^BAD   kernel log: --floor') $(printf '%s\n' "$out" | grep -c '^ok    kernel: brightness requests below')" "1 1 0"
+run pn published
+ok "without --floor a failed log read with initialization and no crash can pass" "$rc $(printf '%s\n' "$out" | grep -c '^ok    kernel: .*Initialized apple')" "0 1"
 mk f0 published; run f0 published --floor; ok "--floor on the D4 build and tree is BAD twice" "$rc $(printf '%s\n' "$out" | grep -c '^BAD   kernel: no .brightness requests') $(printf '%s\n' "$out" | grep -c '^BAD   .*apple,min-brightness is not 10')" "1 1 1"
+mk fe published; : > "$W/fe/dmesg"; run fe published --floor
+ok "--floor: an empty log and a missing floor property are both BAD" "$rc $(printf '%s\n' "$out" | grep -c '^BAD   kernel log: --floor') $(printf '%s\n' "$out" | grep -c '^BAD   .*apple,min-brightness is not 10')" "1 1 1"
+mk fu published; rm -- "$W/fu/dmesg"; cp -r "$W/fl/dt/soc/dcp@48ae00000/panel" "$W/fu/dt/soc/dcp@48ae00000/"
+run fu published --floor
+ok "--floor: a correct floor property cannot replace an unreadable log" "$rc $(printf '%s\n' "$out" | grep -c '^BAD   kernel log: --floor') $(printf '%s\n' "$out" | grep -c '^ok    .*apple,min-brightness 10')" "1 1 1"
+mk fw published; cp "$W/fl/dmesg" "$W/fw/dmesg"
+mkdir -p "$W/fw/dt/soc/dcp@48ae00000/panel"; printf '\000\000\000\013' > "$W/fw/dt/soc/dcp@48ae00000/panel/apple,min-brightness"
+run fw published --floor
+ok "--floor: the floor line cannot replace the correct floor property" "$rc $(printf '%s\n' "$out" | grep -c '^ok    kernel: brightness requests below') $(printf '%s\n' "$out" | grep -c '^BAD   .*apple,min-brightness is not 10')" "1 1 1"
 mk fi published; mkdir -p "$W/fi/dt/soc/dcp@48ae00000/panel"; printf '\000\000\000\012' > "$W/fi/dt/soc/dcp@48ae00000/panel/apple,min-brightness"
 printf '[    2.20] apple-drm x: brightness requests below 10 nits are raised to 10 nits\n[    2.30] apple-drm x: brightness floor 10 ignored for a ceiling of 5\n[    2.40] dcp: unqualified IOMFB callback 590\n' >> "$W/fi/dmesg"
 run fi published --floor; ok "--floor: a dropped floor and callback 590 are BAD" "$rc $(printf '%s\n' "$out" | grep -c '^BAD   kernel: the brightness floor was dropped') $(printf '%s\n' "$out" | grep -c '^BAD   kernel: unqualified IOMFB callback 590')" "1 1 1"
 mk nf published; run nf published; ok "without --floor the floor line is not looked for" "$rc $(printf '%s\n' "$out" | grep -c 'brightness requests below')" "0 0"
+mk ne published; : > "$W/ne/dmesg"; run ne published
+ok "without --floor an empty log and a missing floor property are optional" "$rc $(printf '%s\n' "$out" | grep -c '^info  the kernel log is root-only') $(printf '%s\n' "$out" | grep -c 'apple,min-brightness')" "0 1 0"
+mk fn none; : > "$W/fn/dmesg"; run fn none --floor
+ok "--floor applies only to published boots" "$rc $(printf '%s\n' "$out" | grep -c '^BAD')" "0 0"
 mk vo published; echo Y > "$W/vo/sys/module/appledrm/parameters/fw27_panel_vrr"; echo 1 > "$W/vo/vrrcap"
 run vo published --vrr on; ok "--vrr on: fw27_panel_vrr Y and vrr_capable 1 are ok" "$rc $(printf '%s\n' "$out" | grep -c 'ok    vrr_capable 1') $(printf '%s\n' "$out" | grep -c 'fw27_panel_vrr = Y')" "0 1 1"
 run vo published; ok "the default (--vrr off) calls that same boot BAD twice" "$rc $(printf '%s\n' "$out" | grep -c '^BAD   vrr_capable is .1., expected 0') $(printf '%s\n' "$out" | grep -c '^BAD   appledrm.fw27_panel_vrr is .Y.')" "1 1 1"
