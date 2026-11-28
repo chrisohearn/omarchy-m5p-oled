@@ -56,9 +56,8 @@ applied_here() {
   [[ $actual == "$expected" ]]
 }
 
-# Files a patch touches that are byte for byte what the Omarchy package installed: none, all,
-# some, or unknown (the package database has no record of at least one). Only used to adopt a
-# patch applied before markers existed.
+# Compare the patch targets to the Omarchy package's bytes, for legacy adoption and to recognize
+# stock files restored by a reinstall of the same package.
 origin() {
   local f want n=0 same=0 unknown=0
   while read -r f; do
@@ -75,9 +74,9 @@ origin() {
 
 # Take an installed patch out of the files, but only where its change was made here. When the
 # Omarchy package's own files carry the same change (it merged the fix), they are left as they are.
-# Returns 1 only when a reversal that should work fails.
+# Returns 1 when an owned reversal cannot be completed or the ownership cannot be read.
 take_out() {
-  local p=$1 name files ownership=0 how=exact result=clean
+  local p=$1 name files ownership=0 result=noop
   name=$(basename "$p" .patch)
   if ! files=$(patch_files "$p") || [[ -z $files ]]; then
     say "$name: cannot read patch targets; nothing taken out"
@@ -88,33 +87,33 @@ take_out() {
     say "$name: cannot read the applied record; nothing taken out"
     return 1
   fi
-  is_in "$p" || { in_by_merge "$p" "$files" && how=merge; } || how=""
-  if [[ -z $how ]]; then
-    say "$name: not in the files; nothing to take out"
-    rm -f "$(marker "$p")"
-  elif (( ownership == 0 )); then
-    # A change put in by a three-way merge comes out the same way.
-    if [[ $how == exact ]]; then
+  if (( ownership == 0 )); then
+    if is_in "$p"; then
       result=$(exact_patch "$p" rev "$files")
-    else
+    elif [[ $(origin "$files") != shipped ]]; then
+      # A failed presence probe does not prove an owned patch is out.
       result=$(three_way "$p" rev write "$files")
     fi
-    if [[ $result == stuck\ * ]]; then
-      say "$name: could not take it out or put the files back. Copies of the originals are in ${result#stuck }/. Reinstall the Omarchy package to restore its files."
-      return 1
-    elif [[ $result != clean ]]; then
-      say "$name: could not take it out; reinstall the Omarchy package to restore its files"
-      return 1
+  elif is_in "$p" || in_by_merge "$p" "$files"; then
+    if [[ -f $(marker "$p") ]]; then
+      # Kept: it goes on saying that the package's files carry this change.
+      say "$name: the Omarchy package has replaced these files since and its own carry this change; left as they are"
+    else
+      say "$name: no record that this change was made here; left as it is. Reinstall the Omarchy package to restore its files."
     fi
-    say "$name: taken out"
-    rm -f "$(marker "$p")"
-  elif [[ -f $(marker "$p") ]]; then
-    # Kept: it goes on saying that the package's files carry this change.
-    say "$name: the Omarchy package has replaced these files since and its own carry this change; left as they are"
-  else
-    say "$name: no record that this change was made here; left as it is. Reinstall the Omarchy package to restore its files."
+    return 0
   fi
-  return 0
+  case $result in
+    clean) say "$name: taken out" ;;
+    noop) say "$name: not in the files; nothing to take out" ;;
+    stuck\ *)
+      say "$name: could not take it out or put the files back. Copies of the originals are in ${result#stuck }/. Reinstall the Omarchy package to restore its files."
+      return 1 ;;
+    *)
+      say "$name: incomplete reversal ($result); kept the installed patch and applied record for retry"
+      return 1 ;;
+  esac
+  rm -f "$(marker "$p")"
 }
 
 # A patch applied by the first version of this tool, which kept no marker: adopt it when every
