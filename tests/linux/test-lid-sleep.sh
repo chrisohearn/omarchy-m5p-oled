@@ -118,9 +118,11 @@ ok "open without the installed 40 drop-ins refuses and leaves nothing" "$rc $(ls
 
 # --- k114s-boot-once check -----------------------------------------------------------------------------------------------
 # the real boot-once reads the lid-sleep tool from K114S_LIDSLEEP and passes its test hooks on to it
-bo() { # bo ROOT [ENV...]: boot-once check against fake root ROOT (which holds the ESP and the state)
-  r=$1; shift; env K114S_ESP=$W/$r/esp K114S_ETC=$W/$r/etc-k K114S_EFIVARS=$W/$r/efivars K114S_STATE=$W/$r/state K114S_BOOTID=${BOOT:-boot2} \
-    K114S_ROOT=$W/$r K114S_SYSTEMCTL=$W/$r/systemctl K114S_LIDSLEEP=$W/$r/usr/local/lib/omarchy-k114s/k114s-lid-sleep "$@" sh "$D/k114s-boot-once" check 2>&1; }
+bo() { # bo ROOT [COMMAND]: boot-once against fake root ROOT (defaults to check)
+  r=$1; shift; [ "$#" -gt 0 ] || set -- check
+  env K114S_ESP=$W/$r/esp K114S_ETC=$W/$r/etc-k K114S_EFIVARS=$W/$r/efivars K114S_STATE=$W/$r/state K114S_BOOTID=${BOOT:-boot2} \
+    K114S_ROOT=$W/$r K114S_SYSTEMCTL=$W/$r/systemctl K114S_LIDSLEEP=$W/$r/usr/local/lib/omarchy-k114s/k114s-lid-sleep \
+    K114S_SAVE=$W/$r/save sh "$D/k114s-boot-once" "$@" 2>&1; }
 mk f; out=$(bo f); rc=$?; ok "boot-once check: four masked targets pass (today)" "$rc $(printf '%s' "$out" | grep -c '^BAD')" "0 0"
 ls_ f install >/dev/null; out=$(bo f); rc=$?; ok "boot-once check: ordinary boot, suspend open, gate in place: passes" "$rc $(printf '%s' "$out" | grep -c '^BAD')" "0 0"
 has "boot-once check: it says why" "$out" "suspend.target static"
@@ -163,6 +165,25 @@ for tg in hibernate hybrid-sleep suspend-then-hibernate; do
   out=$(ls_ o-$tg check); rc=$?; ok "$tg masked only in /run: check refuses" "$rc" 1; has "$tg masked only in /run: names it" "$out" "BAD   $tg.target is 'masked-runtime', not masked in /etc"
   out=$(bo o-$tg); rc=$?; ok "$tg masked only in /run: boot-once check refuses" "$rc" 1; has "$tg masked only in /run: boot-once names it" "$out" "BAD   $tg.target is 'masked-runtime', not masked"
 done
+
+# --- a failed cancellation leaves the pending target protected on the next boot --------------------------------------
+mk cancel; BOOT=boot1 inst cancel >/dev/null
+arm_rec cancel boot1 Omarchy.linux-k114s-r3b
+{ printf '\007\000\000\000'; printf 'ubootefi.var\0'; } > "$W/cancel/efivars/RTStorageVolatile-b2ac5fc9-92b7-4acd-aeac-11e818c3130c"
+{ printf '\007\000\000\000'; printf 'Omarchy.linux-k114s-r3b\0' | iconv -t UTF-16LE; } > "$W/cancel/efivars/LoaderEntryOneShot-$BLI"
+printf 'LoaderEntryOneShot\0Omarchy.linux-k114s-r3b\0' | iconv -t UTF-16LE > "$W/cancel/esp/ubootefi.var"
+printf '#!/bin/sh\nexit 1\n' > "$W/cancel/save"
+chmod +x "$W/cancel/save"
+out=$(BOOT=boot1 bo cancel clear)
+ok "a failing saver makes cancellation fail" "$?" 1
+has "the failed saver is reported as incomplete cancellation" "$out" "cancellation incomplete.*efi-vars-save failed"
+ok "the failed cancellation keeps the record and the pending disk target" "$(cat "$W/cancel/state/boot-once-armed") $(strings -a -e l "$W/cancel/esp/ubootefi.var" | tail -n 1)" "boot1 Omarchy.linux-k114s-r3b Omarchy.linux-k114s-r3b"
+reboot cancel
+selected cancel "$(strings -a -e l "$W/cancel/esp/ubootefi.var" | tail -n 1)"
+: > "$W/cancel/esp/ubootefi.var"       # Limine consumes the pending target as it starts that entry.
+out=$(BOOT=boot2 ls_ cancel gate)
+has "the surviving one-shot still boots as a trial" "$out" "trial boot (one-shot kernel trial)"
+ok "the surviving trial keeps suspend runtime-masked" "$(sysst cancel)" "masked-runtime masked masked masked "
 
 # --- a spent arming record: the trial entry becomes the default and must not name every later boot ----------------------
 mk p; inst p >/dev/null
