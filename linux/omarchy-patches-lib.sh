@@ -6,16 +6,20 @@ have_patch() { command -v patch >/dev/null 2>&1; }
 # Patch paths are relative to /usr: a/bin/omarchy-... for Omarchy's bin/, and
 # a/share/omarchy/shell/... for its shell/, which installs as /usr/share/omarchy/shell.
 # Whole patch or nothing, no fuzz, no .orig or .rej files.
-run_patch() {
-  local p=$1
-  shift
-  patch -p1 -d "$ROOT/usr" -F0 -s -f --no-backup-if-mismatch -r - "$@" < "$p" >/dev/null 2>&1
+patch_tree() {
+  local p=$1 tree=$2
+  shift 2
+  patch -p1 -d "$tree" -F0 -s -f --no-backup-if-mismatch -r - "$@" < "$p" >/dev/null 2>&1
 }
+run_patch() { patch_tree "$1" "$ROOT/usr" "${@:2}"; }
 is_in() { run_patch "$1" -R --dry-run; }
 fits() { run_patch "$1" -N --dry-run; }
 
 # The files a patch changes, relative to /usr.
-patch_files() { sed -n 's#^+++ b/\([^[:space:]]*\).*#\1#p' "$1" | LC_ALL=C sort -u; }
+patch_files() (
+  set -o pipefail
+  sed -n 's#^+++ b/\([^[:space:]]*\).*#\1#p' "$1" | LC_ALL=C sort -u
+)
 
 # The sha256 the Omarchy package (omarchy, or omarchy-dev on Edge) or omarchy-mac (the Apple Silicon
 # platform data: the three the hook watches) recorded for usr/FILE when it installed it, or nothing.
@@ -40,11 +44,17 @@ baselines() {
   local f s
   while read -r f; do
     s=$(shipped_sha "$f")
-    printf '%s %s\n' "$f" "${s:--}"
-  done < <(patch_files "$1")
+    printf '%s %s\n' "$f" "${s:--}" || return 1
+  done <<< "$1"
 }
-record_applied() { baselines "$1" > "$(marker "$1")"; }
-applied_here() { [[ -f $(marker "$1") ]] && [[ $(baselines "$1") == "$(cat "$(marker "$1")")" ]]; }
+record_applied() { baselines "$2" > "$(marker "$1")"; }
+applied_here() {
+  local record actual expected
+  record=$(marker "$1")
+  [[ -f $record ]] || return 1
+  actual=$(cat "$record") && expected=$(baselines "$2") || return 2
+  [[ $actual == "$expected" ]]
+}
 
 # Files a patch touches that are byte for byte what the Omarchy package installed: none, all,
 # some, or unknown (the package database has no record of at least one). Only used to adopt a
@@ -56,7 +66,7 @@ origin() {
     want=$(shipped_sha "$f")
     if [[ -z $want || ! -f $ROOT/usr/$f ]]; then unknown=$((unknown + 1)); continue; fi
     [[ $(sha256sum "$ROOT/usr/$f" | cut -c1-64) == "$want" ]] && same=$((same + 1))
-  done < <(patch_files "$1")
+  done <<< "$1"
   if (( unknown || n == 0 )); then echo unknown
   elif (( same == n )); then echo shipped
   elif (( same == 0 )); then echo ours
@@ -67,18 +77,27 @@ origin() {
 # Omarchy package's own files carry the same change (it merged the fix), they are left as they are.
 # Returns 1 only when a reversal that should work fails.
 take_out() {
-  local p=$1 name how=exact result=clean
+  local p=$1 name files ownership=0 how=exact result=clean
   name=$(basename "$p" .patch)
-  is_in "$p" || { in_by_merge "$p" && how=merge; } || how=""
+  if ! files=$(patch_files "$p") || [[ -z $files ]]; then
+    say "$name: cannot read patch targets; nothing taken out"
+    return 1
+  fi
+  applied_here "$p" "$files" || ownership=$?
+  if (( ownership > 1 )); then
+    say "$name: cannot read the applied record; nothing taken out"
+    return 1
+  fi
+  is_in "$p" || { in_by_merge "$p" "$files" && how=merge; } || how=""
   if [[ -z $how ]]; then
     say "$name: not in the files; nothing to take out"
     rm -f "$(marker "$p")"
-  elif applied_here "$p"; then
+  elif (( ownership == 0 )); then
     # A change put in by a three-way merge comes out the same way.
     if [[ $how == exact ]]; then
-      run_patch "$p" -R || result=failed
+      result=$(exact_patch "$p" rev "$files")
     else
-      result=$(three_way "$p" rev write)
+      result=$(three_way "$p" rev write "$files")
     fi
     if [[ $result == stuck\ * ]]; then
       say "$name: could not take it out or put the files back. Copies of the originals are in ${result#stuck }/. Reinstall the Omarchy package to restore its files."
@@ -102,11 +121,12 @@ take_out() {
 # file it touches differs from the package's own, which with one patch per file (all that version
 # ever installed) means the change was made here. Run once, by migrate.
 adopt() {
-  local p=$1
+  local p=$1 files
   [[ -f $(marker "$p") ]] && return 0
+  files=$(patch_files "$p") && [[ -n $files ]] || { say "cannot read patch targets in $p"; return 1; }
   is_in "$p" || return 0
-  [[ $(origin "$p") == ours ]] || return 0
-  record_applied "$p"
+  [[ $(origin "$files") == ours ]] || return 0
+  record_applied "$p" "$files" || return 1
   say "$(basename "$p" .patch): recorded as applied here"
 }
 
@@ -115,18 +135,19 @@ adopt() {
 migrate() {
   local dest=$1 p
   [[ -d $dest && ! -e $dest/.records ]] || return 0
-  for p in "$dest"/*.patch; do [[ -f $p ]] && adopt "$p"; done
+  for p in "$dest"/*.patch; do [[ ! -f $p ]] || adopt "$p" || return 1; done
   : > "$dest/.records"
 }
 
 # A patch's NAME.base/, when it has one, must hold every file the patch changes, and the patch
 # must apply to them exactly: it is what the three-way merge takes the change from.
 check_base() {
-  local w rc
+  local w rc files
   [[ -d $(base_dir "$1") ]] || return 0
+  files=$(patch_files "$1") && [[ -n $files ]] || { echo "has an unreadable patch target list"; return 1; }
   have_merge || { echo "has a base folder, but git (for git merge-file) is not installed"; return 1; }
   w=$(mktemp -d "${TMPDIR:-/tmp}/k114s-omarchy-merge.XXXXXX") || return 1
-  merge_sides "$1" "$w"; rc=$?; rm -rf "$w"
+  merge_sides "$1" "$w" "$files"; rc=$?; rm -rf "$w"
   (( rc == 0 )) || { echo "has a base folder that does not match it (a file missing, or the patch does not apply to it exactly)"; return 1; }
 }
 
@@ -134,13 +155,13 @@ check_base() {
 # file it created could later collide with one the package ships), nothing the package database
 # has no record of.
 check_targets() {
-  local p=$1 f n=0
+  local p=$1 f files
   if grep -qE '^(---|[+][+][+]) /dev/null' "$p"; then echo "creates or deletes a file"; return 1; fi
+  files=$(patch_files "$p") || { echo "has an unreadable patch target list"; return 1; }
+  [[ -n $files ]] || { echo "changes no file"; return 1; }
   while read -r f; do
-    n=$((n + 1))
     [[ -n $(shipped_sha "$f") ]] || { echo "changes $f, which none of omarchy, omarchy-dev and omarchy-mac installed"; return 1; }
-  done < <(patch_files "$p")
-  (( n )) || { echo "changes no file"; return 1; }
+  done <<< "$files"
 }
 
 # Three-way merge. A patch may come with NAME.base/, a copy (paths relative to /usr) of each file
@@ -150,33 +171,109 @@ check_targets() {
 # with Omarchy's own change is a conflict: then nothing is written.
 base_dir() { printf '%s.base\n' "${1%.patch}"; }
 same_base() {
-  local old new f
+  local old new f files
   old=$(base_dir "$1"); new=$(base_dir "$2")
   [[ ! -d $old && ! -d $new ]] && return 0
   [[ -d $old && -d $new ]] || return 1
   # Only the patch targets participate in the merge.
+  files=$(patch_files "$1") && [[ -n $files ]] || return 1
   while read -r f; do
     cmp -s -- "$old/$f" "$new/$f" || return 1
-  done < <(patch_files "$1")
+  done <<< "$files"
 }
 have_merge() { command -v git >/dev/null 2>&1; }
 
 # Fills $2/base and $2/new (base with the patch applied exactly). 1: no base or no git; 2: the
 # base does not match the patch (a file is missing, or the patch does not apply to it exactly).
 merge_sides() {
-  local p=$1 w=$2 b f
+  local p=$1 w=$2 files=$3 b f
   b=$(base_dir "$p")
   [[ -d $b ]] && have_merge || return 1
-  mkdir -p "$w/base" "$w/new"
+  mkdir -p "$w/base" "$w/new" || return 2
   while read -r f; do
     [[ -f $b/$f ]] || return 2
-    mkdir -p "$(dirname "$w/base/$f")" "$(dirname "$w/new/$f")"
-    cp "$b/$f" "$w/base/$f"; cp "$b/$f" "$w/new/$f"
-  done < <(patch_files "$p")
-  patch -p1 -d "$w/new" -F0 -s -f --no-backup-if-mismatch -r - -N < "$p" >/dev/null 2>&1 || return 2
+    mkdir -p "$(dirname "$w/base/$f")" "$(dirname "$w/new/$f")" &&
+      cp "$b/$f" "$w/base/$f" && cp "$b/$f" "$w/new/$f" || return 2
+  done <<< "$files"
+  patch_tree "$p" "$w/new" -N || return 2
 }
 
-# three_way PATCH fwd|rev check|write: merges the patch's change (fwd: base -> new) or its
+# After making a complete copy of the files to be written, publish the new bytes in place.
+# The installed files keep their inodes, modes and ownership. A failed write or record rename
+# rolls back the writes, including the one that failed. A pending recovery link keeps those
+# copies discoverable until all writes and the ownership record are complete.
+write_overlay() {
+  local p=$1 dir=$2 w=$3 files=$4 f record= backup recovery rescue state=clean
+  local -a changed=() written=()
+  while read -r f; do
+    cmp -s "$w/out/$f" "$ROOT/usr/$f" && continue
+    if ! mkdir -p "$(dirname "$w/keep/$f")" || ! cp -- "$ROOT/usr/$f" "$w/keep/$f"; then
+      echo failed
+      return
+    fi
+    changed+=("$f")
+  done <<< "$files"
+
+  if [[ $dir == fwd ]]; then
+    if ! record=$(mktemp -- "${p%.patch}.record.XXXXXX") || ! baselines "$files" > "$record"; then
+      [[ -z $record ]] || rm -f -- "$record"
+      echo failed
+      return
+    fi
+  fi
+  recovery=${p%.patch}.write-recovery
+  [[ $dir != rev ]] || recovery=${p%.patch}.undo-recovery
+  if ! mkdir -p "$w/keep" || ! backup=$(cd -- "$w/keep" && pwd -P) || ! ln -sT -- "$backup" "$recovery"; then
+    [[ -z $record ]] || rm -f -- "$record"
+    echo failed
+    return
+  fi
+  for f in "${changed[@]}"; do
+    written+=("$f")
+    cat "$w/out/$f" > "$ROOT/usr/$f" || { state=failed; break; }
+  done
+  if [[ -n $record ]]; then
+    if [[ $state == clean ]] && ! mv -fT -- "$record" "$(marker "$p")"; then state=failed; fi
+    rm -f -- "$record"
+  fi
+  if [[ $state == failed ]]; then
+    for f in "${written[@]}"; do
+      cmp -s "$w/keep/$f" "$ROOT/usr/$f" || cat "$w/keep/$f" > "$ROOT/usr/$f" 2>/dev/null || state=stuck
+    done
+  fi
+  if [[ $state != stuck ]] && ! rm -f -- "$recovery"; then state=stuck; fi
+  if [[ $state == stuck ]]; then
+    if rescue=$(mktemp -d -- "${p%.patch}.rescue.XXXXXX" 2>/dev/null) &&
+       cp -R -- "$w/keep/." "$rescue/" 2>/dev/null &&
+       rescue=$(cd -- "$rescue" && pwd -P) &&
+       ln -sT -- "$rescue" "$rescue/.location" && mv -fT -- "$rescue/.location" "$recovery"; then
+      state="stuck $rescue"
+    else
+      [[ -z $rescue ]] || rm -rf -- "$rescue" </dev/null
+      state="stuck $backup"
+    fi
+  fi
+  echo "$state"
+}
+
+# Stage a complete exact apply or reversal. GNU patch never writes the installed files.
+exact_patch() {
+  local p=$1 dir=$2 files=$3 flag=-N w f result=failed
+  [[ $dir != rev ]] || flag=-R
+  w=$(mktemp -d "${TMPDIR:-/tmp}/k114s-omarchy-exact.XXXXXX") || { echo failed; return; }
+  while read -r f; do
+    if ! mkdir -p "$(dirname "$w/out/$f")" || ! cp -- "$ROOT/usr/$f" "$w/out/$f"; then
+      rm -r -- "$w" </dev/null
+      echo failed
+      return
+    fi
+  done <<< "$files"
+  if patch_tree "$p" "$w/out" "$flag"; then result=$(write_overlay "$p" "$dir" "$w" "$files"); fi
+  if [[ $result != "stuck "*/keep ]]; then rm -r -- "$w" </dev/null; fi
+  echo "$result"
+}
+
+# three_way PATCH fwd|rev check|write TARGETS: merges the patch's change (fwd: base -> new) or its
 # reversal (rev: new -> base) into the files under $ROOT/usr. Prints one of
 #   nobase    no NAME.base/ (or no git): no three-way merge possible
 #   badbase   NAME.base/ does not match the patch
@@ -190,13 +287,9 @@ merge_sides() {
 #   stuck DIR a write failed and putting a file back failed too; DIR holds the originals:
 #             a fresh NAME.rescue.XXXXXX/ beside the patch, or the kept workspace if the copy fails
 three_way() {
-  local p=$1 dir=$2 mode=$3 w f from to rc rescue recovery="" state=noop todo=0
-  local -a written=()
+  local p=$1 dir=$2 mode=$3 files=$4 w f from to rc state=noop todo=0
   w=$(mktemp -d "${TMPDIR:-/tmp}/k114s-omarchy-merge.XXXXXX") || { echo nobase; return; }
-  # The recovery link and its reported path must resolve independently of the working directory.
-  [[ $w == /* ]] || w=$PWD/$w
-  [[ $p == /* ]] || p=$PWD/$p
-  merge_sides "$p" "$w"; rc=$?
+  merge_sides "$p" "$w" "$files"; rc=$?
   if (( rc == 1 )); then echo nobase; rm -rf "$w"; return; fi
   if (( rc == 2 )); then echo badbase; rm -rf "$w"; return; fi
   if [[ $dir == fwd ]]; then from=base to=new; else from=new to=base; fi
@@ -207,7 +300,7 @@ three_way() {
       state=conflict; break
     fi
     cmp -s "$w/out/$f" "$ROOT/usr/$f" || todo=1
-  done < <(patch_files "$p")
+  done <<< "$files"
   if [[ $state != conflict ]] && (( todo )); then
     state=clean
     # The merge must be undoable: taking the change out of the result again gives back every
@@ -215,51 +308,11 @@ three_way() {
     while read -r f; do
       git merge-file -p -q "$w/out/$f" "$w/$to/$f" "$w/$from/$f" 2>/dev/null | cmp -s - "$ROOT/usr/$f" ||
         { state=partial; break; }
-    done < <(patch_files "$p")
+    done <<< "$files"
   fi
-  if [[ $state == clean && $mode == write ]]; then
-    # Record where reversal backups will be before changing any target bytes.
-    if [[ $dir == rev ]]; then
-      recovery=${p%.patch}.undo-recovery
-      if ! mkdir -- "$w/keep" || ! ln -sT -- "$w/keep" "$recovery"; then
-        rm -rf -- "$w"
-        echo failed
-        return
-      fi
-    fi
-    # Same inode, owner and mode: only the contents change, as with patch. Every file is copied
-    # first, and if any write fails, each file written so far (and the failed one) is put back.
-    while read -r f; do
-      cmp -s "$w/out/$f" "$ROOT/usr/$f" && continue
-      mkdir -p "$(dirname "$w/keep/$f")"
-      cp "$ROOT/usr/$f" "$w/keep/$f" || { state=failed; break; }
-      written+=("$f")
-      cat "$w/out/$f" > "$ROOT/usr/$f" || { state=failed; break; }
-    done < <(patch_files "$p")
-    if [[ $state == failed ]]; then
-      for f in "${written[@]}"; do
-        cmp -s "$w/keep/$f" "$ROOT/usr/$f" || cat "$w/keep/$f" > "$ROOT/usr/$f" 2>/dev/null || state=stuck
-      done
-    fi
-    if [[ -n $recovery && $state != stuck ]] && ! rm -f -- "$recovery"; then
-      state=stuck
-    fi
-    if [[ $state == stuck ]]; then
-      if rescue=$(mktemp -d -- "${p%.patch}.rescue.XXXXXX" 2>/dev/null) &&
-         cp -R -- "$w/keep/." "$rescue/" 2>/dev/null &&
-         { [[ -z $recovery ]] || {
-           ln -sT -- "$rescue" "$rescue/.location" && mv -fT -- "$rescue/.location" "$recovery"
-         }; }; then
-        state="stuck $rescue"
-      else
-        # Keep the workspace if copying it or updating its recorded location failed.
-        if [[ -n $rescue ]]; then rm -rf -- "$rescue" 2>/dev/null || true; fi
-        state="stuck $w/keep"; w=""
-      fi
-    fi
-  fi
-  [[ -n $w ]] && rm -rf "$w"
+  if [[ $state == clean && $mode == write ]]; then state=$(write_overlay "$p" "$dir" "$w" "$files"); fi
+  if [[ $state != "stuck "*/keep ]]; then rm -r -- "$w" </dev/null; fi
   echo "$state"
 }
 # The patch's change is in the files, found by merging rather than by reversing it exactly.
-in_by_merge() { [[ $(three_way "$1" fwd check) == noop ]]; }
+in_by_merge() { [[ $(three_way "$1" fwd check "$2") == noop ]]; }

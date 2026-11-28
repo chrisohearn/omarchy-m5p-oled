@@ -412,6 +412,98 @@ if [[ $(id -u) != 0 ]]; then
   chmod u+w "$patch_dir"
 fi
 
+# An ownership record that cannot be published must leave package files untouched.
+r=$(mk)
+set_dir=$r/usr/local/lib/omarchy-k114s/omarchy-patches
+mkdir -p "$set_dir"
+name=${initcpio_patch##*/}; name=${name%.patch}
+mkdir "$set_dir/$name.applied"
+cp "${initcpio_patch%.patch}.base/bin/omarchy-boot-sync-initcpio" "$r/usr/bin/"
+shipped "$r"
+boot_script=$r/usr/bin/omarchy-boot-sync-initcpio
+stock_hash=$(sha256sum < "$boot_script")
+record_src=$BASE/boot-record; mkdir "$record_src"; cp "$initcpio_patch" "$record_src/"
+output=$(inst "$r" "$record_src"); rc=$?
+ok "unwritable applied record: package bytes are untouched and the failure is visible" \
+  "$rc:$(sha256sum < "$boot_script"):$(grep -ci 'failed while applying' <<<"$output")" "0:$stock_hash:1"
+rmdir "$set_dir/$name.applied"
+output=$(apply "$r")
+ok "cleared record failure: retry applies and owns the patch" \
+  "$(grep -c "$name: applied" <<<"$output"):$(markers "$r")" "1:$name.applied "
+output=$(inst "$r" "$record_src" --undo); rc=$?
+ok "boot patch undo: restore stock bytes before removing the guard" \
+  "$rc:$(sha256sum < "$boot_script"):$(test ! -e "$r/etc/boot/hooks/pre.d/00-k114s-boot-rebuild-guard" && echo removed)" \
+  "0:$stock_hash:removed"
+
+# An older unrecorded boot patch still needs its guard after undo leaves the script in place.
+r=$(mk)
+cp "${initcpio_patch%.patch}.base/bin/omarchy-boot-sync-initcpio" "$r/usr/bin/"
+shipped "$r"
+inst "$r" "$record_src" >/dev/null
+rm -f "$r/usr/local/lib/omarchy-k114s/omarchy-patches/$name.applied"
+output=$(inst "$r" "$record_src" --undo); rc=$?
+ok "legacy unrecorded boot patch: undo leaves the installed guard with its caller" \
+  "$rc:$(grep -Fc 'kept the Limine guard' <<<"$output"):$(test -x "$r/etc/boot/hooks/pre.d/00-k114s-boot-rebuild-guard" && echo yes)" \
+  "0:1:yes"
+
+# Exact apply and reverse use a replica with targets in different directories. An unwritable
+# destination directory makes the original GNU patch leave the first change written.
+if [[ $(id -u) != 0 ]]; then
+  exact_src=$BASE/exact-src; mkdir "$exact_src"
+  sed 's#\([ab]\)/bin/omarchy-b#\1/share/overlay-fixture/omarchy-b#g' "$SRC/0001-test.patch" > "$exact_src/0001-test.patch"
+  r=$(mk); mkdir -p "$r/usr/share/overlay-fixture"
+  mv "$r/usr/bin/omarchy-b" "$r/usr/share/overlay-fixture/"
+  shipped "$r"
+  exact_hash() { sha256sum < <(cat "$r/usr/bin/omarchy-a" "$r/usr/share/overlay-fixture/omarchy-b"); }
+  before=$(exact_hash)
+  chmod a-w "$r/usr/share/overlay-fixture" "$r/usr/share/overlay-fixture/omarchy-b"
+  output=$(inst "$r" "$exact_src"); rc=$?
+  ok "exact apply write failure: restores the whole patch and leaves no record" \
+    "$rc:$(exact_hash):$(markers "$r")" "0:$before:"
+  chmod u+w "$r/usr/share/overlay-fixture" "$r/usr/share/overlay-fixture/omarchy-b"
+  output=$(apply "$r")
+  ok "exact apply retries from packaged bytes" "$(grep -c '0001-test: applied' <<<"$output")" 1
+  patched=$(exact_hash)
+  chmod a-w "$r/usr/share/overlay-fixture" "$r/usr/share/overlay-fixture/omarchy-b"
+  output=$(inst "$r" "$exact_src" --undo); rc=$?
+  ok "exact reverse write failure: restores both target files and keeps the record" \
+    "$rc:$(exact_hash):$(markers "$r")" "1:$patched:0001-test.applied "
+  chmod u+w "$r/usr/share/overlay-fixture" "$r/usr/share/overlay-fixture/omarchy-b"
+  output=$(inst "$r" "$exact_src" --undo); rc=$?
+  ok "exact reverse retries from patched bytes" "$rc:$(exact_hash)" "0:$before"
+fi
+
+# The target list is inspected once. A short successful-looking prefix followed by a read error
+# must never authorize a partial write or cause undo to drop the patch and its ownership record.
+short_read=$BASE/short-patch-read; mkdir "$short_read"
+real_sed=$(command -v sed)
+cat > "$short_read/sed" <<'SH'
+#!/bin/bash
+if [[ $1 == -n && ${!#} == */omarchy-patches/0001-test.patch && $2 == s\#^+++* ]]; then
+  if [[ $FAIL_TARGET_READ == always || -e $TARGET_SCAN ]]; then
+    echo bin/omarchy-a
+    exit 2
+  fi
+  : > "$TARGET_SCAN"
+fi
+exec "$REAL_SED" "$@"
+SH
+chmod +x "$short_read/sed"
+r=$(mk); inst "$r" >/dev/null; orig "$r"; shipped "$r"
+out=$(PATH=$short_read:$PATH REAL_SED=$real_sed FAIL_TARGET_READ=always TARGET_SCAN=$BASE/scan apply "$r")
+ok "target-list read error: apply keeps all package bytes and reports the failure" \
+  "$?:$(sumof "$r"):$(grep -c 'cannot read patch targets' <<< "$out")" "0:$ORIG:1"
+scan=$BASE/apply-scan
+out=$(PATH=$short_read:$PATH REAL_SED=$real_sed FAIL_TARGET_READ=repeat TARGET_SCAN=$scan apply "$r")
+ok "apply uses the same verified list for writing and ownership" \
+  "$?:$(sumof "$r"):$(markers "$r"):$(grep -c ': applied' <<< "$out")" "0:$FIXED:0001-test.applied :1"
+out=$(PATH=$short_read:$PATH REAL_SED=$real_sed FAIL_TARGET_READ=always TARGET_SCAN=$BASE/scan inst "$r" "$SRC" --undo)
+ok "target-list read error: undo preserves both patched files and their ownership record" \
+  "$?:$(sumof "$r"):$(markers "$r"):$(grep -c 'cannot read patch targets' <<< "$out")" "1:$FIXED:0001-test.applied :1"
+scan=$BASE/undo-scan
+out=$(PATH=$short_read:$PATH REAL_SED=$real_sed FAIL_TARGET_READ=repeat TARGET_SCAN=$scan inst "$r" "$SRC" --undo)
+ok "undo uses its verified list to reverse every target" "$?:$(sumof "$r")" "0:$ORIG"
+
 # Without GNU patch: the hook writes nothing and says so; the installer refuses.
 nopatch=$BASE/nopatch; mkdir -p "$nopatch"
 for t in bash basename dirname cat cmp cut gzip zcat awk sed sort head id install mkdir rm sha256sum env tr; do ln -s "$(command -v $t)" "$nopatch/$t"; done

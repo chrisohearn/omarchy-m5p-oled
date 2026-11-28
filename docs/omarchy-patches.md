@@ -136,12 +136,13 @@ The installer copies replacements and sets their permissions in temporary direct
 takes out any installed patch. If staging fails, the installed sources, ownership records, hooks,
 and patched files stay in place. Fix the reported error and rerun the installer.
 
-If a three-way reversal cannot restore its files after a write failure, the installer retains the
-patch, its applied record and a `<patch>.undo-recovery` link to the saved originals. A later undo
-or refresh reports the incomplete reversal and gives the same recovery location. Undo also stops
-if it finds an older rescue directory with no recovery link. Reinstall the affected Omarchy
-package to restore its files, then move the reported recovery copies and any corresponding
-`<patch>.undo-recovery` link aside before retrying.
+An exact patch is staged away from the installed files. Exact and three-way writes retain the
+pre-operation bytes until the patch and any new ownership record finish. A failed write restores
+those bytes where possible. If restoration fails, the hook or installer reports the saved copies
+and leaves a `<patch>.write-recovery` or `<patch>.undo-recovery` link. A subsequent undo or refresh
+reports the same recovery location. Undo also recognizes older rescue directories. Reinstall the
+affected Omarchy package, then move the reported copies and any associated link aside before
+retrying. The installer keeps its Limine guard if an installed rebuild script still refers to it.
 
 ## The patches
 

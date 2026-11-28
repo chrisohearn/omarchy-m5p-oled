@@ -58,31 +58,42 @@ if (( ${#patches[@]} == 0 )); then say "none installed in $DIR"; exit 0; fi
 
 for p in "${patches[@]}"; do
   name=$(basename "$p" .patch)
-  if is_in "$p"; then
-    if applied_here "$p"; then
+  recovery=${p%.patch}.write-recovery
+  reversal=${p%.patch}.undo-recovery
+  if [[ -L $reversal || -e $reversal ]]; then recovery=$reversal; fi
+  if [[ -L $recovery || -e $recovery ]]; then
+    say "$name: incomplete recovery recorded at $recovery; see docs/omarchy-patches.md"
+    skipped+=("$name: incomplete recovery.")
+  elif ! files=$(patch_files "$p") || [[ -z $files ]]; then
+    say "$name: cannot read patch targets; nothing applied"
+    skipped+=("$name: cannot read patch targets.")
+  elif is_in "$p"; then
+    if applied_here "$p" "$files"; then
       say "$name: in place"
     else
       say "$name: Omarchy ships this change itself now; retire the patch (docs/omarchy-patches.md)"
     fi
   elif fits "$p"; then
-    if run_patch "$p" -N; then
-      record_applied "$p" || say "$name: applied, but its record could not be written; a later take-out will leave it in"
-      say "$name: applied"
-    else
-      say "$name: FAILED while applying; reinstall the Omarchy package to restore its files"
-      skipped+=("$name: failed while applying.")
-    fi
+    result=$(exact_patch "$p" fwd "$files")
+    case $result in
+      clean) say "$name: applied" ;;
+      stuck\ *)
+        say "$name: FAILED while applying, and putting the files back failed too. Copies of the originals are in ${result#stuck }/. Reinstall the Omarchy package to restore its files."
+        skipped+=("$name: failed while applying.") ;;
+      *)
+        say "$name: FAILED while applying; the original files were preserved"
+        skipped+=("$name: failed while applying.") ;;
+    esac
   else
-    result=$(three_way "$p" fwd write)
+    result=$(three_way "$p" fwd write "$files")
     case $result in
       noop)
-        if applied_here "$p"; then
+        if applied_here "$p" "$files"; then
           say "$name: in place (merged with this Omarchy build's changes)"
         else
           say "$name: Omarchy ships this change itself now; retire the patch (docs/omarchy-patches.md)"
         fi ;;
       clean)
-        record_applied "$p" || say "$name: applied, but its record could not be written; a later take-out will leave it in"
         say "$name: applied by a three-way merge with this Omarchy build's changes" ;;
       conflict)
         say "$name: does not fit this Omarchy build: Omarchy changed the same lines, and the three-way merge from its base conflicts. Nothing was written. Check whether Omarchy now has the fix, then refresh or retire the patch (docs/omarchy-patches.md)."
