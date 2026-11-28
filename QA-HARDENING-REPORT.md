@@ -5,9 +5,10 @@ The sprint started on November 28, 2026, at 11:11 a.m. Pacific Time in
 `1f3c998a357c4846d5c155d833de883eacee0875`.
 [Tracking issue #306](https://github.com/chrisohearn/omarchy-m5p-oled/issues/306)
 
-**PARTIAL - BLOCKED.** The sprint reached 50 of 50 qualifying fixes.
-All 50 are P1, verified on `main` and closed. One architecture batch remains
-blocked. The final verified code revision is `2973d3e27a805d6300cc154d67c47f06c8cb1cc0`.
+**PARTIAL - BLOCKED.** The sprint verified and closed 53 P1 fixes on `main`
+against a target of 50. That total includes the three accepted qualification
+issues carried forward from #417. One architecture batch remains blocked.
+The final verified code revision is `d9f35a7b6a5105d5fed36631cf0cd1c1c3a045b7`.
 
 **First delivery wave.** Eleven qualifying issues were verified on
 `main` and closed before discovery resumed. The initial code revision verified for this report was
@@ -196,6 +197,10 @@ owner merges or closes that PR.
 | [#408](https://github.com/chrisohearn/omarchy-m5p-oled/issues/408) · Offline r2c assembly | [#415](https://github.com/chrisohearn/omarchy-m5p-oled/pull/415) at `54d3d327cdf7acfe787175fd1c764cf1b3764199`. Exact head `3f4fe853107b23734c51becc812a914a1ed403ac` passed CI and independent review. Five synthetic bundle assembly cases, including publication failures and retry. |
 | [#406](https://github.com/chrisohearn/omarchy-m5p-oled/issues/406) · Pinned Aura reference build | [#413](https://github.com/chrisohearn/omarchy-m5p-oled/pull/413) at `207172e51a708e6f9450f68a61337fd505e26434`. Exact head `b64413cec9f4600f23da68be24618589c740250e` passed CI and independent review. Local repositories and a stub toolchain proved refusal after source drift and continued named-variant support. |
 | [#409](https://github.com/chrisohearn/omarchy-m5p-oled/issues/409) · Complete LLVM extraction | [#416](https://github.com/chrisohearn/omarchy-m5p-oled/pull/416) at `2973d3e27a805d6300cc154d67c47f06c8cb1cc0`. Exact head `896ddd84913a04d35ccd262e3b44adc9ad58f0d1` passed CI and independent review. Offline tests covered extractor failure, truncated libclang, cache recovery and healthy legacy reuse. |
+| [#410](https://github.com/chrisohearn/omarchy-m5p-oled/issues/410) · Nonempty package firmware | [#420](https://github.com/chrisohearn/omarchy-m5p-oled/pull/420) at `98c1286d08e528c3fe31e55adf7dc4977808b936`. Exact head `d1e523a9637e8e27fecd79bdd13695a1ac2b64d8` passed CI and independent review. All 13 synthetic firmware checks passed on main. |
+| [#411](https://github.com/chrisohearn/omarchy-m5p-oled/issues/411) · Incomplete owner-session results | [#419](https://github.com/chrisohearn/omarchy-m5p-oled/pull/419) at `45335bbb36de166d5ac446cb0fcecb9ef1e19746`. Exact head `fcd8e0f9baed86e81bc417598ae0fd6a4588999f` passed CI and independent review. The 13-assertion stubbed owner-session self-test passed on main. |
+
+| [#412](https://github.com/chrisohearn/omarchy-m5p-oled/issues/412) · Successful capture finalization | [#418](https://github.com/chrisohearn/omarchy-m5p-oled/pull/418) at `d9f35a7b6a5105d5fed36631cf0cd1c1c3a045b7`. Exact head `a7c939a216a77de9ba8f1844d293810d20134289` passed CI and independent review. All 17 closed-PATH checks passed on main. |
 
 ## Resumed integration coverage
 
@@ -219,6 +224,11 @@ owner merges or closes that PR.
   plain graph initialized with the signed LSP package extracted into scratch.
   The optional beamformed graph requires Triforce.
 
+- The three qualification suites passed 43 assertions at `d9f35a7b6a5105d5fed36631cf0cd1c1c3a045b7`.
+  They used synthetic firmware, a stubbed owner session, and fake recorders
+  with real shortened deadlines. A separate check used a generated H.264 clip
+  and real `ffprobe`. The publishability scan also passed.
+
 ## Outstanding work
 
 - [#326](https://github.com/chrisohearn/omarchy-m5p-oled/issues/326) and [draft #331](https://github.com/chrisohearn/omarchy-m5p-oled/pull/331)
@@ -230,9 +240,6 @@ owner merges or closes that PR.
   recheck the resulting package contract before sharing the slot mapping.
   [#373](https://github.com/chrisohearn/omarchy-m5p-oled/issues/373) also waits on #305 for its separate
   embedded kernel configuration check.
-- [#410](https://github.com/chrisohearn/omarchy-m5p-oled/issues/410), [#411](https://github.com/chrisohearn/omarchy-m5p-oled/issues/411), and
-  [#412](https://github.com/chrisohearn/omarchy-m5p-oled/issues/412) record further reproduced firmware,
-  owner-session and screen recording qualification defects as follow-up work.
 - Historical FAT32 recovery and nightly post-update verification need
   owner-held inputs. Physical boot, current Edge update and rollback, watchdog
   recovery, and peripherals remain with the owner.
