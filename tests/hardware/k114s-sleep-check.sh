@@ -65,6 +65,8 @@ suspend_log() {
 
 run() {
   local level=$1 s0 f0 s1 f1 rc=0 t0 t1
+  # Bound decimal input before Bash arithmetic so a malformed value cannot overflow.
+  local counter_re='^[0-9]{1,10}$'
   s0=$(stat success); f0=$(stat fail)
   trap 'echo none >"$power/pm_test" 2>/dev/null' EXIT
   echo "$level" >"$power/pm_test" || { echo "pm_test=$level refused" >&2; exit 1; }
@@ -77,7 +79,12 @@ run() {
   echo "pm_test=$level: write returned $rc after $((t1 - t0)) s"
   show_stats
   suspend_log
-  if [[ $rc -eq 0 && $s1 == "$((s0 + 1))" && $f1 == "$f0" ]]; then
+  if ! [[ $s0 =~ $counter_re && $f0 =~ $counter_re &&
+          $s1 =~ $counter_re && $f1 =~ $counter_re ]]; then
+    echo "RESULT: FAIL (invalid suspend_stats counters: success $s0 -> $s1, fail $f0 -> $f1)"
+    exit 1
+  fi
+  if [[ $rc -eq 0 ]] && (( 10#$s1 == 10#$s0 + 1 && 10#$f1 == 10#$f0 )); then
     echo "RESULT: PASS (success $s0 -> $s1, fail stays $f0)"
   else
     echo "RESULT: FAIL (success $s0 -> $s1, fail $f0 -> $f1)"

@@ -61,8 +61,20 @@ if [[ ${1:-} == --undo ]]; then
     die "prior recovery needs attention. Copies of the originals are in $rescue/. Reinstall the Omarchy package to restore its files."
   done
   migrate "$DEST"
-  # The hook goes first, so an update meanwhile cannot put a fix back.
-  rm -f "$HOOK"
+  # An update during undo must not reapply a fix. Restore the hook if undo stops early.
+  saved_hook=
+  if [[ -e $HOOK || -L $HOOK ]]; then
+    undo_hook_dir=$(mktemp -d -- "${HOOK%/*}/.undo.XXXXXX")
+    saved_hook=$undo_hook_dir/${HOOK##*/}
+    trap '
+      if [[ -e $saved_hook || -L $saved_hook ]]; then
+        mv -fT -- "$saved_hook" "$HOOK" ||
+          die "could not restore the pacman hook; it is saved at $saved_hook"
+      fi
+      rmdir -- "$undo_hook_dir"
+    ' EXIT
+    mv -T -- "$HOOK" "$saved_hook"
+  fi
   installed=("$DEST"/*.patch)
   for (( i = ${#installed[@]} - 1; i >= 0; i-- )); do
     take_out "${installed[i]}" || die "stopped; the patches not yet taken out are still in $DEST"
@@ -71,6 +83,7 @@ if [[ ${1:-} == --undo ]]; then
   rm -rf "$DEST"
   rm -f "$APPLY" "$SHARED"
   retire_boot_guard
+  [[ -z $saved_hook ]] || rm -f -- "$saved_hook"
   say "undone"
   exit 0
 fi
