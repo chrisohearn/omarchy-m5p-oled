@@ -13,27 +13,6 @@ mkdir -p "$BASE/archive/usr/lib/modules/$NEW" "$BASE/bin"
 printf 'Linux version %s (fixture) #1 SMP\0' "$NEW" > "$BASE/archive/usr/lib/modules/$NEW/vmlinuz"
 bsdtar -cf "$archive" -C "$BASE/archive" "usr/lib/modules/$NEW/vmlinuz" || exit 1
 printf "stand-in signature\n" > "$archive.sig"
-cat > "$BASE/mkuki.py" <<'PY'
-import pathlib
-import struct
-import sys
-
-kernel, release, output = sys.argv[1:]
-parts = (
-    (b".linux", pathlib.Path(kernel).read_bytes()),
-    (b".uname", release.encode()),
-    (b".initrd", b"fixture"),
-)
-header = bytearray(512)
-header[:2] = b"MZ"
-struct.pack_into("<I", header, 0x3c, 0x80)
-struct.pack_into("<4sHH", header, 0x80, b"PE\0\0", 0xaa64, len(parts))
-struct.pack_into("<H2xH", header, 0x94, 0xf0, 0x20b)
-for i, (name, data) in enumerate(parts):
-    struct.pack_into("<8sIIII", header, 0x188 + 40 * i,
-                     name, len(data), (i + 1) * 4096, 512, 512 * (i + 1))
-pathlib.Path(output).write_bytes(header + b"".join(data.ljust(512, b"\0") for _, data in parts))
-PY
 # Only the release tool calls these stubs. No real package manager is invoked.
 cat > "$BASE/bin/pacman-stub" <<'SH'
 #!/bin/bash
@@ -120,7 +99,7 @@ SH
 run() {
   env PATH="$BASE/bin:$PATH" K114S_ROOT="$r" K114S_EFI_STUB_ID="$r/stub-id" K114S_UNAME_R="$OLD" \
     K114S_PROC_VERSION="Linux version $OLD (fixture) #1 SMP" K114S_BOOT_ID=fixture01 K114S_ESP_FREE=300000000 K114S_NOTIFY_LOG="$r/notifications" \
-    K114S_PACMAN="$BASE/bin/pacman-stub" K114S_SIGCHECK=true TEST_ARCHIVE="$archive" TEST_RELEASE="$NEW" TEST_DIR="$BASE" \
+    K114S_PACMAN="$BASE/bin/pacman-stub" K114S_SIGCHECK=true TEST_ARCHIVE="$archive" TEST_RELEASE="$NEW" TEST_DIR="$T" \
     bash "$L/k114s-release" "$@" 2>&1
 }
 failed_without_advice() {
@@ -155,7 +134,7 @@ out=$(run auto)
 pending=$(sum "$state/pending-uki"); rollback=$(today_roll "$state/pending-uki")
 ok "auto leaves the failed hook pending with the original rollback" \
   "$(wc -l < "$r/transactions") $(test -s "$state/pending-uki"; echo $?) $(test -e "$state/trial"; echo $?) $(verified_roll "$rollback"; echo $?)" "1 0 1 0"
-python3 -I "$BASE/mkuki.py" "$r/usr/lib/modules/$NEW/vmlinuz" "$NEW" "$r/boot/efi/$STANDARD"
+python3 -I "$T/mkuki.py" "$r/usr/lib/modules/$NEW/vmlinuz" "$NEW" "$r/boot/efi/$STANDARD"
 out=$(BLOCK_RENAME=trial run release linux-aurora)
 ok "trial rename failure retains pending and rollback without success or reboot advice" \
   "$? $(failed_without_advice 'could not publish the active trial'; echo $?) $(sum "$state/pending-uki") $(test -e "$state/trial"; echo $?) $(verified_roll "$rollback"; echo $?)" "0 0 $pending 1 0"
