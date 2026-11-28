@@ -252,6 +252,8 @@ newf=$BASE/newf; mkdir -p "$newf"; printf 'hello\n' > "$BASE/mp/created"
 diff -u /dev/null "$BASE/mp/created" | sed "1s#^--- .*#--- /dev/null#; 2s#^+++ .*#+++ b/bin/omarchy-new#" > "$newf/0001-new.patch"
 r=$(mk); out=$(inst "$r" "$newf"); rc=$?
 ok "creates a file: refused, nothing installed" "$rc:$(test -e "$r/usr/bin/omarchy-new" && echo there || echo gone):$(test -e "$r/etc/pacman.d/hooks/03-k114s-omarchy-patches.hook" && echo hook || echo nohook)" "1:gone:nohook"
+out=$(inst "$r" "$newf" --undo)
+ok "refused first install: leaves no installation to undo" "$?:$(grep -c 'nothing to undo' <<<"$out")" "1:1"
 foreign=$BASE/foreign; mkdir -p "$foreign"; mkpatch "$foreign/0001-foreign.patch" omarchy-unowned 'a\n' 'b\n'
 r=$(mk); printf 'a\n' > "$r/usr/bin/omarchy-unowned"; out=$(inst "$r" "$foreign"); rc=$?
 ok "file no package installed: refused" "$rc:$(grep -c 'none of omarchy, omarchy-dev and omarchy-mac installed' <<<"$out")" "1:1"
@@ -349,6 +351,66 @@ ok "0007 without 0006: installs the executable Limine guard and applies the patc
 out=$(inst "$r"); rc=$?
 ok "0007: retiring the patch removes the guard and restores the shipped script" \
   "$rc:$(test ! -e "$guard" && cmp -s "$r/usr/bin/omarchy-boot-sync-initcpio" "${initcpio_patch%.patch}.base/bin/omarchy-boot-sync-initcpio" && echo yes)" "0:yes"
+
+# A valid base-only refresh must stage all replacements before taking out the old set.
+refresh_old=$BASE/refresh-old; cp -r "$boot_src" "$refresh_old"
+cp -r "$M/0001-test.base" "$refresh_old/"
+refresh_new=$BASE/refresh-new; cp -r "$refresh_old" "$refresh_new"
+cp "$newbase/0001-test.base/bin/omarchy-a" "$refresh_new/0001-test.base/bin/"
+r=$(nearby_root)
+cp "${boot_patch%.patch}.base/bin/omarchy-plymouth-set" "$r/usr/bin/"
+shipped "$r"
+out=$(inst "$r" "$refresh_old"); rc=$?
+ok "refresh fixture: both the merged patch and the boot patch applied" \
+  "$rc:$(grep -cE '000(1|6)-.*: applied' <<<"$out")" "0:2"
+applied_sum=$(sumof "$r")
+boot_sum=$(sha256sum < "$r/usr/bin/omarchy-plymouth-set")
+refresh_snapshot() {
+  tar --sort=name --mtime=@0 -cf - -C "$1" usr etc | sha256sum
+}
+installed_snapshot=$(refresh_snapshot "$r")
+refresh_shim=$BASE/refresh-shim; mkdir "$refresh_shim"
+cat > "$refresh_shim/install" <<'SH'
+#!/bin/bash
+tool=${0##*/}
+if [[ $tool == chmod ]]; then
+  if [[ $2 == u=rwX,go=rX ]]; then path=${*: -1}; else path=; fi
+else
+  path=${*: -2:1}; path=${path%/.}
+fi
+if [[ $tool:${path##*/} == "$FAIL_REFRESH_SOURCE" ]]; then
+  echo "injected refresh failure: $FAIL_REFRESH_SOURCE" >&2
+  exit 1
+fi
+PATH=${PATH#*:} exec "$tool" "$@"
+SH
+chmod 755 "$refresh_shim/install"
+ln -s install "$refresh_shim/cp"
+ln -s install "$refresh_shim/chmod"
+for fault in install:0001-test.patch "install:${boot_patch##*/}" cp:0001-test.base chmod:0001-test.base \
+    install:omarchy-patches-lib.sh install:03-k114s-omarchy-patches.hook install:00-k114s-boot-rebuild-guard; do
+  trial=$(mktemp -d "$BASE/refresh.XXXXXX"); cp -a "$r/." "$trial/"
+  out=$(PATH=$refresh_shim:$PATH FAIL_REFRESH_SOURCE=$fault inst "$trial" "$refresh_new"); rc=$?
+  ok "refresh $fault: refused with installed sources, records, and targets intact" \
+    "$rc:$(grep -cF "injected refresh failure: $fault" <<<"$out"):$(refresh_snapshot "$trial")" "1:1:$installed_snapshot"
+  # Simulate the package replacing its files. Run the installed hook's applier directly.
+  orig "$trial"; sed -i 's/^# end$/# finish/' "$trial/usr/bin/omarchy-b"
+  cp "${boot_patch%.patch}.base/bin/omarchy-plymouth-set" "$trial/usr/bin/"
+  out=$(apply "$trial"); rc=$?
+  ok "after $fault: the installed hook reapplies both fixes" \
+    "$rc:$(grep -cE '000(1|6)-.*: applied' <<<"$out"):$(sumof "$trial"):$(sha256sum < "$trial/usr/bin/omarchy-plymouth-set")" \
+    "0:2:$applied_sum:$boot_sum"
+done
+if [[ $(id -u) != 0 ]]; then
+  trial=$(mktemp -d "$BASE/refresh.XXXXXX"); cp -a "$r/." "$trial/"
+  patch_dir=$trial/usr/local/lib/omarchy-k114s/omarchy-patches
+  chmod a-w "$patch_dir"
+  denied_snapshot=$(refresh_snapshot "$trial")
+  out=$(inst "$trial" "$refresh_new"); rc=$?
+  ok "unwritable patch directory: refused with installed sources, records, and targets intact" \
+    "$rc:$(refresh_snapshot "$trial")" "1:$denied_snapshot"
+  chmod u+w "$patch_dir"
+fi
 
 # Without GNU patch: the hook writes nothing and says so; the installer refuses.
 nopatch=$BASE/nopatch; mkdir -p "$nopatch"
