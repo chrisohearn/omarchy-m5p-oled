@@ -156,6 +156,10 @@ replaces the proven boot path in one step.
 | prove | `k114s-boot-success` must record a boot with result ok for exactly the trial's image hash and Stage 2 hash, from a **different boot** than the one that staged it | everything; the run that proves retires nothing |
 | retire | on a later run, with `RETIRE_AFTER_BOOTS` (2) recorded boots and the trial chain running: the entry removal and default change are published in one menu update before the old image is removed and the keep list empties | the old image stays in the rollback set; the menu as it was is kept beside it |
 
+When staging a copy of the proven image, the tool publishes its menu entry and default together
+before starting pacman. If the menu update fails, the live menu, original image and known-good
+record stay intact, and the release can be retried.
+
 `k114s-release abandon` gives a trial up: the old packages come back from the rollback set's
 archives as a pacman transaction (the saved module folder is handed back to its package with
 `--overwrite`). The packages stay held. If the rollback set contains `extras.tar`, the files
