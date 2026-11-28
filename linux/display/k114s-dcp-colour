@@ -25,7 +25,15 @@ balanced() {
   awk -v b="$B" -v e="$E" 'index($0, b) == 1 { if (p) bad = 1; p = 1; n++ } index($0, e) == 1 { if (!p) bad = 1; p = 0 }
     END { exit (bad || p || n > 1) }' "$1"
 }
-put() { t=$(mktemp "$f.XXXXXX") || exit 1; cat > "$t" && chmod --reference="$f" "$t" && mv "$t" "$f" || { rm -f "$t"; die "cannot write $f"; }; }
+put() {
+  local t
+  t=$(mktemp "$f.XXXXXX") || die "cannot stage $f"
+  if ! "$@" > "$t" || ! chmod --reference="$f" "$t" || ! mv -fT -- "$t" "$f"; then
+    rm -f -- "$t"
+    die "cannot prepare or publish $f"
+  fi
+}
+with_colour_block() { strip "$f" && cat "$snip"; }
 case ${1:---install} in --check | --install | --undo) balanced "$f" ||
   die "$f has an unmatched or repeated '$B' / '$E' line: fix it by hand (nothing was changed)" ;; esac
 case ${1:---install} in
@@ -33,11 +41,13 @@ case ${1:---install} in
   --install)
     installed && { echo "k114s-dcp-colour: already installed"; exit 0; }
     [ -e "$bak" ] || cp -p "$f" "$bak" || die "cannot keep a backup"
-    { strip "$f"; cat "$snip"; } | put; installed || die "the block is not in $f after the write"
+    put with_colour_block
+    installed || die "the block is not in $f after the write"
     echo "k114s-dcp-colour: installed in $f (backup $bak); Hyprland may reload it by itself; it applies at its next start" ;;
   --undo)
     [ -n "$(block "$f")" ] || { echo "k114s-dcp-colour: not installed"; exit 0; }
-    strip "$f" | put; [ -z "$(block "$f")" ] || die "the block is still in $f"
+    put strip "$f"
+    [ -z "$(block "$f")" ] || die "the block is still in $f"
     echo "k114s-dcp-colour: removed from $f (the first-install backup $bak stays)" ;;
   *) die "usage: k114s-dcp-colour [--install | --undo | --check]" ;;
 esac
