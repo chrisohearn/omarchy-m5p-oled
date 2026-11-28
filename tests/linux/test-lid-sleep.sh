@@ -139,6 +139,39 @@ ok "backup retry: installed wrapper undoes installation" "$(LID_SLEEP_TOOL="$L/k
 ok "backup retry: undo restores exact helper bytes" "$(cmp -s "$r/original-helper" "$helper"; echo $?)" 0
 ok "backup retry: undo restores exact helper mode" "$(find "$helper" -perm 0751 -print)" "$helper"
 
+# An aborted first install must leave an independently installed helper eligible for backup on retry.
+mkdir -p "$W/fail-install-bin"
+cat > "$W/fail-install-bin/install" <<'SH'
+#!/bin/sh
+case "$FAIL_STEP:$1:$2" in
+  config:-m644:*/sleep-30-k114s-r3a-trial.conf | stage:-m755:*/k114s-boot-once) exit 1 ;;
+esac
+exec "$REAL_INSTALL" "$@"
+SH
+cat > "$W/fail-install-bin/mv" <<'SH'
+#!/bin/sh
+if [ "$FAIL_STEP" = publish ] && [ "$3" = "$K114S_ROOT/usr/local/lib/omarchy-k114s/k114s-boot-once" ]; then
+  exit 1
+fi
+exec "$REAL_MV" "$@"
+SH
+chmod +x "$W/fail-install-bin/install" "$W/fail-install-bin/mv"
+cp "$D/k114s-boot-once" "$W/independent-helper"
+printf '\n# Independently installed helper.\n' >> "$W/independent-helper"
+for step in config stage publish; do
+  mk "abort-$step"
+  L=$r/usr/local/lib/omarchy-k114s
+  helper=$L/k114s-boot-once
+  out=$(REAL_INSTALL=$(command -v install) REAL_MV=$(command -v mv) FAIL_STEP=$step PATH="$W/fail-install-bin:$PATH" inst "abort-$step")
+  ok "$step failure: first install fails" "$?" 1
+  ok "$step failure: no helper or absence marker was left" "$(test ! -e "$helper" && test ! -e "$L/lid-sleep/boot-once-was-absent"; echo $?)" 0
+  install -m751 "$W/independent-helper" "$helper"
+  ok "$step failure: healthy retry succeeds" "$(inst "abort-$step" >/dev/null; echo $?)" 0
+  ok "$step failure: installed wrapper undoes the retry" "$(LID_SLEEP_TOOL="$L/k114s-lid-sleep" ls_ "abort-$step" undo >/dev/null; echo $?)" 0
+  ok "$step failure: undo restores independent helper bytes" "$(cmp -s "$W/independent-helper" "$helper"; echo $?)" 0
+  ok "$step failure: undo restores independent helper mode" "$(find "$helper" -perm 0751 -print 2>/dev/null)" "$helper"
+done
+
 mk legacy-backup
 L=$r/usr/local/lib/omarchy-k114s
 mkdir -p "$L"
