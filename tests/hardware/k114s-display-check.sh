@@ -91,7 +91,10 @@ if [ "$expect" = published ]; then
     modes=$(sort -u "$edp/modes" 2>/dev/null | tr '\n' ' ')
     [ -n "$modes" ] && ! sort -u "$edp/modes" | grep -v -q -x -E '3024x(1986|1964)' && ok "modes: $modes(3024 wide, 1986 or 1964 high)" || bad "modes: ${modes:-none}"
     # vrr_capable is a KMS connector property, not a sysfs file on this kernel: read it with modetest (no root needed)
-    vc=$($MODETEST -M apple -c 2>/dev/null | awk '$2 == "vrr_capable:" { f = 1; next } f && $1 == "value:" { print $2; exit }')
+    vc=
+    if connectors=$("$MODETEST" -M apple -c 2>/dev/null); then
+      vc=$(awk '$2 == "vrr_capable:" { f = 1; next } f && $1 == "value:" { print $2; exit }' <<< "$connectors")
+    fi
     [ "$vc" = $vcap ] && ok "vrr_capable $vcap" || bad "vrr_capable is '${vc:-unreadable}', expected $vcap (--vrr $vrr; KMS property read with modetest -M apple -c)"
   else bad "no eDP connector"; fi
   case $(cat "$SYS/class/graphics/fb0/name" 2>/dev/null) in *appledrm*) ok "fb0 is appledrm's" ;; *) info "fb0 is not appledrm's" ;; esac
