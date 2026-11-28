@@ -134,6 +134,7 @@ EOF
   # A clean environment: the private daemon's socket only, never the session's.
   # An array, not a function: "$!" must be the daemon itself, so that the cleanup stops it.
   P=(env -i HOME="$R/home" XDG_RUNTIME_DIR="$R/run" PATH=/usr/bin:/bin LANG=C)
+  if [ "${LV2_PATH+x}" ]; then P+=(LV2_PATH="$LV2_PATH"); fi
   "${P[@]}" pipewire -c "$R/k114au-daemon.conf" > "$R/daemon.log" 2>&1 & daemon=$!
   for _ in 1 2 3 4 5 6 7 8 9 10; do [ -S "$R/run/pipewire-0" ] && break; sleep 0.3; done
   if [ -S "$R/run/pipewire-0" ]; then
@@ -141,7 +142,7 @@ EOF
     "${P[@]}" timeout 8 pipewire -c "$R/k114au-mic.conf" > "$R/mic.log" 2>&1 & cl=$!
     sleep 2
     "${P[@]}" timeout 5 pw-dump > "$R/dump.json" 2>/dev/null || true
-    kill "$cl" 2>/dev/null; wait "$cl" 2>/dev/null || true
+    kill "$cl" 2>/dev/null || true; wait "$cl" 2>/dev/null || true
     if python3 -I - "$R/dump.json" > "$R/nodes" 2>&1 <<'EOF'
 import json, sys
 nodes = {o["info"]["props"].get("node.name"): o["info"]["props"] for o in json.load(open(sys.argv[1]))
@@ -158,7 +159,7 @@ EOF
     "${P[@]}" timeout 8 pipewire -c "$R/k114au-bf.conf" > "$R/bf.log" 2>&1 & cl=$!
     sleep 2
     "${P[@]}" timeout 5 pw-dump > "$R/dumpbf.json" 2>/dev/null || true
-    kill "$cl" 2>/dev/null; wait "$cl" 2>/dev/null || true
+    kill "$cl" 2>/dev/null || true; wait "$cl" 2>/dev/null || true
     if python3 -I - "$R/dumpbf.json" > /dev/null 2>&1 <<'EOF'
 import json, sys
 n = {o["info"]["props"].get("node.name") for o in json.load(open(sys.argv[1])) if o.get("type", "").endswith(":Node")}
@@ -170,6 +171,7 @@ EOF
     sed 's/"lim:in"/"lim:nosuchport"/' "$A/share/mic.json" > "$R/bad.json"; client "$R/bad.json" "$R/k114au-bad.conf"
     if "${P[@]}" timeout 5 pipewire -c "$R/k114au-bad.conf" > "$R/bad.log" 2>&1; then no "mic: a graph with a wrong port name was accepted"
     elif grep -q "unknown input port" "$R/bad.log"; then ok "mic: a graph with a wrong port name is refused (the test can fail)"
+    elif grep -q "can't load plugin" "$R/mic.log" && grep -q "can't load plugin" "$R/bad.log"; then sk "mic: wrong-port test needs the limiter plugin"
     else no "mic: the broken graph failed for another reason"; sed 's/^/     /' "$R/bad.log" | head -5; fi
   else
     sk "mic: the private PipeWire daemon did not start"; sed 's/^/     /' "$R/daemon.log" | head -5
@@ -270,7 +272,19 @@ else sk "readiness: the user-manager check is for the seat user, not root"; fi
 
 # the installer
 mk() { rm -rf "$1"; mkdir -p "$1/usr/share/alsa/ucm2/conf.d/macaudio/cs42l84" "$1/proc/device-tree" "$1/etc"; : > "$1/usr/share/alsa/ucm2/conf.d/macaudio/cs42l84/HiFi-jack.conf"; }
-inst() { K114S_DT_COMPATIBLE="$W/compat" bash "$INS" --root "$I" "$@"; }
+# Fake roots model LV2 discovery independently of the host's installed plugins.
+cat > "$W/fakebin/lv2ls" <<'SH'
+#!/bin/bash
+[[ $LV2_PATH == "$AUDIO_TEST_ROOT/usr/local/lib/lv2:$AUDIO_TEST_ROOT/usr/lib/lv2" ]] || exit 1
+printf '%s\n' 'http://lsp-plug.in/plugins/lv2/mb_limiter_mono'
+if [[ ${AUDIO_TEST_LIMITER:-1} == 1 ]]; then
+  printf '%s\n' 'http://lsp-plug.in/plugins/lv2/limiter_mono'
+fi
+SH
+chmod +x "$W/fakebin/lv2ls"
+inst() {
+  PATH="$W/fakebin:$PATH" AUDIO_TEST_ROOT="$I" K114S_DT_COMPATIBLE="$W/compat" bash "$INS" --root "$I" "$@"
+}
 audio_state=usr/local/lib/omarchy-k114s/audio
 jack_path='usr/share/alsa/ucm2/conf.d/macaudio/MacBook Pro K114.conf'
 mic_path='usr/share/alsa/ucm2/conf.d/aop_audio/MacBook Pro K114 High-Power Audio Interface.conf'
@@ -312,7 +326,24 @@ I=$W/h2; mk "$I"; rm "$I/usr/share/alsa/ucm2/conf.d/macaudio/cs42l84/HiFi-jack.c
 inst > "$W/o" 2>&1 || true; grep -q "$hint" "$W/o" && ok "install: a refused install prints the user daemon-reload hint (the guard went in)" || no "install: no user daemon-reload hint on a refusal"
 # a directory somebody else put into ours stays; one run, a graph switch, and --check follow the installed graph
 I=$W/i2; mk "$I"; find "$I" | sort > "$W/before"
-inst > /dev/null; inst --with-beamformer > /dev/null
+inst > /dev/null
+graph_path=usr/local/share/omarchy-k114s/audio/mic.json
+cp "$I/$audio_state/installed" "$W/before-switch"
+if [ "$(AUDIO_TEST_LIMITER=0 rc_of inst --check)" = 1 ] &&
+   grep -qF 'http://lsp-plug.in/plugins/lv2/limiter_mono' "$W/o"; then
+  ok "install: --check reports a missing limiter even when the files match"
+else
+  no "install: --check missed the absent limiter"
+fi
+if [ "$(AUDIO_TEST_LIMITER=0 rc_of inst --with-beamformer)" = 1 ] &&
+   grep -qF 'http://lsp-plug.in/plugins/lv2/limiter_mono' "$W/o" &&
+   cmp -s "$A/share/mic.json" "$I/$graph_path" &&
+   cmp -s "$W/before-switch" "$I/$audio_state/installed"; then
+  ok "install: a missing limiter refuses the graph switch and preserves the existing graph and selection"
+else
+  no "install: a missing limiter allowed a graph switch or changed the existing install"
+fi
+inst --with-beamformer > /dev/null
 [ "$(rc_of inst --check)" = 0 ] && ok "install: --check after --with-beamformer follows the installed graph" || { no "install: --check after --with-beamformer"; cat "$W/o"; }
 inst > /dev/null; [ "$(rc_of inst --check)" = 0 ] && ok "install: --check after going back to the plain graph" || no "install: --check after the plain graph"
 inst --undo > /dev/null; mkdir -p "$I/etc/omarchy-k114s"; : > "$I/etc/omarchy-k114s/speaker-qualification"; inst --remove-guard > /dev/null; rm -r "$I/etc/omarchy-k114s"; find "$I" | sort > "$W/after"

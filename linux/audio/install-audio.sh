@@ -9,7 +9,7 @@
 #                                                                 the speaker guard and the tree check STAY
 #     sudo bash linux/audio/install-audio.sh --remove-guard       remove the guard and the tree check too; refused while the
 #                                                                 owner's /etc/omarchy-k114s/speaker-qualification does not exist
-#     bash linux/audio/install-audio.sh --check                   say what is installed, change nothing
+#     bash linux/audio/install-audio.sh --check                   check installed files and the LV2 limiter, change nothing
 #     --root DIR (or K114S_ROOT=DIR) works on a directory tree instead of /: for tests. With a root the
 #     script needs no root rights (it still checks the device tree named by K114S_DT_COMPATIBLE, default
 #     the running Mac's) and neither reloads systemd nor touches any service. Switching between the plain
@@ -39,7 +39,7 @@
 #      The installer refuses to install 1 and 2 (but still installs 3 and 4) while the tree that is running
 #      has a sound node that is not the Stage A card or an amplifier or speaker DMA channel, and while
 #      /usr/local/lib/omarchy-k114s/use-packaged-dtb exists (packaged trees of other models have speaker
-#      paths).
+#      paths). The LSP LV2 mono limiter is required by both microphone graphs.
 # It installs no package, changes no boot file, starts or stops no service and does not reboot. --undo
 # keeps 3 and 4 on purpose: the update that brings a K114c profile is the one that needs them.
 # The UCM files sit in a directory owned by alsa-ucm-conf-aurora under names that package does not
@@ -80,6 +80,25 @@ $MICSRC|/usr/local/share/omarchy-k114s/audio/mic.json|0644
 EOF
 }
 
+# Query the exact URI through Lilv, the LV2 discovery library used by PipeWire.
+check_mic_limiter() {
+  local uri=http://lsp-plug.in/plugins/lv2/limiter_mono plugins
+  local lv2_path=${LV2_PATH-/usr/local/lib/lv2:/usr/lib/lv2}
+  if [[ -n $ROOT ]]; then lv2_path=$ROOT/usr/local/lib/lv2:$ROOT/usr/lib/lv2; fi
+  if ! command -v lv2ls >/dev/null; then
+    echo "cannot check the microphone limiter: lv2ls is missing (provided by lilv or lilv-tools)"
+    return 1
+  fi
+  if ! plugins=$(LV2_PATH="$lv2_path" lv2ls); then
+    echo "cannot check the microphone limiter: lv2ls failed"
+    return 1
+  fi
+  if ! grep -Fxq -- "$uri" <<< "$plugins"; then
+    echo "required microphone LV2 plugin is missing: $uri (install lsp-plugins-lv2 or check LV2_PATH)"
+    return 1
+  fi
+}
+
 mode=install; beam=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -103,6 +122,7 @@ if [[ $mode == --check ]]; then
     elif [[ -e $ROOT$dst ]]; then say "DIFFERENT: $dst"; rc=1
     else say "missing: $dst"; rc=1; fi
   done < <(guard_pairs; pairs)
+  if ! out=$(check_mic_limiter); then say "$out" >&2; rc=1; fi
   [[ -e $ROOT/etc/omarchy-k114s/speaker-qualification ]] && say "NOTE: the owner's speaker qualification marker exists"
   exit $rc
 fi
@@ -214,6 +234,8 @@ else
   # the verb the jack profile includes comes from alsa-ucm-conf-aurora
   elif [[ ! -f $ROOT/usr/share/alsa/ucm2/conf.d/macaudio/cs42l84/HiFi-jack.conf ]]; then
     refuse="/usr/share/alsa/ucm2/conf.d/macaudio/cs42l84/HiFi-jack.conf is missing (alsa-ucm-conf-aurora)"
+  elif ! out=$(check_mic_limiter); then
+    refuse=$out
   fi
   if [[ -n $refuse ]]; then
     reload
