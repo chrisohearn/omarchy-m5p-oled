@@ -196,7 +196,9 @@ emulator. It proves nothing about K114s hardware: label it `emulator/replica`.
   `make RELEASE=1 CHAINLOADING=1 USE_CLANG=1 LOGO_DIR=... BUILTIN_LOGO=omarchy ESP_STAGE2=1`
   (under a minute).
   For the default build or an explicit `base` build, `aura/base` must be a clean, complete
-  checkout of the `refs/heads/base` commit verified by setup. Git-ignored build outputs can stay.
+  checkout of `refs/heads/base` at the tree recorded in `aura-base-tree`. Setup verifies the
+  same pin and copies it next to the installed wrapper. Git-ignored build outputs can stay.
+  If the installed wrapper reports a missing or invalid pin, rerun `build/native/setup.sh`.
   If the check fails, the wrapper stops before touching the output. Move `aura/base` to an unused
   sibling path to preserve your work, then rerun `build/native/setup.sh` with the same build root.
   For local changes, copy the checkout with `cp -a --reflink=auto "$B/aura/base" "$B/aura/NAME"`

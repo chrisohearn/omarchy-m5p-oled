@@ -24,7 +24,6 @@ SERIES_SHA256=a3140b092b5d68543bc89d261682f577ef52341499bbe58416a80ae999329230  
 BASE_TREE=8ab0355a1d01edb824747f38e7c6de44239ad55f           # git tree of pin + series
 AURA_PIN=22b71758dfd048f6a874073db55fbe6bd1d17f44
 AURA_SERIES_SHA256=37d1231652b96fce4d00fc84452ac74743b69d132bbf80eee9b3699e1fc07c78
-AURA_BASE_TREE=a708dc46429358b16e84a8852e3397f029981c11      # git tree of Aura pin + series
 say() { echo "setup: $*"; }
 
 sha256_matches() {
@@ -237,6 +236,11 @@ prepare_r1() (
 prepare_r1
 
 # 9. Aura (Stage 2 source) = pin + betizzel's 7 patches
+aura_tree_pin=$here/aura-base-tree
+if ! AURA_BASE_TREE=$(cat -- "$aura_tree_pin" 2>/dev/null) || [[ ! $AURA_BASE_TREE =~ ^[0-9a-f]{40}$ ]]; then
+  printf 'setup: restore the Aura base tree pin at %s from the source checkout, then rerun setup.\n' "$aura_tree_pin" >&2
+  exit 1
+fi
 aura_base_recovery() {
   printf 'setup: could not prepare the pinned Aura base tree at %s/aura/base.\n' "$B" >&2
   echo 'setup: if that path exists, move it to an unused backup path, then rerun setup.' >&2
@@ -250,6 +254,7 @@ if [[ ! -d $B/aura/base/.git ]]; then
   git am -q "$rec/m1n1-aurora-j714s/aura-j714s-27.2.patch" || aura_base_recovery
 fi
 [[ $(git -C "$B/aura/base" rev-parse --verify 'refs/heads/base^{tree}' 2>/dev/null) == "$AURA_BASE_TREE" ]] || aura_base_recovery
+install -m644 "$aura_tree_pin" "$B/bin/aura-base-tree"
 say "aura/base: $(git -C "$B/aura/base" log --oneline -1 refs/heads/base)"
 cat <<MSG
 setup: done. Not done by this script (commands as run on 2026-11-14, see docs/r3-buildenv.md):

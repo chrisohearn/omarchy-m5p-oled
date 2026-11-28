@@ -11,13 +11,19 @@ source "${K114S_BUILD_ROOT:-$HOME/k114s-build}/env.sh"
 v=${1:-base}; src=$B/aura/$v; rec=$B/recipe/release3/installer/recipes/m1n1-aurora-j714s
 
 verify_aura_base() {
-  local root base_commit head_commit status entry path
+  local pin base_tree root base_commit head_commit status entry path
   local -a git_at=(git --no-optional-locks -C "$src" -c core.fsmonitor=false)
 
+  pin=$(dirname -- "$0")/aura-base-tree
+  if ! base_tree=$(cat -- "$pin" 2>/dev/null) || [[ ! $base_tree =~ ^[0-9a-f]{40}$ ]]; then
+    printf 'k114s-build-stage2: missing or invalid Aura base tree pin at %s.\n' "$pin" >&2
+    printf 'Restore it from the source checkout or rerun setup with the same build root.\n' >&2
+    exit 1
+  fi
   root=$("${git_at[@]}" rev-parse --show-toplevel 2>/dev/null) &&
     [[ $root == "$(cd "$src" && pwd -P)" ]] &&
-    # setup.sh verifies this ref against the pinned Aura tree.
     base_commit=$("${git_at[@]}" rev-parse --verify 'refs/heads/base^{commit}' 2>/dev/null) &&
+    [[ $("${git_at[@]}" rev-parse --verify "$base_commit^{tree}" 2>/dev/null) == "$base_tree" ]] &&
     head_commit=$("${git_at[@]}" rev-parse --verify 'HEAD^{commit}' 2>/dev/null) &&
     [[ $head_commit == "$base_commit" ]] &&
     status=$("${git_at[@]}" status --porcelain --untracked-files=all) &&
@@ -30,7 +36,7 @@ verify_aura_base() {
 }
 
 if [[ $v == base || $src -ef $B/aura/base ]] && ! verify_aura_base; then
-  printf 'k114s-build-stage2: %s needs a clean, complete checkout of refs/heads/base.\n' "$src" >&2
+  printf 'k114s-build-stage2: %s needs a clean, complete checkout of refs/heads/base at the pinned Aura tree.\n' "$src" >&2
   printf 'Move %s to an unused backup path, then rerun setup with the same build root.\n' "$B/aura/base" >&2
   exit 1
 fi
