@@ -6,11 +6,12 @@ have_patch() { command -v patch >/dev/null 2>&1; }
 # Patch paths are relative to /usr: a/bin/omarchy-... for Omarchy's bin/, and
 # a/share/omarchy/shell/... for its shell/, which installs as /usr/share/omarchy/shell.
 # Whole patch or nothing, no fuzz, no .orig or .rej files.
-run_patch() {
-  local p=$1
-  shift
-  patch -p1 -d "$ROOT/usr" -F0 -s -f --no-backup-if-mismatch -r - "$@" < "$p" >/dev/null 2>&1
+patch_tree() {
+  local p=$1 tree=$2
+  shift 2
+  patch -p1 -d "$tree" -F0 -s -f --no-backup-if-mismatch -r - "$@" < "$p" >/dev/null 2>&1
 }
+run_patch() { patch_tree "$1" "$ROOT/usr" "${@:2}"; }
 is_in() { run_patch "$1" -R --dry-run; }
 fits() { run_patch "$1" -N --dry-run; }
 
@@ -76,7 +77,7 @@ take_out() {
   elif applied_here "$p"; then
     # A change put in by a three-way merge comes out the same way.
     if [[ $how == exact ]]; then
-      run_patch "$p" -R || result=failed
+      result=$(exact_patch "$p" rev)
     else
       result=$(three_way "$p" rev write)
     fi
@@ -173,7 +174,82 @@ merge_sides() {
     mkdir -p "$(dirname "$w/base/$f")" "$(dirname "$w/new/$f")"
     cp "$b/$f" "$w/base/$f"; cp "$b/$f" "$w/new/$f"
   done < <(patch_files "$p")
-  patch -p1 -d "$w/new" -F0 -s -f --no-backup-if-mismatch -r - -N < "$p" >/dev/null 2>&1 || return 2
+  patch_tree "$p" "$w/new" -N || return 2
+}
+
+# After making a complete copy of the files to be written, publish the new bytes in place.
+# The installed files keep their inodes, modes and ownership. A failed write or record rename
+# rolls back the writes, including the one that failed. A pending recovery link keeps those
+# copies discoverable until all writes and the ownership record are complete.
+write_overlay() {
+  local p=$1 dir=$2 w=$3 f record= backup recovery rescue state=clean
+  local -a changed=() written=()
+  while read -r f; do
+    cmp -s "$w/out/$f" "$ROOT/usr/$f" && continue
+    if ! mkdir -p "$(dirname "$w/keep/$f")" || ! cp -- "$ROOT/usr/$f" "$w/keep/$f"; then
+      echo failed
+      return
+    fi
+    changed+=("$f")
+  done < <(patch_files "$p")
+
+  if [[ $dir == fwd ]]; then
+    if ! record=$(mktemp -- "${p%.patch}.record.XXXXXX") || ! baselines "$p" > "$record"; then
+      [[ -z $record ]] || rm -f -- "$record"
+      echo failed
+      return
+    fi
+  fi
+  recovery=${p%.patch}.write-recovery
+  [[ $dir != rev ]] || recovery=${p%.patch}.undo-recovery
+  if ! mkdir -p "$w/keep" || ! backup=$(cd -- "$w/keep" && pwd -P) || ! ln -sT -- "$backup" "$recovery"; then
+    [[ -z $record ]] || rm -f -- "$record"
+    echo failed
+    return
+  fi
+  for f in "${changed[@]}"; do
+    written+=("$f")
+    cat "$w/out/$f" > "$ROOT/usr/$f" || { state=failed; break; }
+  done
+  if [[ -n $record ]]; then
+    if [[ $state == clean ]] && ! mv -fT -- "$record" "$(marker "$p")"; then state=failed; fi
+    rm -f -- "$record"
+  fi
+  if [[ $state == failed ]]; then
+    for f in "${written[@]}"; do
+      cmp -s "$w/keep/$f" "$ROOT/usr/$f" || cat "$w/keep/$f" > "$ROOT/usr/$f" 2>/dev/null || state=stuck
+    done
+  fi
+  if [[ $state != stuck ]] && ! rm -f -- "$recovery"; then state=stuck; fi
+  if [[ $state == stuck ]]; then
+    if rescue=$(mktemp -d -- "${p%.patch}.rescue.XXXXXX" 2>/dev/null) &&
+       cp -R -- "$w/keep/." "$rescue/" 2>/dev/null &&
+       rescue=$(cd -- "$rescue" && pwd -P) &&
+       ln -sT -- "$rescue" "$rescue/.location" && mv -fT -- "$rescue/.location" "$recovery"; then
+      state="stuck $rescue"
+    else
+      [[ -z $rescue ]] || rm -rf -- "$rescue" </dev/null
+      state="stuck $backup"
+    fi
+  fi
+  echo "$state"
+}
+
+# Stage a complete exact apply or reversal. GNU patch never writes the installed files.
+exact_patch() {
+  local p=$1 dir=$2 flag=-N w f result=failed
+  [[ $dir != rev ]] || flag=-R
+  w=$(mktemp -d "${TMPDIR:-/tmp}/k114s-omarchy-exact.XXXXXX") || { echo failed; return; }
+  while read -r f; do
+    if ! mkdir -p "$(dirname "$w/out/$f")" || ! cp -- "$ROOT/usr/$f" "$w/out/$f"; then
+      rm -r -- "$w" </dev/null
+      echo failed
+      return
+    fi
+  done < <(patch_files "$p")
+  if patch_tree "$p" "$w/out" "$flag"; then result=$(write_overlay "$p" "$dir" "$w"); fi
+  if [[ $result != "stuck "*/keep ]]; then rm -r -- "$w" </dev/null; fi
+  echo "$result"
 }
 
 # three_way PATCH fwd|rev check|write: merges the patch's change (fwd: base -> new) or its
@@ -190,12 +266,8 @@ merge_sides() {
 #   stuck DIR a write failed and putting a file back failed too; DIR holds the originals:
 #             a fresh NAME.rescue.XXXXXX/ beside the patch, or the kept workspace if the copy fails
 three_way() {
-  local p=$1 dir=$2 mode=$3 w f from to rc rescue recovery="" state=noop todo=0
-  local -a written=()
+  local p=$1 dir=$2 mode=$3 w f from to rc state=noop todo=0
   w=$(mktemp -d "${TMPDIR:-/tmp}/k114s-omarchy-merge.XXXXXX") || { echo nobase; return; }
-  # The recovery link and its reported path must resolve independently of the working directory.
-  [[ $w == /* ]] || w=$PWD/$w
-  [[ $p == /* ]] || p=$PWD/$p
   merge_sides "$p" "$w"; rc=$?
   if (( rc == 1 )); then echo nobase; rm -rf "$w"; return; fi
   if (( rc == 2 )); then echo badbase; rm -rf "$w"; return; fi
@@ -217,48 +289,8 @@ three_way() {
         { state=partial; break; }
     done < <(patch_files "$p")
   fi
-  if [[ $state == clean && $mode == write ]]; then
-    # Record where reversal backups will be before changing any target bytes.
-    if [[ $dir == rev ]]; then
-      recovery=${p%.patch}.undo-recovery
-      if ! mkdir -- "$w/keep" || ! ln -sT -- "$w/keep" "$recovery"; then
-        rm -rf -- "$w"
-        echo failed
-        return
-      fi
-    fi
-    # Same inode, owner and mode: only the contents change, as with patch. Every file is copied
-    # first, and if any write fails, each file written so far (and the failed one) is put back.
-    while read -r f; do
-      cmp -s "$w/out/$f" "$ROOT/usr/$f" && continue
-      mkdir -p "$(dirname "$w/keep/$f")"
-      cp "$ROOT/usr/$f" "$w/keep/$f" || { state=failed; break; }
-      written+=("$f")
-      cat "$w/out/$f" > "$ROOT/usr/$f" || { state=failed; break; }
-    done < <(patch_files "$p")
-    if [[ $state == failed ]]; then
-      for f in "${written[@]}"; do
-        cmp -s "$w/keep/$f" "$ROOT/usr/$f" || cat "$w/keep/$f" > "$ROOT/usr/$f" 2>/dev/null || state=stuck
-      done
-    fi
-    if [[ -n $recovery && $state != stuck ]] && ! rm -f -- "$recovery"; then
-      state=stuck
-    fi
-    if [[ $state == stuck ]]; then
-      if rescue=$(mktemp -d -- "${p%.patch}.rescue.XXXXXX" 2>/dev/null) &&
-         cp -R -- "$w/keep/." "$rescue/" 2>/dev/null &&
-         { [[ -z $recovery ]] || {
-           ln -sT -- "$rescue" "$rescue/.location" && mv -fT -- "$rescue/.location" "$recovery"
-         }; }; then
-        state="stuck $rescue"
-      else
-        # Keep the workspace if copying it or updating its recorded location failed.
-        if [[ -n $rescue ]]; then rm -rf -- "$rescue" 2>/dev/null || true; fi
-        state="stuck $w/keep"; w=""
-      fi
-    fi
-  fi
-  [[ -n $w ]] && rm -rf "$w"
+  if [[ $state == clean && $mode == write ]]; then state=$(write_overlay "$p" "$dir" "$w"); fi
+  if [[ $state != "stuck "*/keep ]]; then rm -r -- "$w" </dev/null; fi
   echo "$state"
 }
 # The patch's change is in the files, found by merging rather than by reversing it exactly.

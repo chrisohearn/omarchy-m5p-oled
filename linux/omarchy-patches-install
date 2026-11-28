@@ -22,6 +22,20 @@ INITCPIO_PATCH=0007-initcpio-sync-rebuilds-only-k114s-images.patch
 die() { echo "omarchy-patches-install: $*" >&2; exit 1; }
 say() { echo "omarchy-patches-install: $*"; }
 
+retire_boot_guard() {
+  local script rc
+  for script in "$ROOT/usr/bin/omarchy-plymouth-set" "$ROOT/usr/bin/omarchy-boot-sync-initcpio"; do
+    [[ -e $script || -L $script ]] || continue
+    rc=0
+    grep -Fq -- "${BOOT_GUARD##*/}" "$script" || rc=$?
+    if (( rc != 1 )); then
+      say "kept the Limine guard while its use by ${script##*/} could not be ruled out"
+      return 0
+    fi
+  done
+  rm -f "$BOOT_GUARD"
+}
+
 [[ $(id -u) == 0 || -n $ROOT ]] || die "run with sudo"
 [[ -f $HERE/omarchy-patches-lib.sh && -f $HERE/omarchy-patches-apply && -f $HERE/03-k114s-omarchy-patches.hook ]] ||
   die "run it from the repository's linux/ folder"
@@ -32,11 +46,11 @@ shopt -s nullglob
 [[ ${1:-} == "" || ${1:-} == --undo ]] || die "unknown argument $1"
 
 # Damaged targets can fail both the exact and the merge presence checks.
-for recovery in "$DEST"/*.undo-recovery; do
-  rescue=$(readlink -- "$recovery") || die "incomplete reversal recorded at $recovery"
+for recovery in "$DEST"/*.undo-recovery "$DEST"/*.write-recovery; do
+  rescue=$(readlink -- "$recovery") || die "incomplete patch write recorded at $recovery"
   [[ -d $rescue ]] ||
-    die "incomplete reversal recorded at $recovery; recovery directory $rescue is missing. Reinstall the Omarchy package to restore its files."
-  die "incomplete reversal. Copies of the originals are in $rescue/. Reinstall the Omarchy package to restore its files."
+    die "incomplete patch write recorded at $recovery; recovery directory $rescue is missing. Reinstall the Omarchy package to restore its files."
+  die "incomplete patch write. Copies of the originals are in $rescue/. Reinstall the Omarchy package to restore its files."
 done
 
 if [[ ${1:-} == --undo ]]; then
@@ -55,7 +69,8 @@ if [[ ${1:-} == --undo ]]; then
     rm -f "${installed[i]}"
   done
   rm -rf "$DEST"
-  rm -f "$APPLY" "$SHARED" "$BOOT_GUARD"
+  rm -f "$APPLY" "$SHARED"
+  retire_boot_guard
   say "undone"
   exit 0
 fi
@@ -155,7 +170,7 @@ mv -fT -- "$hook_stage/${HOOK##*/}" "$HOOK"
 if "$needs_boot_guard"; then
   mv -fT -- "$guard_stage/${BOOT_GUARD##*/}" "$BOOT_GUARD"
 else
-  rm -f "$BOOT_GUARD"
+  retire_boot_guard
 fi
 say "installed ${#wanted[@]} patch(es) and $HOOK"
 K114S_ROOT=$ROOT "$APPLY"
