@@ -31,7 +31,9 @@ were `okay`. The camera's `isp@580000000` and its DARTs stayed `disabled` pendin
 USB-C (`t6050-k114-k116-usb.dtsi`) and the GPU used this repository’s fragments. The USB-C lint passed.
 
 The build used `build/build-r3a-dtb.sh <r3d kernel tree> t6050-k114s-r3d <out>` with PMP tunables in
-`K114S_PMP_TUNABLES` (sha256 `df27244e4900…`). The result was `26c3407f8793e3e11adcc0642f5bb2d35c3882dd50772d557b7c817631929d70`,
+`K114S_PMP_TUNABLES`. The wrapper requires the named integration source and any explicitly
+supplied tunables file to be readable.
+The tunables SHA-256 was `df27244e4900…`. The result was `26c3407f8793e3e11adcc0642f5bb2d35c3882dd50772d557b7c817631929d70`,
 153,819 bytes (agent-run). Without the three engine and camera enables it was `a3e27280…`, which the first review caught (P1).
 
 The node diff (`tests/dtb-node-diff.py`) against the pre-trial blob `8258c8a8…` found 12 added nodes

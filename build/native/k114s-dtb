@@ -10,11 +10,17 @@
 # Check flags a dtc does not know are dropped: they only silence warnings and do not change the blob.
 set -euo pipefail
 source "${K114S_BUILD_ROOT:-$HOME/k114s-build}/env.sh"
-dts=$(realpath "${1:?DTSDIR}"); n=${2:?NAME}; out=${3:-$(mktemp -d "${TMPDIR:-/tmp}/k114s-dtb.XXXXXX")}; k=$(realpath "${4:-$B/src/base}")
+dts=$(realpath "${1:?DTSDIR}"); n=${2:?NAME}; k=$(realpath "${4:-$B/src/base}")
+[[ $n =~ ^[a-zA-Z0-9][a-zA-Z0-9_.-]*$ && -f $dts/$n.dts && -r $dts/$n.dts ]] || {
+  printf 'k114s-dtb: missing or unreadable integration source %s/%s.dts\n' "$dts" "$n" >&2
+  exit 1
+}
+out=${3:-$(mktemp -d "${TMPDIR:-/tmp}/k114s-dtb.XXXXXX")}
 DTC=${DTC:-dtc}; mkdir -p "$out"; out=$(realpath "$out")
 work=$(mktemp -d "${TMPDIR:-/tmp}/k114s-dtb-tree.XXXXXX"); trap 'rm -rf "$work"' EXIT
 cp -a --reflink=auto "$k/arch/arm64/boot/dts/apple" "$work/apple"
-cp "$dts"/*.dts "$dts"/*.dtsi "$work/apple/" 2>/dev/null || cp "$dts"/*.dts "$work/apple/"
+shopt -s nullglob
+cp "$dts"/*.dts "$dts"/*.dtsi "$work/apple/"
 flags=()
 for w in unit_address_vs_reg avoid_unnecessary_addr_size alias_paths graph_child_address simple_bus_reg unique_unit_address interrupt_provider; do
   if echo '/dts-v1/; / { };' | "$DTC" -Wno-"$w" -O dtb -o /dev/null - 2>/dev/null; then flags+=(-Wno-"$w"); fi
