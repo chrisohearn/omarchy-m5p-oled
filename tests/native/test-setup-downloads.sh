@@ -25,15 +25,24 @@ CLANG
 printf '#!/bin/bash\necho "LLD 23.1.3 (compatible with GNU linkers)"\n' > "$llvm_fixture/bin/lld"
 ln -s clang "$llvm_fixture/bin/clang++"
 ln -s lld "$llvm_fixture/bin/ld.lld"
-for tool in llvm-ar llvm-nm llvm-objcopy llvm-objdump llvm-readelf llvm-readobj llvm-strip; do
+for tool in llvm-ar llvm-nm llvm-objcopy llvm-objdump llvm-readobj llvm-strip; do
   printf '#!/bin/bash\nexit 0\n' > "$llvm_fixture/bin/$tool"
 done
+export FIXTURE_READELF
+FIXTURE_READELF=$(command -v llvm-readelf)
+cat > "$llvm_fixture/bin/llvm-readelf" <<'READELF'
+#!/bin/bash
+exec "$FIXTURE_READELF" "$@"
+READELF
 chmod +x "$llvm_fixture/bin/"*
 echo fixture > "$llvm_fixture/lib/clang/23/include/stdarg.h"
-echo fixture > "$llvm_fixture/lib/libclang.so.23"
+printf 'int clang_createIndex(void) { return 0; }\n' |
+  gcc -shared -fPIC -x c -o "$llvm_fixture/lib/libclang.so.23" -
 ln -s libclang.so.23 "$llvm_fixture/lib/libclang.so"
+# Keep the shared object last so the legacy extraction can fail after all other entries.
 tar -cf "$scratch/llvm-payload" -C "$scratch" llvm-fixture/bin/clang \
-  llvm-fixture/lib/clang/23/include/stdarg.h llvm-fixture/bin llvm-fixture/lib
+  llvm-fixture/lib/clang/23/include/stdarg.h llvm-fixture/bin llvm-fixture/lib/clang \
+  llvm-fixture/lib/libclang.so llvm-fixture/lib/libclang.so.23
 tar -cf "$scratch/llvm-without-linker" --exclude=llvm-fixture/bin/ld.lld -C "$scratch" llvm-fixture
 export INCOMPLETE_ARCHIVE="$scratch/llvm-without-linker"
 export EXTRACTION=good
@@ -163,6 +172,43 @@ shopt -u nullglob
 rm -- "$CACHE" </dev/null
 check installed-tree-without-cache 0 ''
 [[ ! -e $CACHE ]]
+
+# Reuse a complete pre-staging installation without a cached archive.
+mv -- "$K114S_LLVM" "$K114S_LLVM.healthy"
+cp -a -- "$llvm_fixture" "$K114S_LLVM"
+check healthy-legacy-without-cache 0 ''
+[[ ! -e $CACHE ]]
+mv -- "$K114S_LLVM" "$K114S_LLVM.legacy"
+
+# Reproduce an old setup that extracted directly to the install path and failed mid-library.
+mkdir "$K114S_LLVM"
+cp -- "$PAYLOAD" "$CACHE"
+library_prefix=$(tar --block-number -tf "$CACHE" |
+  awk '$3 == "llvm-fixture/lib/libclang.so.23" { print ($2 + 2) * 512 }')
+tar_status=0
+head -c "$library_prefix" "$CACHE" |
+  tar -x -C "$K114S_LLVM" --strip-components 1 2> "$scratch/legacy-tar" || tar_status=$?
+[[ $tar_status == 2 ]]
+grep -F 'Unexpected EOF' "$scratch/legacy-tar"
+[[ -x $K114S_LLVM/bin/ld.lld && -s $K114S_LLVM/lib/clang/23/include/stdarg.h ]]
+printf 'Legacy tar left %s bytes in libclang.so\n' "$(stat -Lc %s "$K114S_LLVM/lib/libclang.so")"
+[[ $(stat -Lc %s "$K114S_LLVM/lib/libclang.so") == 512 ]]
+echo preserved > "$K114S_LLVM/legacy-notes"
+check retry-truncated-legacy-library 0 consume
+cmp -- "$llvm_fixture/lib/libclang.so.23" "$K114S_LLVM/lib/libclang.so"
+cmp -- "$PAYLOAD" "$CACHE"
+for backup in "$K114S_LLVM".incomplete.*; do
+  if [[ -f $backup/legacy-notes ]]; then
+    [[ $(cat "$backup/legacy-notes") == preserved && $(stat -Lc %s "$backup/lib/libclang.so") == 512 ]]
+    break
+  fi
+done
+[[ -f $backup/legacy-notes ]]
+
+# A higher-version truncated sibling may be selected by bindgen even when a valid alias exists.
+head -c 512 "$llvm_fixture/lib/libclang.so.23" > "$K114S_LLVM/lib/libclang.so.99"
+check retry-truncated-versioned-sibling 0 consume
+[[ ! -e $K114S_LLVM/lib/libclang.so.99 ]]
 
 # Leave an unexpected symlink and its target alone, even with a verified archive.
 mv -- "$K114S_LLVM" "$K114S_LLVM.other"

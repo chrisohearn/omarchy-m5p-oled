@@ -226,6 +226,7 @@ entry only after a verified download. A new download with the wrong SHA-256 stop
 Setup extracts LLVM into a temporary directory beside `tools/llvm-23.1.3`. It checks that
 extraction succeeded and that the pinned Clang and LLD, the other build tools, Clang's resource
 headers and libclang are available before publishing the directory and starting Rust setup.
+Setup checks each libclang candidate's ELF contents for truncation, including in older installations.
 After an extraction failure, rerun setup with the same build root to reuse the verified archive.
 If an older run left an incomplete LLVM directory, setup saves it as
 `tools/llvm-23.1.3.incomplete.*` after the replacement is ready. Setup reuses a working

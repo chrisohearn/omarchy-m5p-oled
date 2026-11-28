@@ -59,8 +59,47 @@ install -m644 "$here/README-build.md" "$B/README-build.md"
 source "$B/env.sh"
 
 # 1. LLVM
+libclang_is_complete() {
+  python3 - "$1" "$2" <<'PY'
+import json
+import os
+import subprocess
+import sys
+
+reader, library = sys.argv[1:]
+try:
+    size = os.path.getsize(library)
+    report = subprocess.run(
+        [reader, "--elf-output-style=JSON", "--headers", "--dyn-syms", library],
+        capture_output=True,
+    )
+    # LLVM can diagnose malformed ELF even when it exits zero.
+    if report.returncode or report.stderr:
+        sys.exit(1)
+    obj, = json.loads(report.stdout)
+    segments = [entry["ProgramHeader"] for entry in obj["ProgramHeaders"]]
+    sections = [entry["Section"] for entry in obj["Sections"]]
+    symbols = [entry["Symbol"] for entry in obj["DynamicSymbols"]]
+    if obj["ElfHeader"]["Type"] != "SharedObject (0x3)" or not sections:
+        sys.exit(1)
+    if not {"PT_LOAD", "PT_DYNAMIC"} <= {segment["Type"]["Name"] for segment in segments}:
+        sys.exit(1)
+    # Header tables may precede the bytes they describe. Check those extents too.
+    if any(segment["Offset"] + segment["FileSize"] > size for segment in segments):
+        sys.exit(1)
+    if any(section["Offset"] + section["Size"] > size for section in sections
+           if section["Type"]["Name"] not in ("SHT_NULL", "SHT_NOBITS")):
+        sys.exit(1)
+    if not any(symbol["Name"]["Name"].partition("@")[0] == "clang_createIndex"
+               and symbol["Section"]["Value"] != 0 for symbol in symbols):
+        sys.exit(1)
+except (OSError, ValueError, KeyError, TypeError):
+    sys.exit(1)
+PY
+}
+
 llvm_version() {
-  local root tool path clang lld resource library
+  local root tool path clang lld resource library found=0
   root=$(realpath -e -- "$1") || return 1
   # Kbuild's LLVM=1 tools, plus llvm-readobj for module comparison.
   for tool in clang ld.lld clang++ llvm-ar llvm-nm llvm-objcopy llvm-objdump llvm-readelf llvm-readobj llvm-strip; do
@@ -83,15 +122,22 @@ llvm_version() {
     printf 'setup: missing Clang resource headers in %s\n' "$1" >&2
     return 1
   fi
-  # LIBCLANG_PATH points here for bindgen.
+  # Bindgen may prefer a versioned candidate over the unversioned alias.
   for library in "$root"/lib/libclang.so* "$root"/lib/libclang-[0-9]*.so*; do
-    if [[ -f $library && -s $library && -r $library ]]; then
-      printf '%s\n' "${clang%%$'\n'*}"
-      return 0
+    [[ -e $library || -L $library ]] || continue
+    if ! path=$(realpath -e -- "$library") ||
+      [[ $path != "$root/"* || ! -f $path || ! -r $path ]] ||
+      ! libclang_is_complete "$root/bin/llvm-readelf" "$path"; then
+      printf 'setup: incomplete or unusable libclang at %s\n' "$library" >&2
+      return 1
     fi
+    found=1
   done
-  printf 'setup: missing libclang in %s\n' "$1" >&2
-  return 1
+  if (( ! found )); then
+    printf 'setup: missing libclang in %s\n' "$1" >&2
+    return 1
+  fi
+  printf '%s\n' "${clang%%$'\n'*}"
 }
 
 prepare_llvm() (
