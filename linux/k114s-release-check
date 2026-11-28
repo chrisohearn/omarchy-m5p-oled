@@ -101,7 +101,7 @@ fetch() { # make the channel's package available unpacked; sets $unpacked, or $f
   unpacked=$cache/x/$package
 }
 first_match() { # the first file in the unpacked package matching GLOB (plain name: decompressed if needed)
-  local match matches
+  local match matches plain=$cache/x/$package.plain
   set +f                      # the caller runs with globbing off; this is the one place a glob is meant
   # shellcheck disable=SC2206
   matches=("$unpacked"/$1)
@@ -109,12 +109,13 @@ first_match() { # the first file in the unpacked package matching GLOB (plain na
   for match in "${matches[@]}"; do
     [[ -e $match ]] || continue
     case $match in
-      *.zst) zstd -dqf "$match" -o "$cache/x/$package.plain" && echo "$cache/x/$package.plain" ;;
-      *.xz) xz -dc "$match" > "$cache/x/$package.plain" && echo "$cache/x/$package.plain" ;;
-      *.gz) gzip -dc "$match" > "$cache/x/$package.plain" && echo "$cache/x/$package.plain" ;;
-      *) echo "$match" ;;
+      *.zst) zstd -dqf "$match" -o "$plain" || return 1 ;;
+      *.xz) xz -dc "$match" > "$plain" || return 1 ;;
+      *.gz) gzip -dc "$match" > "$plain" || return 1 ;;
+      *) plain=$match ;;
     esac
-    return 0
+    printf '%s\n' "$plain"
+    return
   done
   return 1
 }

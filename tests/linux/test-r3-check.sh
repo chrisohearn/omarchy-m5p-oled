@@ -31,6 +31,12 @@ t=$(tree); KIMG_COMPAT="apple,t6050-nvme-ans2 apple,dockchannel-hid apple,smc-hw
 t=$(tree); KIMG_NOALIAS=1 kernel_tree "$t" 7.4.8-1-ARCH k114s-full "$GOOD_CONFIG" "clamping Report Size"; k_noalias=$(mkpkg "$t" linux-aurora 7.4.8.aurora18-1 "$P")
 t=$(tree); KIMG_COMPAT="apple,t6050-pcie apple,dockchannel-hid apple,smc-hwmon apple,t6050-sart" kernel_tree "$t" 7.4.9-1-ARCH k114s-full "$GOOD_CONFIG" "clamping Report Size"; k_nonvme=$(mkpkg "$t" linux-aurora 7.4.9.aurora18-1 "$P")
 t=$(tree); kernel_tree "$t" 7.4.4-1-ARCH k114s-full "$GOOD_CONFIG" "clamping Report Size"; k_good=$(mkpkg "$t" linux-aurora 7.4.4.aurora18-1 "$P")
+t=$(tree); kernel_tree "$t" 7.4.10-1-ARCH k114s-full "$GOOD_CONFIG" "clamping Report Size"
+wifi=$t/usr/lib/modules/7.4.10-1-ARCH/kernel/drivers/net/wireless/apple/centauri/t6050/apple_centauri_t6050.ko
+printf 'invalid compressed data\n' > "$wifi.zst"
+k_badwifi=$(mkpkg "$t" linux-aurora 7.4.10.aurora18-1 "$P")
+printf 'module 7.4.10-1-ARCH\n' > "$wifi"; rm -- "$wifi.zst"
+k_plainwifi=$(mkpkg "$t" linux-aurora 7.4.10.aurora18-2 "$P")
 t=$(tree); mkdir -p "$t/usr/lib/asahi-boot"; echo "m1n1 apple,t6040 apple,t8140" > "$t/usr/lib/asahi-boot/m1n1.bin"; m_old=$(mkpkg "$t" m1n1-aurora 1.6.1.aurora23-2 "$P")
 t=$(tree); mkdir -p "$t/usr/lib/asahi-boot"; printf 'm1n1\0apple,t6050\0apcie,t6050\0atc-phy,t6050\0' > "$t/usr/lib/asahi-boot/m1n1.bin"; m_good=$(mkpkg "$t" m1n1-aurora 1.7.0.aurora25-1 "$P")
 t=$(tree); mkdir -p "$t/usr/lib/asahi-boot"; printf 'm1n1\0apple,t6050\0' > "$t/usr/lib/asahi-boot/m1n1.bin"; m_half=$(mkpkg "$t" m1n1-aurora 1.6.9.aurora25-1 "$P")
@@ -92,6 +98,10 @@ kcase "$k_moduleonly"; ok "the module's parser alone is not enough either: the c
 kcase "$k_nopcie"; ok "a kernel that lost the PCIe driver of the tree this Mac boots: not-fixed, naming it" "$code $(verdict "$r" linux-aurora) $(detail "$r" linux-aurora tree-drivers)" "0 not-fixed the channel's kernel lost the driver for: apple,t6050-pcie"
 kcase "$k_noalias"; ok "a kernel whose modules no longer carry the USB controller's alias: not-fixed, naming both" "$code $(verdict "$r" linux-aurora) $(detail "$r" linux-aurora tree-drivers)" "0 not-fixed the channel's kernel lost the driver for: apple,sn201202x apple,t6050-dwc3"
 kcase "$k_nonvme"; ok "NVMe/ANS is checked by name" "$code $(verdict "$r" linux-aurora) $(result "$r" linux-aurora nvme-ans)" "0 not-fixed fail"
+kcase "$k_badwifi"; ok "unreadable compressed Wi-Fi driver prevents release" \
+  "$code $(verdict "$r" linux-aurora) $(result "$r" linux-aurora n1-driver)" "0 not-fixed fail"
+kcase "$k_plainwifi"; ok "an uncompressed Wi-Fi driver remains eligible for release" \
+  "$code $(verdict "$r" linux-aurora) $(result "$r" linux-aurora n1-driver)" "10 fixed pass"
 # the tree Stage 2 really boots: the live device tree (r3-gpu adds the GPU) counts, and the packaged tree only after --dtb packaged
 kcase "$k_good"; mkdir -p "$r/proc/device-tree/gpu"; printf 'apple,agx-g17s\0' > "$r/proc/device-tree/gpu/compatible"; printf 'okay\0' > "$r/proc/device-tree/gpu/status"
 { printf '\0apple,agx-g17s\0'; } >> "$r/usr/lib/modules/7.3.0-17.v272-4-ARCH/vmlinuz"
