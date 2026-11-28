@@ -35,6 +35,15 @@ if the cache file is missing or has the wrong digest. It verifies the download b
 into the cache. If the new digest differs from the pin, setup stops before extracting LLVM or
 running `rustup-init`.
 
+LLVM is extracted beside the install path and published only after both decompression and tar
+succeed and setup verifies the supported toolchain. The check covers the pinned versions of
+Clang and `ld.lld`, the LLVM executables the native tools use, Clang resource headers and libclang.
+Setup uses the toolchain's `llvm-readelf` to check that each libclang candidate is a complete
+shared object, including its file-backed segments and sections.
+Setup reuses an existing directory that passes these checks. If a directory from an older run
+fails validation, setup keeps it at `tools/llvm-23.1.3.incomplete.*` when a verified replacement
+is ready. Rerunning after an extraction failure reuses the verified archive.
+
 ## Sources, at the pins of `pins/sources.json`
 
 | Tree | Content | Check |
@@ -163,7 +172,9 @@ The `virt` machine has none of the Mac's hardware.
 - Nothing from this build area has run on the Mac.
 - Live downloads of the LLVM archive and a changed `rustup-init`. The offline fixture
   (`bash tests/native/test-setup-downloads.sh`) checks cache reuse, transfer interruption and retry,
-  and checksum rejection for both assets with local payloads.
+  and checksum rejection for both assets with local payloads. It also checks interrupted
+  LLVM extraction, linker validation and recovery of an incomplete installation, including a
+  legacy tree whose libclang was cut short.
 - KVM was not tried, on purpose: a guest under an experimental hypervisor port is not worth a
   host hang while other work runs. All QEMU runs are TCG.
 - Whether the natively built `Image` behaves like the installed one on hardware. The module

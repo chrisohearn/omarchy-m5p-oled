@@ -2,7 +2,7 @@
 # Set up the native (aarch64, on the K114s itself) kernel build area, user-local, no root.
 # usage: build/native/setup.sh            root: ${K114S_BUILD_ROOT:-$HOME/k114s-build}
 # Idempotent: a step whose result is already there is verified and skipped. Needs: bash, git,
-# curl, bsdtar, zstd, python3, make, gcc (host tools), flex, bison, perl, openssl and libelf
+# curl, bsdtar, zstd, flock, python3, make, gcc (host tools), flex, bison, perl, openssl and libelf
 # headers, cpio; all present on the Omarchy image. About 25 GB with one full build.
 #
 # What it pins (see pins/sources.json for the sources, docs/r3-buildenv.md for why):
@@ -58,15 +58,127 @@ install -m644 "$here/README-build.md" "$B/README-build.md"
 source "$B/env.sh"
 
 # 1. LLVM
-if [[ ! -x $K114S_LLVM/bin/clang ]]; then
-  t=$B/pkgcache/LLVM-$LLVM_VER-Linux-ARM64.tar.zst
-  fetch_toolchain_asset "$t" "https://github.com/llvm/llvm-project/releases/download/llvmorg-$LLVM_VER/LLVM-$LLVM_VER-Linux-ARM64.tar.zst" \
+libclang_is_complete() {
+  python3 - "$1" "$2" <<'PY'
+import json
+import os
+import subprocess
+import sys
+
+reader, library = sys.argv[1:]
+try:
+    size = os.path.getsize(library)
+    report = subprocess.run(
+        [reader, "--elf-output-style=JSON", "--headers", "--dyn-syms", library],
+        capture_output=True,
+    )
+    # LLVM can diagnose malformed ELF even when it exits zero.
+    if report.returncode or report.stderr:
+        sys.exit(1)
+    obj, = json.loads(report.stdout)
+    segments = [entry["ProgramHeader"] for entry in obj["ProgramHeaders"]]
+    sections = [entry["Section"] for entry in obj["Sections"]]
+    symbols = [entry["Symbol"] for entry in obj["DynamicSymbols"]]
+    if obj["ElfHeader"]["Type"] != "SharedObject (0x3)" or not sections:
+        sys.exit(1)
+    if not {"PT_LOAD", "PT_DYNAMIC"} <= {segment["Type"]["Name"] for segment in segments}:
+        sys.exit(1)
+    # Header tables may precede the bytes they describe. Check those extents too.
+    if any(segment["Offset"] + segment["FileSize"] > size for segment in segments):
+        sys.exit(1)
+    if any(section["Offset"] + section["Size"] > size for section in sections
+           if section["Type"]["Name"] not in ("SHT_NULL", "SHT_NOBITS")):
+        sys.exit(1)
+    if not any(symbol["Name"]["Name"].partition("@")[0] == "clang_createIndex"
+               and symbol["Section"]["Value"] != 0 for symbol in symbols):
+        sys.exit(1)
+except (OSError, ValueError, KeyError, TypeError):
+    sys.exit(1)
+PY
+}
+
+llvm_version() {
+  local root tool path clang lld resource library found=0
+  root=$(realpath -e -- "$1") || return 1
+  # Kbuild's LLVM=1 tools, plus llvm-readobj for module comparison.
+  for tool in clang ld.lld clang++ llvm-ar llvm-nm llvm-objcopy llvm-objdump llvm-readelf llvm-readobj llvm-strip; do
+    if ! path=$(realpath -e -- "$root/bin/$tool") ||
+      [[ $path != "$root/"* || ! -f $path || ! -x $path ]]; then
+      printf 'setup: missing or unusable LLVM tool %s/bin/%s\n' "$1" "$tool" >&2
+      return 1
+    fi
+  done
+  if ! clang=$("$root/bin/clang" --version) ||
+    ! lld=$("$root/bin/ld.lld" --version) ||
+    [[ ${clang%%$'\n'*} != "clang version $LLVM_VER" && $clang != "clang version $LLVM_VER "* ]] ||
+    [[ $lld != "LLD $LLVM_VER" && $lld != "LLD $LLVM_VER "* ]]; then
+    printf 'setup: expected clang and ld.lld %s in %s\n' "$LLVM_VER" "$1" >&2
+    return 1
+  fi
+
+  if ! resource=$("$root/bin/clang" -print-resource-dir) ||
+    [[ $resource != "$root/"* || ! -f $resource/include/stdarg.h || ! -s $resource/include/stdarg.h ]]; then
+    printf 'setup: missing Clang resource headers in %s\n' "$1" >&2
+    return 1
+  fi
+  # Bindgen may prefer a versioned candidate over the unversioned alias.
+  for library in "$root"/lib/libclang.so* "$root"/lib/libclang-[0-9]*.so*; do
+    [[ -e $library || -L $library ]] || continue
+    if ! path=$(realpath -e -- "$library") ||
+      [[ $path != "$root/"* || ! -f $path || ! -r $path ]] ||
+      ! libclang_is_complete "$root/bin/llvm-readelf" "$path"; then
+      printf 'setup: incomplete or unusable libclang at %s\n' "$library" >&2
+      return 1
+    fi
+    found=1
+  done
+  if (( ! found )); then
+    printf 'setup: missing libclang in %s\n' "$1" >&2
+    return 1
+  fi
+  printf '%s\n' "${clang%%$'\n'*}"
+}
+
+prepare_llvm() (
+  local archive staged backup version
+  # Serialize setup runs that share this tools directory through validation and publication.
+  flock -x 9
+  if [[ -L $K114S_LLVM || ( -e $K114S_LLVM && ! -d $K114S_LLVM ) ]]; then
+    printf 'setup: move %s to an unused backup path, then rerun setup.\n' "$K114S_LLVM" >&2
+    exit 1
+  fi
+  if [[ -d $K114S_LLVM ]] && version=$(llvm_version "$K114S_LLVM" 2>/dev/null); then
+    say "clang: $version"
+    exit 0
+  fi
+
+  archive=$B/pkgcache/LLVM-$LLVM_VER-Linux-ARM64.tar.zst
+  fetch_toolchain_asset "$archive" "https://github.com/llvm/llvm-project/releases/download/llvmorg-$LLVM_VER/LLVM-$LLVM_VER-Linux-ARM64.tar.zst" \
     "$LLVM_SHA256" 'Check the LLVM release asset against the pinned digest.'
-  # long-window zstd: bsdtar refuses it ("Frame requires too much memory"), zstd --long=31 reads it
-  mkdir -p "$K114S_LLVM" && zstd -dc --long=31 "$t" | tar -x -C "$K114S_LLVM" --strip-components 1
-fi
-clang --version | head -1 | grep -q "clang version $LLVM_VER " || { echo "clang is not $LLVM_VER" >&2; exit 1; }
-say "clang: $(clang --version | head -1)"
+  staged=$(mktemp -d "$K114S_LLVM.stage.XXXXXXXX")
+  trap 'rm -r -- "$staged" </dev/null' EXIT
+  mkdir "$staged/llvm"
+  # bsdtar refuses the long-window zstd frame. Both sides of the pipeline must succeed.
+  zstd -dc --long=31 "$archive" | tar -x -C "$staged/llvm" --strip-components 1
+  version=$(llvm_version "$staged/llvm")
+
+  # Keep any pre-existing files intact. A failed extraction has not touched this path.
+  if [[ -d $K114S_LLVM ]]; then
+    backup=$(mktemp -d "$K114S_LLVM.incomplete.XXXXXXXX")
+    if ! mv -T -- "$K114S_LLVM" "$backup"; then
+      rmdir -- "$backup"
+      exit 1
+    fi
+    say "preserved incomplete LLVM at $backup"
+  fi
+  mv -nT -- "$staged/llvm" "$K114S_LLVM"
+  if [[ -e $staged/llvm ]]; then
+    printf 'setup: could not publish LLVM because %s appeared during setup. Rerun setup.\n' "$K114S_LLVM" >&2
+    exit 1
+  fi
+  say "clang: $version"
+) 9<"${K114S_LLVM%/*}"
+prepare_llvm
 
 # 2. Rust
 if [[ ! -x $CARGO_HOME/bin/rustup ]]; then
