@@ -120,7 +120,8 @@ depend on the prebuilt objects. Measured: 469 s (`Image modules`, -j16) and 649 
 - Device trees: `kmake O=out apple/t6050-k114s.dtb` (any `apple/<name>.dtb`), or all: `kmake O=out dtbs`
   (4 s). The kernel tree's own `t6050-k114s.dtb` is not what this Mac boots; see the next point.
 - The K114s tree of the integration repository (`dts/` there), built against a kernel tree
-  without touching it: `k114s-dtb REPO/dts t6050-k114s-r1 OUTDIR [KTREE]` (prints the sha256; KTREE
+  without touching it: `k114s-dtb REPO/dts t6050-k114s-r1 OUTDIR [KTREE]` (the named source
+  must exist in `REPO/dts`; prints the sha256; KTREE
   defaults to `src/base`; give your tree when your dts needs newer `.dtsi` files). The r1 tree
   must give `2ea22d26b2a1c81526e77e7f29eaff46def5310a9512be769ff3ed50465f4dd2`, and does.
 - `-j`: the default is 10. Several workers build at once on 18 cores; do not raise it.
