@@ -18,6 +18,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
+EMPTY_SHA256 = hashlib.sha256(b"").hexdigest()
 
 
 def load_adt_module():
@@ -65,6 +66,9 @@ def main():
         except PermissionError:
             print(f"cannot read {p}: run with sudo", file=sys.stderr)
             return 2
+        if got == EMPTY_SHA256:
+            report(False, f"file {e['name']}: empty")
+            continue
         if got != e["sha256"] and e.get("package_owned"):
             print(f"INFO file {e['name']}: package-owned, sha256 {got[:12]} differs (refresh the manifest after a package update)")
             continue
