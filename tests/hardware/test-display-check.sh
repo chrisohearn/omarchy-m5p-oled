@@ -128,6 +128,18 @@ echo Y > "$W/vh/sys/module/appledrm/parameters/fw27_panel_vrr"; echo 1 > "$W/vh/
 run vh published --vrr on; ok "--vrr on: Hyprland with vrr true is ok" "$rc $(printf '%s\n' "$out" | grep -c '^ok    hyprland: eDP-1')" "0 1"
 mk vk published; cp "$W/vh/hyprctl" "$W/vk/hyprctl"; run vk published; ok "--vrr off: Hyprland with vrr true is BAD" "$rc $(printf '%s\n' "$out" | grep -c '^BAD   hyprland: eDP-1')" "1 1"
 mk vu published; rm "$W/vu/bin/modetest"; run vu published; ok "published: an unreadable vrr_capable (no modetest) is BAD, not skipped" "$rc $(printf '%s\n' "$out" | grep -c "^BAD   vrr_capable is 'unreadable'")" "1 1"
+for mode in on off; do
+  mk "partial-$mode" published
+  d=$W/partial-$mode
+  if [ "$mode" = on ]; then
+    echo 1 > "$d/vrrcap"
+    echo Y > "$d/sys/module/appledrm/parameters/fw27_panel_vrr"
+  fi
+  printf 'exit 1\n' >> "$d/bin/modetest"
+  run "partial-$mode" published --vrr "$mode"
+  ok "--vrr $mode refuses matching output from a failed modetest" \
+    "$rc $(printf '%s\n' "$out" | grep -c "^BAD   vrr_capable is 'unreadable'")" "1 1"
+done
 bash "$here/k114s-display-check.sh" --expect published --vrr maybe >/dev/null 2>&1; ok "an unknown --vrr value is refused" "$?" 2
 bash "$here/k114s-display-check.sh" --expect maybe >/dev/null 2>&1; ok "an unknown expectation is refused" "$?" 2
 echo "display-check test: $pass passed, $fail failed"
