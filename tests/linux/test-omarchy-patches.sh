@@ -529,6 +529,48 @@ ok "no patch tool: says so" "$(grep -c 'GNU patch is not installed' <<<"$out")" 
 out=$(PATH=$nopatch K114S_ROOT=$r K114S_OMARCHY_PATCHES_SRC=$SRC "$nopatch/bash" "$INSTALL" --undo 2>&1); rc=$?
 ok "no patch tool: installer refuses" "$rc:$(grep -c 'GNU patch is not installed' <<<"$out")" "1:1"
 
+# A real 0007 merge whose exact reversal does not fit must keep everything needed to retry.
+nogit=$BASE/no-git
+cp -a "$nopatch" "$nogit"
+for t in patch cp mktemp mv rmdir ln grep; do ln -s "$(command -v "$t")" "$nogit/$t"; done
+merge_src=$BASE/initcpio-merge; mkdir "$merge_src"
+cp "$initcpio_patch" "$merge_src/"
+cp -r "${initcpio_patch%.patch}.base" "$merge_src/"
+for fault in conflict no-git; do
+  r=$(mk)
+  boot_script=$r/usr/bin/omarchy-boot-sync-initcpio
+  sed '/^  local hash=\$1 dir tmp$/s/$/ # package comment/' \
+    "${initcpio_patch%.patch}.base/bin/omarchy-boot-sync-initcpio" > "$boot_script"
+  shipped "$r"
+  cp "$boot_script" "$BASE/initcpio-stock"
+  output=$(inst "$r" "$merge_src"); rc=$?
+  ok "0007 $fault fixture: installed by three-way merge" \
+    "$rc:$(grep -c '0007-.*: applied by a three-way merge' <<<"$output")" "0:1"
+  cp "$boot_script" "$BASE/initcpio-merged"
+  undo_path=$PATH
+  if [[ $fault == conflict ]]; then
+    sed -i '/^write_state() {/s/$/ # nearby edit/' "$boot_script"
+  else
+    undo_path=$nogit
+  fi
+  snapshot=$(refresh_snapshot "$r")
+  output=$(PATH=$undo_path inst "$r" "$merge_src" --undo); rc=$?
+  ok "0007 $fault: incomplete undo keeps the script, patch, base, records, hooks and helpers" \
+    "$rc:$(grep -c '0007-.*: incomplete reversal' <<<"$output"):$(refresh_snapshot "$r")" "1:1:$snapshot"
+
+  [[ $fault != conflict ]] || cp "$BASE/initcpio-merged" "$boot_script"
+  output=$(inst "$r" "$merge_src" --undo); rc=$?
+  ok "0007 $fault: retry restores the exact shipped bytes and removes both hooks" \
+    "$rc:$(cmp -s "$boot_script" "$BASE/initcpio-stock"; echo "$?"):$(find "$r/etc" "$r/usr/local" -type f | wc -l)" "0:0:0"
+done
+# Reinstalling the same package restores its bytes without changing the ownership baseline.
+inst "$r" "$merge_src" >/dev/null
+cp "$BASE/initcpio-stock" "$boot_script"
+output=$(PATH=$nogit inst "$r" "$merge_src" --undo); rc=$?
+ok "0007 restored by the package: undo succeeds without Git and leaves the stock bytes" \
+  "$rc:$(cmp -s "$boot_script" "$BASE/initcpio-stock"; echo "$?"):$(test ! -e "$r/usr/local/lib/omarchy-k114s/omarchy-patches" && echo removed)" \
+  "0:0:removed"
+
 # The hook runs the installed applier after the Omarchy package changes, never before.
 H=$L/03-k114s-omarchy-patches.hook
 ok "hook: Exec is the installed applier" "$(sed -n 's/^Exec = //p' "$H")" /usr/local/lib/omarchy-k114s/omarchy-patches-apply

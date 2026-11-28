@@ -18,6 +18,29 @@ sed -i 's/cm_enabled = true/cm_enabled = false/' "$M"; bash "$S" --check >/dev/n
 bash "$S" >/dev/null 2>&1; ok "install replaces an edited block, one copy" "$(grep -c 'cm_enabled = true' "$M") $(grep -c 'cm_enabled = false' "$M") $(grep -c 'k114s-dcp-colour begin' "$M")" "1 0 1"
 sed -i '/hl.monitor/s/or "dp3"/or "edid"/' "$M"; bash "$S" --check >/dev/null 2>&1; ok "a block with another cm preset is not 'installed'" $? 1
 bash "$S" >/dev/null 2>&1; ok "install puts the hdredid/dp3 rule back, one copy" "$(grep -c 'hl.monitor.*or "dp3"' "$M") $(grep -c 'hl.monitor.*or "edid"' "$M")" "1 0"
+mkdir "$BASE/failed-colour-read"
+REAL_AWK=$(command -v awk); export REAL_AWK
+cat > "$BASE/failed-colour-read/awk" <<'SH'
+#!/bin/bash
+for arg; do
+  if [[ $arg == *'!p { print }'* ]]; then
+    printf 'hl.monitor({\n'
+    exit 1
+  fi
+done
+exec "$REAL_AWK" "$@"
+SH
+chmod +x "$BASE/failed-colour-read/awk"
+sed 's/cm_enabled = true/cm_enabled = false/' "$M" > "$BASE/config-before-edit"
+for action in --install --undo; do
+  cp "$BASE/config-before-edit" "$M"
+  saved=$(sum "$M")
+  out=$(PATH="$BASE/failed-colour-read:$PATH" bash "$S" "$action" 2>&1)
+  ok "$action: partial read preserves the configuration and cleans up staging" "$? $(sum "$M") $(ls "$H" | wc -l)" "1 $saved 2"
+done
+cp "$BASE/config-before-edit" "$M"
+bash "$S" >/dev/null 2>&1
+ok "a healthy install after a failed read restores the complete block" "$? $(sum "$M")" "0 $s1"
 bash "$S" --undo >/dev/null 2>&1; ok "undo restores the original bytes" "$(sum "$M")" "$orig"
 out=$(bash "$S" --undo 2>&1); ok "undo twice is a no-op" "$? $(sum "$M")" "0 $orig"
 printf -- '-- rules\n-- k114s-dcp-colour begin (half-deleted)\nkeep = 1\n' > "$M"; d=$(sum "$M")

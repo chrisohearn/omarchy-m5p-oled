@@ -1,13 +1,13 @@
 #!/bin/bash
 # k114s-qemu-smoke: boot a built kernel Image in user-local QEMU (machine "virt", TCG) with a tiny
 # initramfs. This is an emulator test: it shows the Image boots, runs userspace and (mode
-# "modules") that every built module loads. It says nothing about the K114s hardware.
+# "modules") that the module workload ran. It says nothing about the K114s hardware.
 #
 # usage: k114s-qemu-smoke shell   OBJDIR          auto: boot, print the banner, power off (exit 0 on success)
 #        k114s-qemu-smoke console OBJDIR          interactive busybox shell on the serial console (Ctrl-A X quits)
 #        k114s-qemu-smoke modules OBJDIR [INIT]   install all modules into the initramfs and run INIT
-#                                                 (default: build/qemu-test-init of the integration repo,
-#                                                 path in K114S_QEMU_TEST_INIT) which modprobes each one
+#                                                 (defaults to K114S_QEMU_TEST_INIT). The shipped
+#                                                 build/qemu-test-init probes the installed .ko files.
 # OBJDIR is the kernel output directory (the O= of the build), e.g. ~/k114s-build/build/r1.
 # Environment: K114S_QEMU_ACCEL (default tcg; kvm is deliberately not the default on this machine),
 #              K114S_QEMU_MEM (default 2G shell/console, 6G modules), K114S_QEMU_TIMEOUT seconds.
@@ -51,11 +51,20 @@ INIT
   mem=${K114S_QEMU_MEM:-2G}; tmo=${K114S_QEMU_TIMEOUT:-300} ;;
 modules)
   init=${init_arg:-${K114S_QEMU_TEST_INIT:?set K114S_QEMU_TEST_INIT to build/qemu-test-init of the integration repo, or pass INIT}}
+  wrapper_path=$(realpath -- "${BASH_SOURCE[0]}")
+  shipped_init_ref=${wrapper_path%/*}/../qemu-test-init
+  install -m755 "$init" "$root/init"
+  # Compare the bytes the guest will run to the reference paired with this wrapper.
+  init_cmp_status=0
+  cmp -s -- "$root/init" "$shipped_init_ref" || init_cmp_status=$?
+  if (( init_cmp_status > 1 )); then
+    printf 'k114s-qemu-smoke: cannot compare staged init with %s\n' "$shipped_init_ref" >&2
+    exit 1
+  fi
   addbin bash modprobe sha256sum stat wc basename cat sleep uname cut grep mount
   ( cd "$(readlink -f "$O/source")" && kmake -s O="$O" INSTALL_MOD_PATH="$root/usr" INSTALL_MOD_STRIP=1 DEPMOD=/usr/bin/depmod modules_install ) >"$work/modinst.log" 2>&1 \
     || { tail -20 "$work/modinst.log" >&2; exit 1; }
   rm -f "$root/usr/lib/modules/$rel"/{build,source}
-  install -m755 "$init" "$root/init"
   mem=${K114S_QEMU_MEM:-6G}; tmo=${K114S_QEMU_TIMEOUT:-1800} ;;
 *) echo "unknown mode $mode" >&2; exit 2 ;;
 esac
@@ -77,5 +86,35 @@ set -e
 if (( serial_status[0] != 0 || serial_status[1] != 0 )); then
   printf 'k114s-qemu-smoke: QEMU/timeout exit=%s, tee exit=%s\n' "${serial_status[0]}" "${serial_status[1]}" >&2
 elif [[ $mode == shell ]]; then grep -a -q 'K114S-QEMU-SHELL end' "$log" && grep -a -q "release=$rel " "$log" && { echo "k114s-qemu-smoke: PASS (shell, $rel)"; exit 0; }
-else grep -a -q 'K114S-TEST end' "$log" && { echo "k114s-qemu-smoke: PASS (modules run completed; read the K114S-TEST lines above)"; exit 0; }; fi
+else
+  modules_complete=no
+  if (( init_cmp_status == 0 )); then
+    # The kernel can prefix each guest message with bracketed console metadata.
+    if LC_ALL=C awk -v release="$rel" '
+      { sub(/\r$/, ""); sub(/^(\[[^][]+\][[:blank:]]*)+/, "") }
+      /^K114S-TEST begin release=[^[:blank:]]+ version=/ {
+        release_matches = ($3 == "release=" release)
+        attempted = 0
+      }
+      release_matches && /^K114S-TEST modprobe ok=[0-9]+ failed=[0-9]+$/ {
+        attempted = (substr($3, 4) + substr($4, 8) > 0)
+      }
+      $0 == "K114S-TEST end" {
+        if (release_matches && attempted) completed = 1
+        release_matches = attempted = 0
+      }
+      END { exit !completed }
+    ' "$log"; then
+      modules_complete=yes
+    else
+      echo "k114s-qemu-smoke: expected a completed module report for $rel with at least one attempt" >&2
+    fi
+  elif grep -a -q 'K114S-TEST end' "$log"; then
+    modules_complete=yes
+  fi
+  if [[ $modules_complete == yes ]]; then
+    echo "k114s-qemu-smoke: PASS (modules run completed; read the K114S-TEST lines above)"
+    exit 0
+  fi
+fi
 echo "k114s-qemu-smoke: FAIL (serial log: $log)" >&2; [[ -n ${K114S_QEMU_LOG:-} ]] || cp "$log" "$B/logs/qemu-smoke-failed.log"; exit 1
