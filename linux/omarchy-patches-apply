@@ -64,14 +64,17 @@ for p in "${patches[@]}"; do
   if [[ -L $recovery || -e $recovery ]]; then
     say "$name: incomplete recovery recorded at $recovery; see docs/omarchy-patches.md"
     skipped+=("$name: incomplete recovery.")
+  elif ! files=$(patch_files "$p") || [[ -z $files ]]; then
+    say "$name: cannot read patch targets; nothing applied"
+    skipped+=("$name: cannot read patch targets.")
   elif is_in "$p"; then
-    if applied_here "$p"; then
+    if applied_here "$p" "$files"; then
       say "$name: in place"
     else
       say "$name: Omarchy ships this change itself now; retire the patch (docs/omarchy-patches.md)"
     fi
   elif fits "$p"; then
-    result=$(exact_patch "$p" fwd)
+    result=$(exact_patch "$p" fwd "$files")
     case $result in
       clean) say "$name: applied" ;;
       stuck\ *)
@@ -82,10 +85,10 @@ for p in "${patches[@]}"; do
         skipped+=("$name: failed while applying.") ;;
     esac
   else
-    result=$(three_way "$p" fwd write)
+    result=$(three_way "$p" fwd write "$files")
     case $result in
       noop)
-        if applied_here "$p"; then
+        if applied_here "$p" "$files"; then
           say "$name: in place (merged with this Omarchy build's changes)"
         else
           say "$name: Omarchy ships this change itself now; retire the patch (docs/omarchy-patches.md)"

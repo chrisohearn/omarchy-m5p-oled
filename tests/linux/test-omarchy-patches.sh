@@ -473,6 +473,37 @@ if [[ $(id -u) != 0 ]]; then
   ok "exact reverse retries from patched bytes" "$rc:$(exact_hash)" "0:$before"
 fi
 
+# The target list is inspected once. A short successful-looking prefix followed by a read error
+# must never authorize a partial write or cause undo to drop the patch and its ownership record.
+short_read=$BASE/short-patch-read; mkdir "$short_read"
+real_sed=$(command -v sed)
+cat > "$short_read/sed" <<'SH'
+#!/bin/bash
+if [[ $1 == -n && ${!#} == */omarchy-patches/0001-test.patch && $2 == s\#^+++* ]]; then
+  if [[ $FAIL_TARGET_READ == always || -e $TARGET_SCAN ]]; then
+    echo bin/omarchy-a
+    exit 2
+  fi
+  : > "$TARGET_SCAN"
+fi
+exec "$REAL_SED" "$@"
+SH
+chmod +x "$short_read/sed"
+r=$(mk); inst "$r" >/dev/null; orig "$r"; shipped "$r"
+out=$(PATH=$short_read:$PATH REAL_SED=$real_sed FAIL_TARGET_READ=always TARGET_SCAN=$BASE/scan apply "$r")
+ok "target-list read error: apply keeps all package bytes and reports the failure" \
+  "$?:$(sumof "$r"):$(grep -c 'cannot read patch targets' <<< "$out")" "0:$ORIG:1"
+scan=$BASE/apply-scan
+out=$(PATH=$short_read:$PATH REAL_SED=$real_sed FAIL_TARGET_READ=repeat TARGET_SCAN=$scan apply "$r")
+ok "apply uses the same verified list for writing and ownership" \
+  "$?:$(sumof "$r"):$(markers "$r"):$(grep -c ': applied' <<< "$out")" "0:$FIXED:0001-test.applied :1"
+out=$(PATH=$short_read:$PATH REAL_SED=$real_sed FAIL_TARGET_READ=always TARGET_SCAN=$BASE/scan inst "$r" "$SRC" --undo)
+ok "target-list read error: undo preserves both patched files and their ownership record" \
+  "$?:$(sumof "$r"):$(markers "$r"):$(grep -c 'cannot read patch targets' <<< "$out")" "1:$FIXED:0001-test.applied :1"
+scan=$BASE/undo-scan
+out=$(PATH=$short_read:$PATH REAL_SED=$real_sed FAIL_TARGET_READ=repeat TARGET_SCAN=$scan inst "$r" "$SRC" --undo)
+ok "undo uses its verified list to reverse every target" "$?:$(sumof "$r")" "0:$ORIG"
+
 # Without GNU patch: the hook writes nothing and says so; the installer refuses.
 nopatch=$BASE/nopatch; mkdir -p "$nopatch"
 for t in bash basename dirname cat cmp cut gzip zcat awk sed sort head id install mkdir rm sha256sum env tr; do ln -s "$(command -v $t)" "$nopatch/$t"; done
