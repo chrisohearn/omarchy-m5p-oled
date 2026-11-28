@@ -19,11 +19,21 @@ import json
 import os
 import shutil
 import sys
+import tempfile
 import time
 
 REVISION = "r2c"
 LINUX = ("linux-persist.sh", "update-boot-ctxr-k114s", "apply-holds", "hold-guard", "00-k114s-hold-guard.hook",
          "esp-space-guard", "01-k114s-esp-space.hook", "k114s-booted-esp", "k114s-edge-check", "README-linux.txt")
+SOURCES = (
+    "dts/t6050-k114s-common.dtsi",
+    "dts/t6050-k114s-r1.dts",
+    "dts/t6050-k114s-r1-gp1c.dts",
+    "dts/t6050-k114s-r1-wifi.dts",
+    "dts/t6050-k114s-trial1.dts",
+    "patches/linux/pr1568.patch",
+    "patches/linux/pr1830.patch",
+)
 
 
 def sha(path):
@@ -34,16 +44,15 @@ def sha(path):
     return digest.hexdigest()
 
 
-def main(repo, payload_dir, out):
-    if os.path.exists(out):
-        sys.exit("make-bundle: %s already exists; a bundle is never rebuilt in place" % out)
-    base = json.load(open(os.path.join(repo, "manifests", "payload-r1.json")))
-    for name, digest in sorted(base["payload"].items()):
-        if sha(os.path.join(payload_dir, name)) != digest:
-            sys.exit("make-bundle: payload file %s does not match manifests/payload-r1.json" % name)
+def assemble(repo, payload_dir, out):
+    with open(os.path.join(repo, "manifests", "payload-r1.json")) as stream:
+        base = json.load(stream)
     os.makedirs(os.path.join(out, "payload"))
-    for name in sorted(base["payload"]):
-        shutil.copyfile(os.path.join(payload_dir, name), os.path.join(out, "payload", name))
+    for name, digest in sorted(base["payload"].items()):
+        path = os.path.join(out, "payload", name)
+        shutil.copyfile(os.path.join(payload_dir, name), path)
+        if sha(path) != digest:
+            sys.exit("make-bundle: payload file %s does not match manifests/payload-r1.json" % name)
     shutil.copytree(os.path.join(repo, "macos", "tools"), os.path.join(out, "tools"),
                     ignore=shutil.ignore_patterns("__pycache__"))
     shutil.copy2(os.path.join(repo, "macos", "k114s-repair"), os.path.join(out, "k114s-repair"))
@@ -51,9 +60,8 @@ def main(repo, payload_dir, out):
     for name in LINUX:
         shutil.copy2(os.path.join(repo, "linux", name), os.path.join(out, "linux", name))
     os.makedirs(os.path.join(out, "src"))
-    for folder in ("dts", os.path.join("patches", "linux")):
-        for name in sorted(os.listdir(os.path.join(repo, folder))):
-            shutil.copy2(os.path.join(repo, folder, name), os.path.join(out, "src", name))
+    for source in SOURCES:
+        shutil.copy2(os.path.join(repo, source), os.path.join(out, "src", os.path.basename(source)))
     shutil.copy2(os.path.join(repo, "build", "kernel-build-scripts.txt"), os.path.join(out, "src", "build-scripts.txt"))
     shutil.copy2(os.path.join(repo, "docs", "bundle-" + REVISION + ".md"), os.path.join(out, "README.md"))
 
@@ -84,8 +92,35 @@ def main(repo, payload_dir, out):
             lines.append("%s  ./%s\n" % (sha(path), os.path.relpath(path, out)))
     with open(os.path.join(out, "SHA256SUMS"), "w") as stream:
         stream.writelines(lines)
-    shutil.copyfile(os.path.join(out, "manifest.json"), os.path.join(repo, "manifests", REVISION + ".json"))
-    print("make-bundle: %s (%d files); manifest copied to manifests/%s.json" % (out, len(lines) + 1, REVISION))
+    return len(lines) + 1
+
+
+def refuse_existing(out):
+    if os.path.lexists(out):
+        sys.exit("make-bundle: %s already exists; a bundle is never rebuilt in place" % out)
+
+
+def main(repo, payload_dir, out):
+    out = os.path.abspath(out)
+    refuse_existing(out)
+    parent = os.path.dirname(out)
+    os.makedirs(parent, exist_ok=True)
+    manifests = os.path.join(repo, "manifests")
+    release_manifest = os.path.join(manifests, REVISION + ".json")
+    with tempfile.TemporaryDirectory(prefix=".make-bundle-", dir=parent) as staging:
+        bundle = os.path.join(staging, "bundle")
+        count = assemble(repo, payload_dir, bundle)
+        with tempfile.TemporaryDirectory(prefix=".make-bundle-", dir=manifests) as manifest_staging:
+            staged_manifest = os.path.join(manifest_staging, REVISION + ".json")
+            shutil.copyfile(os.path.join(bundle, "manifest.json"), staged_manifest)
+            refuse_existing(out)
+            os.rename(bundle, out)
+            try:
+                os.replace(staged_manifest, release_manifest)
+            except OSError:
+                os.rename(out, bundle)
+                raise
+    print("make-bundle: %s (%d files); manifest copied to manifests/%s.json" % (out, count, REVISION))
 
 
 if __name__ == "__main__":

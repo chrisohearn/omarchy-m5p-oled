@@ -159,5 +159,13 @@ tracked per subsystem in the repository's `docs/matrix.md`.
 
 ## Sources
 
-Exact pins are in `manifest.json` (`sources`); the device tree sources, both upstream trackpad
-patches and the kernel build scripts are in `src/`.
+Exact pins are in `manifest.json` under `sources`. The flat `src/` directory carries the trial-1
+and r1 device trees used by r2c, their shared include, `pr1568.patch`, `pr1830.patch`, and
+`build-scripts.txt`.
+
+From a repository checkout, `python3 build/make-bundle.py REPO PAYLOAD_DIR OUT_DIR` assembles
+into a new output path. The builder writes `SHA256SUMS` before moving the complete bundle into
+place, then replaces `REPO/manifests/r2c.json`. A failed copy leaves the output path available
+for retry and preserves the prior manifest. Use a new revision for changes to a delivered bundle.
+
+Run `python3 tests/macos/test-make-bundle.py` to verify assembly and retry with synthetic inputs.
