@@ -58,19 +58,10 @@ if have wf-recorder && have ffprobe; then
     extra=(); [[ $mode == no-dmabuf ]] && extra=(--no-dmabuf)
     # -o and no stdin: with an external monitor wf-recorder would otherwise ask which output and wait.
     have omarchy-hyprland-monitor-focused && extra+=(-o "$(omarchy-hyprland-monitor-focused)")
-    # Reserve 124 for timeout itself, even if the recorder exits with that status.
-    timeout -s INT -k 5 5 bash -c '
-      "$@"
-      rc=$?
-      if [[ $rc -eq 124 ]]; then
-        echo "recorder exited with status 124" >&2
-        exit 1
-      fi
-      exit "$rc"
-    ' _ wf-recorder "${extra[@]}" -f "$tmp/$mode.mkv" -y >/dev/null 2>"$tmp/$mode.err" </dev/null
+    # Keep the recorder's finalization status after the planned SIGINT.
+    timeout --preserve-status -s INT -k 5 5 wf-recorder "${extra[@]}" -f "$tmp/$mode.mkv" -y >/dev/null 2>"$tmp/$mode.err" </dev/null
     rc=$?
-    # GNU timeout returns 124 after sending the planned interrupt. The clip must still probe successfully.
-    if [[ $rc -ne 0 && $rc -ne 124 ]]; then
+    if [[ $rc -ne 0 ]]; then
       bad "wf-recorder $mode: recording failed (exit $rc); stderr: $(head -c 200 "$tmp/$mode.err" | tr '\n' ' ')"
       continue
     fi

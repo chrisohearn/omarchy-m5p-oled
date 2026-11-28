@@ -18,7 +18,7 @@ mk() { # name; $2 = broken makes the --no-dmabuf path fail
   mkdir -p "$b" "$d/root/sys/class/drm/card0" "$d/root/sys/class/drm/renderD128" "$d/tmp"
   printf '#!/bin/sh\necho portal\n' >"$b/gpu-screen-recorder"
   printf '#!/bin/sh\necho iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGD4DwABBAEAwS2OUAAAAABJRU5ErkJggg== | base64 -d >"$1"\n' >"$b/grim"
-  printf '#!/bin/sh\nfor a; do [ "$a" = --no-dmabuf ] && nd=1; done\n[ "${nd:-}" = 1 ] && [ "%s" = broken ] && exit 1\nwhile [ $# -gt 0 ]; do [ "$1" = -f ] && echo clip >"$2"; shift; done\ncase "%s" in early-error) exit 1 ;; early-124) exit 124 ;; timed-out) trap "exit 0" INT; /bin/sleep 10 ;; killed) exit 137 ;; esac\n' "${2:-good}" "${2:-good}" >"$b/wf-recorder"
+  printf '#!/bin/sh\nfor a; do [ "$a" = --no-dmabuf ] && nd=1; done\n[ "${nd:-}" = 1 ] && [ "%s" = broken ] && exit 1\nwhile [ $# -gt 0 ]; do [ "$1" = -f ] && echo clip >"$2"; shift; done\ncase "%s" in early-error) exit 1 ;; early-124) exit 124 ;; timed-out) trap "exit 0" INT; /bin/sleep 10 ;; deadline-error) trap "exit 1" INT; /bin/sleep 10 ;; killed) exit 137 ;; esac\n' "${2:-good}" "${2:-good}" >"$b/wf-recorder"
   printf '#!/bin/sh\nfor l; do :; done\n[ -s "$l" ] && echo h264,3024,1986\n' >"$b/ffprobe"
   chmod +x "$b"/*
 }
@@ -35,12 +35,17 @@ for fault in early-error early-124 killed; do
 done
 mk deadline timed-out
 # Use a real timer and signal, with shorter deadlines for the fixture.
-printf '#!/bin/sh\nif [ "$1" = -s ]; then shift 5; exec "%s/timeout" -s INT -k 1 0.2 "$@"; fi\nexec "%s/timeout" "$@"\n' \
+printf '#!/bin/sh\nif [ "$1" = --preserve-status ]; then flag=$1; shift; fi\nif [ "$1" = -s ]; then shift 5; exec "%s/timeout" ${flag:-} -s INT -k 1 0.2 "$@"; fi\nexec "%s/timeout" "$@"\n' \
   "$basics" "$basics" >"$t/deadline/bin/timeout"
 chmod +x "$t/deadline/bin/timeout"
 run deadline
 [[ $rc -eq 0 && $out == *"PASS wf-recorder default"* && $out == *"PASS wf-recorder no-dmabuf"* ]] &&
   ok "planned deadline with a readable clip passes" || bad "deadline: $out rc=$rc"
+mk deadline-error deadline-error
+cp "$t/deadline/bin/timeout" "$t/deadline-error/bin/timeout"
+run deadline-error
+[[ $rc -eq 1 && $out == *"FAIL wf-recorder default"* && $out == *"FAIL wf-recorder no-dmabuf"* ]] &&
+  ok "planned interrupt preserves a recorder finalization error" || bad "deadline-error: $out rc=$rc"
 mk b broken; run b
 [[ $out == *"FAIL wf-recorder no-dmabuf"* && $rc -eq 1 ]] && ok "failing --no-dmabuf path is a FAIL, exit 1" || bad "broken: $out rc=$rc"
 rm "$t/b/bin/grim" "$t/b/bin/ffprobe"; run b
