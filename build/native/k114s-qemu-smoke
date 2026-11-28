@@ -51,16 +51,20 @@ INIT
   mem=${K114S_QEMU_MEM:-2G}; tmo=${K114S_QEMU_TIMEOUT:-300} ;;
 modules)
   init=${init_arg:-${K114S_QEMU_TEST_INIT:?set K114S_QEMU_TEST_INIT to build/qemu-test-init of the integration repo, or pass INIT}}
+  wrapper_path=$(realpath -- "${BASH_SOURCE[0]}")
+  shipped_init_ref=${wrapper_path%/*}/../qemu-test-init
+  install -m755 "$init" "$root/init"
+  # Compare the bytes the guest will run to the reference paired with this wrapper.
+  init_cmp_status=0
+  cmp -s -- "$root/init" "$shipped_init_ref" || init_cmp_status=$?
+  if (( init_cmp_status > 1 )); then
+    printf 'k114s-qemu-smoke: cannot compare staged init with %s\n' "$shipped_init_ref" >&2
+    exit 1
+  fi
   addbin bash modprobe sha256sum stat wc basename cat sleep uname cut grep mount
   ( cd "$(readlink -f "$O/source")" && kmake -s O="$O" INSTALL_MOD_PATH="$root/usr" INSTALL_MOD_STRIP=1 DEPMOD=/usr/bin/depmod modules_install ) >"$work/modinst.log" 2>&1 \
     || { tail -20 "$work/modinst.log" >&2; exit 1; }
   rm -f "$root/usr/lib/modules/$rel"/{build,source}
-  install -m755 "$init" "$root/init"
-  # Recognize the staged script by its header, even when a copy has been renamed.
-  shipped_init=no
-  if grep -Fxq '# QEMU-only test init for the K114s repair UKI: reports through the kernel log, then powers off.' "$root/init"; then
-    shipped_init=yes
-  fi
   mem=${K114S_QEMU_MEM:-6G}; tmo=${K114S_QEMU_TIMEOUT:-1800} ;;
 *) echo "unknown mode $mode" >&2; exit 2 ;;
 esac
@@ -84,7 +88,7 @@ if (( serial_status[0] != 0 || serial_status[1] != 0 )); then
 elif [[ $mode == shell ]]; then grep -a -q 'K114S-QEMU-SHELL end' "$log" && grep -a -q "release=$rel " "$log" && { echo "k114s-qemu-smoke: PASS (shell, $rel)"; exit 0; }
 else
   modules_complete=no
-  if [[ $shipped_init == yes ]]; then
+  if (( init_cmp_status == 0 )); then
     # The kernel can prefix each guest message with bracketed console metadata.
     if LC_ALL=C awk -v release="$rel" '
       { sub(/\r$/, ""); sub(/^(\[[^][]+\][[:blank:]]*)+/, "") }

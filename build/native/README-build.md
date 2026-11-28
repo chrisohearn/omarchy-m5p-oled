@@ -174,7 +174,9 @@ record the serial log. Shell mode checks the guest release and completion marker
 mode with the shipped `build/qemu-test-init` checks that `K114S-TEST begin` reports the release
 in `OBJDIR/include/config/kernel.release`, the `K114S-TEST modprobe` summary records at least
 one attempt, and `K114S-TEST end` appears. Both successful and failed loads count as attempts.
-Read the serial report for individual module failures.
+Read the serial report for individual module failures. The wrapper compares the staged init
+byte for byte with the shipped script, so a renamed copy gets the same checks.
+`build/native/setup.sh` installs the reference as `$B/qemu-test-init` for the installed wrapper.
 
 For a custom workload, pass `k114s-qemu-smoke modules OBJDIR INIT` or set
 `K114S_QEMU_TEST_INIT` to your script. The wrapper checks for `K114S-TEST end` to report

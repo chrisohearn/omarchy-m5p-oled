@@ -11,13 +11,19 @@ mkdir -p "$fixture"/{bin,logs,custom} "$obj"/{arch/arm64/boot,include/config,sou
 printf 'synthetic image\n' > "$obj/arch/arm64/boot/Image"
 printf '7.3.0-fixture\n' > "$obj/include/config/kernel.release"
 cp "$repo/build/native/k114s-qemu-smoke" "$fixture/bin/"
+cp "$repo/build/qemu-test-init" "$fixture/qemu-test-init"
+wrapper=$fixture/bin/k114s-qemu-smoke
 shipped_init=$fixture/module-probe
 cp "$repo/build/qemu-test-init" "$shipped_init"
+env_init=$shipped_init
 custom_init=$fixture/custom/qemu-test-init
 cat > "$custom_init" <<'INIT'
 #!/usr/bin/bash
 echo 'K114S-TEST end' > /dev/kmsg
 INIT
+derived_init=$fixture/custom/derived-init
+head -n 2 "$repo/build/qemu-test-init" > "$derived_init"
+tail -n +2 "$custom_init" >> "$derived_init"
 cat > "$fixture/env.sh" <<'ENV'
 B=$K114S_BUILD_ROOT
 kmake() { :; }
@@ -56,10 +62,10 @@ check() {
   fi
 
   PATH="$fixture/bin:$PATH" TMPDIR="$fixture" K114S_BUILD_ROOT="$fixture" \
-    K114S_QEMU_TIMEOUT=2 K114S_QEMU_LOG="$log_override" K114S_QEMU_TEST_INIT="$shipped_init" \
+    K114S_QEMU_TIMEOUT=2 K114S_QEMU_LOG="$log_override" K114S_QEMU_TEST_INIT="$env_init" \
     SMOKE_QEMU_EXIT="$qemu_exit" SMOKE_SERIAL="$serial" SMOKE_TEE_EXIT="$tee_exit" \
-    SMOKE_INIT="${init_arg:-$shipped_init}" \
-    "$fixture/bin/k114s-qemu-smoke" modules "$obj" "$init_arg" > "$output" 2>&1 || status=$?
+    SMOKE_INIT="${init_arg:-$env_init}" \
+    "$wrapper" modules "$obj" "$init_arg" > "$output" 2>&1 || status=$?
 
   if [[ $status != "$expected" ]]; then
     cat "$output" >&2
@@ -95,6 +101,9 @@ check wrong-release 0 1 "${complete/7.3.0-fixture/7x3x0-fixture}"
 check zero-attempts 0 1 "$begin"$'\nK114S-TEST modprobe ok=0 failed=0\n'"$end"
 check end-only-shipped 0 1 "$end"
 check end-only-custom 0 0 "$end" 0 "$custom_init"
+env_init="$derived_init" check end-only-derived-custom 0 0 "$end"
+env_init="$derived_init" check end-only-explicit-shipped 0 1 "$end" 0 "$shipped_init"
+wrapper="$repo/build/native/k114s-qemu-smoke" check end-only-source-shipped 0 1 "$end"
 
 grep -Fq "$summary" "$fixture/success.out"
 grep -Fq "$failed" "$fixture/success.out"
