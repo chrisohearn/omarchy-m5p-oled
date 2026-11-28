@@ -9,7 +9,7 @@
 #   --wait SECONDS      the gap between the two GPU mailbox samples (default 10)
 #   --hypr              also read Hyprland's monitors (run it as the desktop user, in the session)
 #   --vrr on|off        published only: whether this boot offers VRR (D6: fw27_panel_vrr Y and vrr_capable 1); default off
-#   --floor             published only: this boot carries the brightness build (D5: the floor line in the kernel log, apple,min-brightness 10)
+#   --floor             published only: require a readable kernel log with the 10-nit floor line and apple,min-brightness 10 in the tree
 # Root makes the kernel-log lines complete (dmesg is root-only here); the rest needs none.
 # It never prints the kernel command line: every kernel-log line it shows has passed a filter that drops it.
 # Test hooks: K114S_DT K114S_SYS K114S_DEV K114S_DMESG_FILE K114S_INTERRUPTS K114S_HYPRCTL K114S_SYSTEMCTL K114S_BACKLIGHT_STATE K114S_MODETEST
@@ -70,6 +70,9 @@ elif [ "$expect" = published ]; then
   [ "$(prop "$dcp/apple,firmware-uuid")" = "$K116S_IMAGE" ] && ok "$dcp apple,firmware-uuid $K116S_IMAGE" || bad "$dcp apple,firmware-uuid is '$(prop "$dcp/apple,firmware-uuid")'"
   compat=$(od -An -tu4 --endian=big "$DT/$dcp/apple,firmware-compat" 2>/dev/null | tr -s ' ' | sed 's/^ //; s/ $//')
   [ "$compat" = "27 2 0" ] && ok "$dcp apple,firmware-compat 27 2 0" || bad "$dcp apple,firmware-compat is '$compat'"
+  if [ "$floor" = 1 ]; then
+    [ "$(od -An -tu4 --endian=big "$DT/$dcp/panel/apple,min-brightness" 2>/dev/null | tr -d ' ')" = 10 ] && ok "$dcp/panel apple,min-brightness 10" || bad "$dcp/panel apple,min-brightness is not 10 (not the brightness tree)"
+  fi
 else
   [ "$(st "$dcp")" = disabled ] && ok "$dcp: disabled" || bad "$dcp is $(st "$dcp"), not disabled"
   ds=$(st display-subsystem)
@@ -114,8 +117,17 @@ esac
 ls "$BLSTATE" 2>/dev/null | grep -q apple-panel-bl && info "a saved systemd-backlight level exists for apple-panel-bl" || ok "no saved systemd-backlight level for apple-panel-bl"
 
 # 4. the kernel log: crashes are BAD, the bring-up lines are shown (filtered)
-if [ -n "${K114S_DMESG_FILE:-}" ]; then klog=$(cat "$K114S_DMESG_FILE"); else klog=$(dmesg 2>/dev/null); fi
-if [ -z "$klog" ]; then info "the kernel log is root-only: run this with sudo for those lines"
+if [ -n "${K114S_DMESG_FILE:-}" ]; then
+  klog=$(cat "$K114S_DMESG_FILE" 2>/dev/null) || klog=
+else
+  klog=$(dmesg 2>/dev/null) || klog=
+fi
+if [ -z "$klog" ]; then
+  if [ "$expect" = published ] && [ "$floor" = 1 ]; then
+    bad "kernel log: --floor requires a readable, nonempty kernel log"
+  else
+    info "the kernel log is root-only: run this with sudo for those lines"
+  fi
 else
   crash=$(printf '%s\n' "$klog" | nocmd | grep -E 'DCP has crashed|co-processor has crashed|DCP_FIRMWARE_UNKNOWN|present dropped|SError|Oops|BUG:|Unable to handle' | head -5)
   [ -z "$crash" ] && ok "kernel log: no DCP or RTKit crash, SError, Oops or BUG" || bad "kernel log: $crash"
@@ -127,7 +139,6 @@ else
       printf '%s\n' "$klog" | grep -q 'brightness requests below 10 nits are raised to 10 nits' && ok "kernel: brightness requests below 10 nits are raised to 10 nits (the floor, patch 0006)" || bad "kernel: no 'brightness requests below 10 nits are raised to 10 nits' line (not the brightness build or tree)"
       printf '%s\n' "$klog" | grep -q 'brightness floor .* ignored' && bad "kernel: the brightness floor was dropped after probe"
       printf '%s\n' "$klog" | grep -q 'unqualified IOMFB callback 590' && bad "kernel: unqualified IOMFB callback 590 (brightness 0003 is the first patch to drop)"
-      [ "$(od -An -tu4 --endian=big "$DT/$dcp/panel/apple,min-brightness" 2>/dev/null | tr -d ' ')" = 10 ] && ok "$dcp/panel apple,min-brightness 10" || bad "$dcp/panel apple,min-brightness is not 10 (not the brightness tree)"
     fi
   fi
 fi
