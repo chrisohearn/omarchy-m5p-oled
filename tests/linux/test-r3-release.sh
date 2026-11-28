@@ -223,7 +223,9 @@ set -euo pipefail
 db=$K114S_ROOT/var/lib/pacman/local/linux-aurora-7.3.0.aurora17.v272-4
 sed -i 's/^7\.3\.0\.aurora17\.v272-4$/7.4.4.aurora18-1/' "$db/desc"
 mv "$db" "${db%-7.3.0.aurora17.v272-4}-7.4.4.aurora18-1"
-bsdtar -xOf "${!#}" usr/lib/modules/7.4.4-1-ARCH/vmlinuz > "$K114S_ROOT/boot/efi/EFI/Linux/omarchy_linux-aurora.efi"
+bsdtar -xf "${!#}" -C "$K114S_ROOT" usr/lib/modules/7.4.4-1-ARCH/vmlinuz
+python3 -I "$ADOPT_UKI_MAKER" "$K114S_ROOT/usr/lib/modules/7.4.4-1-ARCH/vmlinuz" \
+  7.4.4-1-ARCH "$K114S_ROOT/boot/efi/EFI/Linux/omarchy_linux-aurora.efi"
 STUB
   chmod +x "$BASE/adopt-pacman"
   pkg_tree=$(mktemp -d "$BASE/adopt.XXXXXX")
@@ -240,19 +242,19 @@ STUB
   sed -i 's/^default_entry: 1$/default_entry: 3/' "$menu"
   run "$r" k114s-release mark-known-good >/dev/null
   before_menu=$(sum "$menu"); before_image=$(sum "$esp/$std_rel"); before_known=$(sum "$release/known-good")
-  out=$(PACMAN_STUB=$BASE/adopt-pacman menu_write_failure "$r" adopt "$adopt_pkg")
+  out=$(ADOPT_UKI_MAKER=$T/mkuki.py PACMAN_STUB=$BASE/adopt-pacman menu_write_failure "$r" adopt "$adopt_pkg")
   ok "adopt: the replacement default sync fails before the package transaction" \
     "$? $(grep -c 'injected replacement menu sync failure' <<<"$out") $(test -d "$r/var/lib/pacman/local/linux-aurora-7.3.0.aurora17.v272-4"; status) $(test -e "$release/trial"; status)" "1 1 0 1"
   ok "adopt: a menu sync failure preserves the live menu, proven UKI and known-good record" \
     "$(sum "$menu") $(sum "$esp/$std_rel") $(sum "$release/known-good") $(test -e "$esp/$copy_rel"; status) $(test -e "$menu.k114s-new"; status)" \
     "$before_menu $before_image $before_known 1 1"
-  out=$(PACMAN_STUB=$BASE/adopt-pacman run "$r" k114s-release adopt "$adopt_pkg")
+  out=$(ADOPT_UKI_MAKER=$T/mkuki.py PACMAN_STUB=$BASE/adopt-pacman run "$r" k114s-release adopt "$adopt_pkg")
   ok "adopt: retry puts the preserved image first and sets it as the default" \
     "$? $(grep -m1 '^/' "$menu") $(grep -c -F "path: boot():/$copy_rel" "$menu") $(sed -n 's/^default_entry: //p' "$menu") $(sum "$esp/$copy_rel") $(known "$r" uki)" \
     "0 /Omarchy K114s known-good 1 1 $before_image $copy_rel"
   ok "adopt: retry leaves the rebuilt standard UKI on trial" \
     "$(sum "$esp/$std_rel") $(awk '$1 == "uki" { print $2 }' "$release/trial" 2>/dev/null)" \
-    "$(sum "$pkg_tree/usr/lib/modules/7.4.4-1-ARCH/vmlinuz") $std_rel"
+    "$(awk '$1 == "uki_sha256" { print $2 }' "$release/trial" 2>/dev/null) $std_rel"
 fi
 
 # The menu is already safe if a later failure interrupts retirement.

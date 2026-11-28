@@ -63,6 +63,7 @@ HERE=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 STATE=$VAR/release
 KNOWN=$STATE/known-good
 TRIAL=$STATE/trial
+PENDING_UKI=$STATE/pending-uki  # installed packages, awaiting UKI and menu validation
 FROZEN=$ETC/stage2-frozen
 KEEP_MODULES=$ETC/keep-modules
 GPU_TRIAL=$STATE/gpu-trial          # the GPU stack installed from the channel, until a later boot shows a desktop
@@ -150,12 +151,12 @@ known_good_ok() { # is the proven chain recorded, intact and the one running? se
   [[ $(sum "$ESP/$STAGE2_REL") == "$(known_configured)" ]] || { why="$STAGE2_REL (the configured Stage 2, what the loader falls back to) is not the file recorded with the proven chain"; return 1; }
   [[ $(booted_stage2_sum) == "$(kv "$KNOWN" stage2_sha256)" ]] ||
     { why="this boot did not come through the proven Stage 2 ($(known_stage2)); it came through $(booted_stage2)"; return 1; }
-  [[ $(booted_uki) == "$uki" ]] || { why="this boot did not come from the proven boot image ($uki)"; return 1; }
+  [[ $(booted_uki) == "$uki" || $(booted_uki) == "${1:-$uki}" ]] || { why="this boot did not come from the proven boot image ($uki)"; return 1; }
 }
 cmd_mark_known_good() {
   local uki banner
   esp_is_mounted || die "nothing is mounted at $ESP"
-  [[ ! -f $TRIAL ]] || die "a trial is in progress; finish or abandon it first"
+  [[ ! -f $TRIAL && ! -f $PENDING_UKI ]] || die "a trial or UKI release is in progress; finish or abandon it first"
   uki=$(booted_uki)
   [[ -n $uki && -f $ESP/$uki ]] || die "cannot tell which boot image this boot came from (no StubImageIdentifier), so nothing is recorded"
   banner=0; image_is_running "$ESP/$uki" || banner=$?
@@ -336,10 +337,188 @@ limine_add_known_good() { # CONF FROM_REL NEW_REL: a first, top-level entry for 
     return 1
   fi
 }
+# Read the standard systemd-stub PE sections. An arbitrary banner or a .uname string by
+# itself cannot establish that the UKI actually embeds the installed kernel.
+uki_matches_kernel() { # UKI VMLINUZ RELEASE
+  python3 -I - "$@" <<'PYUKI'
+import mmap
+import struct
+import sys
+
+def matches(image, kernel, release):
+    if image[:2] != b"MZ":
+        return False
+    pe, = struct.unpack_from("<I", image, 0x3c)
+    if image[pe:pe + 4] != b"PE\0\0":
+        return False
+    count, = struct.unpack_from("<H", image, pe + 6)
+    opt_size, magic = struct.unpack_from("<H2xH", image, pe + 20)
+    table = pe + 24 + opt_size
+    if magic != 0x20b or table + 40 * count > len(image):
+        return False
+    sections = {}
+    for offset in range(table, table + 40 * count, 40):
+        name, size, _, raw_size, start = struct.unpack_from("<8sIIII", image, offset)
+        name = name.rstrip(b"\0")
+        if name not in (b".linux", b".uname", b".initrd"):
+            continue
+        if name in sections or not (0 < size <= raw_size and table + 40 * count <= start <= len(image) - raw_size):
+            return False
+        sections[name] = (start, size)
+    if set(sections) != {b".linux", b".uname", b".initrd"}:
+        return False
+    start, size = sections[b".uname"]
+    if image[start:start + size].rstrip(b"\0") != release.encode():
+        return False
+    start, size = sections[b".linux"]
+    with open(kernel, "rb") as f, memoryview(image) as data:
+        for offset in range(start, start + size, 1048576):
+            end = min(offset + 1048576, start + size)
+            if data[offset:end] != f.read(end - offset):
+                return False
+        return not f.read(1)
+
+try:
+    with open(sys.argv[1], "rb") as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as image:
+        sys.exit(0 if matches(image, sys.argv[2], sys.argv[3]) else 1)
+except (OSError, ValueError, struct.error):
+    sys.exit(1)
+PYUKI
+}
+uki_menu_entry() { # CONF REL: one EFI entry for the exact path on this ESP, with a valid hash if present
+  local entry index hash
+  entry=$(awk -v want="boot():/$2" '
+    /^[[:space:]]*\// { n++ }
+    tolower($1) == "protocol:" { protocol[n] = tolower($2) }
+    tolower($1) == "path:" {
+      paths[n]++
+      len = split($2, parts, "#")
+      if (parts[1] == want) {
+        hits++
+        index_found = n
+        hash = (len == 2 ? tolower(parts[2]) : "-")
+        if (len > 2 || (len == 2 && hash !~ /^[[:xdigit:]]+$/)) bad = 1
+      }
+    }
+    END { if (!bad && hits == 1 && index_found && paths[index_found] == 1 && protocol[index_found] == "efi") print index_found, hash }
+  ' "$1") || return 1
+  read -r index hash <<< "$entry"
+  [[ -n $index && ( $hash == - || ( $hash =~ ^[0-9a-f]{128}$ && $hash == "$(b2sum "$ESP/$2" | cut -d" " -f1)" ) ) ]] || return 1
+  echo "$index"
+}
+publish_uki_record() { # DEST LINE...: write the complete record before replacing its destination
+  local dest=$1
+  shift
+  printf '%s\n' "$@" > "$dest.new" &&
+    sync "$dest.new" &&
+    mv -fT -- "$dest.new" "$dest" &&
+    sync "$STATE"
+}
+clear_published_uki_stage() {
+  # Keep the recovery record until the active trial's directory entry has synced.
+  sync "$STATE" && rm -f -- "$PENDING_UKI"
+}
+uki_stage_published() { # the pending record is redundant only for its own published UKI trial
+  [[ -f $PENDING_UKI && -f $TRIAL && $(kv "$TRIAL" kind) == uki && -n $(kv "$TRIAL" id) &&
+     $(kv "$TRIAL" id) == "$(kv "$PENDING_UKI" id)" ]]
+}
+rollback_package_archive() { # DIR PACKAGE: use the same archive for validation and abandon
+  local archive
+  for archive in "$1/packages/$2"-*.pkg.tar.zst; do
+    [[ -f $archive ]] || continue
+    printf '%s\n' "$archive"
+    return 0
+  done
+  return 1
+}
+uki_rollback_ok() { # RECORD: the original manifest validates the files and covers every required archive
+  local dir packages pkg archive
+  dir=$(kv "$1" rollback); packages=$(kv "$1" packages)
+  [[ -n $packages && -d $dir && -s $dir/SHA256SUMS ]] || return 1
+  for pkg in $packages; do
+    archive=$(rollback_package_archive "$dir" "$pkg") && [[ -s $archive ]] &&
+      awk -v path="packages/${archive##*/}" '$2 == path || $2 == "./" path { found = 1 } END { exit !found }' "$dir/SHA256SUMS" ||
+      return 1
+  done
+  (cd -- "$dir" && sha256sum --strict --status -c SHA256SUMS)
+}
+uki_rollback_problem() {
+  printf 'rollback set %s is unavailable or failed verification. Restore the original set at that path before retrying.' "$1"
+}
+uki_package_versions_ok() { # RECORD: check every package in the record, setting $why on failure
+  local packages pkg version
+  packages=$(kv "$1" packages)
+  [[ -n $packages ]] || { why="the UKI record has no packages"; return 1; }
+  for pkg in $packages; do
+    version=$(awk -v pkg="$pkg" '$1 == "package_version" && $2 == pkg {
+      count++; if (NF == 3) version = $3
+    } END { if (count == 1) print version }' "$1") && [[ -n $version ]] || { why="the UKI record has no exact version for $pkg"; return 1; }
+    [[ $(installed_version "$pkg") == "$version" ]] || { why="$pkg is no longer at $version"; return 1; }
+  done
+}
+pending_uki_matches() { # exact package set, independent of CLI argument order
+  [[ $(printf '%s\n' "$@" | LC_ALL=C sort -u) == "$(kv "$PENDING_UKI" packages | tr ' ' '\n' | LC_ALL=C sort -u)" ]]
+}
+pending_uki_note() {
+  local dir
+  dir=$(kv "$PENDING_UKI" rollback)
+  note "UKI staging pending: $*. Keep the proven entry. See $dir/pacman.log; rollback: sudo k114s-release abandon"
+}
+finish_uki_stage() { # caller holds the boot partition lock
+  local conf std rel index known_index image_hash alias= dir record
+  conf=$(limine_conf); std=$(kv "$PENDING_UKI" uki); rel=$(kv "$PENDING_UKI" kernel_release)
+  dir=$(kv "$PENDING_UKI" rollback)
+  if [[ $(boot_id) == "$(kv "$PENDING_UKI" boot_id)" ]]; then alias=$(kv "$PENDING_UKI" booted_uki); fi
+  known_good_ok "$alias" || { pending_uki_note "$why"; return 0; }
+  [[ $(kv "$KNOWN" uki) == "$(kv "$PENDING_UKI" known_uki)" &&
+     $(kv "$KNOWN" uki_sha256) == "$(kv "$PENDING_UKI" known_uki_sha256)" &&
+     $(kv "$KNOWN" stage2_sha256) == "$(kv "$PENDING_UKI" stage2_sha256)" &&
+     $(known_configured) == "$(kv "$PENDING_UKI" configured_stage2_sha256)" ]] ||
+    { pending_uki_note "the proven boot chain record changed"; return 0; }
+  if [[ $(kv "$PENDING_UKI" keep_modules) =~ ^(1|yes)$ && ! -d $ROOT/usr/lib/modules/$(kv "$PENDING_UKI" old_release)/kernel ]]; then
+    pending_uki_note "the proven kernel's modules are missing; restore them from $dir (extras.tar)"; return 0
+  fi
+  [[ ! -e $ENTRY_TRIAL ]] || { pending_uki_note "another boot-menu trial is in progress"; return 0; }
+  known_index=$(uki_menu_entry "$conf" "$(kv "$KNOWN" uki)") &&
+    { [[ $(limine_default_index "$conf") == "$known_index" ]] || limine_set_default "$conf" "$known_index"; } ||
+    { pending_uki_note "could not establish the proven entry as the default"; return 0; }
+  uki_package_versions_ok "$PENDING_UKI" || { pending_uki_note "$why"; return 0; }
+  uki_rollback_ok "$PENDING_UKI" ||
+    { note "UKI staging pending: $(uki_rollback_problem "$dir") Keep the proven entry."; return 0; }
+  image_hash=$(sum "$ESP/$std") || image_hash=
+  if [[ ! $rel =~ ^[A-Za-z0-9._+-]+$ || -z $image_hash || $image_hash == "$(sum "$dir/esp/$std" || true)" ]] ||
+      ! uki_matches_kernel "$ESP/$std" "$ROOT/usr/lib/modules/$rel/vmlinuz" "$rel" ||
+      ! index=$(uki_menu_entry "$conf" "$std"); then
+    pending_uki_note "$std lacks a verified rebuild for ${rel:-the installed kernel} and a matching EFI menu entry"
+    note "Fix the rebuild error, then run sudo limine-mkinitcpio linux-aurora and sudo k114s-release release $(kv "$PENDING_UKI" packages)"
+    return 0
+  fi
+  if ! { record=$(grep -Ev '^(started|boot_id) ' "$PENDING_UKI") &&
+         publish_uki_record "$TRIAL" "$record" "started $(now)" "boot_id $(boot_id)" \
+           "uki_sha256 $image_hash" "kernel $(image_version "$ESP/$std")"; }; then
+    pending_uki_note "could not publish the active trial record. Fix the write error and retry"
+    return 0
+  fi
+  if ! clear_published_uki_stage; then
+    pending_uki_note "could not clear the pending record after saving the trial. Fix the write error and retry"
+    return 0
+  fi
+  note "$(kv "$TRIAL" packages) installed as an ADDITIONAL boot entry (entry $index, \"$(limine_title_of "$conf" "$index")\"). The proven entry is still the default. To try it: restart and choose that entry in the boot menu. Nothing old is removed until it has booted"
+}
+resume_uki_stage() {
+  esp_is_mounted || { pending_uki_note "nothing is mounted at $ESP"; return 0; }
+  boot_lock soft || { pending_uki_note "the boot partition is busy; try again"; return 0; }
+  finish_uki_stage
+}
 stage_boot() { # stage_boot PKG...: verdict fixed, classes boot-uki / boot-stage2
-  local packages=("$@") package class uki_pkgs=() real want file new_kver= vmlinuz_size=0 std known_uki preserve=0 drop=0
+  local packages=("$@") package class uki_pkgs=() package_versions=() real want file new_kver= vmlinuz_size=0 std known_uki preserve=0 drop=0
   local estimate existing need free boot ctxr margin id dir conf index copy
   if [[ -f $TRIAL ]]; then note "boot-chain release waits: a trial is in progress ($(kv "$TRIAL" packages))"; return 0; fi
+  if [[ -f $PENDING_UKI ]]; then
+    if pending_uki_matches "${packages[@]}"; then resume_uki_stage
+    else pending_uki_note "finish or abandon the earlier release first"; fi
+    return 0
+  fi
   if [[ -e $ENTRY_TRIAL ]]; then note "boot-chain release waits: a boot-menu trial of someone else is under way ($ENTRY_TRIAL)"; return 0; fi
   esp_is_mounted || { note "boot-chain release waits: nothing is mounted at $ESP"; return 0; }
   boot_lock
@@ -349,6 +528,7 @@ stage_boot() { # stage_boot PKG...: verdict fixed, classes boot-uki / boot-stage
   fi
   for package in "${packages[@]}"; do
     want=${PLAN_VERSION[$package]:-}
+    package_versions+=("package_version $package $want")
     if [[ $PLAN_SOURCE == channel ]]; then
       real=$(real_version "$package")
       [[ $real == "$want" ]] || { note "$package: the check passed $want, but pacman's own lists offer ${real:-nothing}; boot-chain release waits (run omarchy update first)"; return 0; }
@@ -401,12 +581,42 @@ stage_boot() { # stage_boot PKG...: verdict fixed, classes boot-uki / boot-stage
   [[ $(sum "$dir/esp/$known_uki") == "$(kv "$KNOWN" uki_sha256)" && $(sum "$dir/esp/$(known_stage2)") == "$(kv "$KNOWN" stage2_sha256)" &&
      $(sum "$dir/esp/$STAGE2_REL") == "$(known_configured)" ]] ||
     { note "${packages[*]}: the rollback set does not hold the proven boot files; left held"; return 0; }
+  local old_rel mods=$ROOT/usr/lib/modules had_mods=0 trial_known_uki=$known_uki
+  old_rel=$(running_release)
+  [[ ! -d $mods/$old_rel/kernel ]] || had_mods=1
+  if ((preserve)); then trial_known_uki=${std%.efi}-known-good.efi; fi
+  if (("${#uki_pkgs[@]}")); then
+    if [[ -z $new_kver ]]; then
+      # Firmware or tooling changes rebuild the currently installed linux-aurora.
+      new_kver=$(run_pacman -Qlq linux-aurora 2>/dev/null |
+        sed -n 's#^/\?usr/lib/modules/\([^/]*\)/vmlinuz$#\1#p') || new_kver=
+    fi
+    # Make the recovery set and its pending record durable before pacman can advance.
+    if ! sync -f "$dir" || ! publish_uki_record "$PENDING_UKI" "id $id" "kind uki" "packages ${packages[*]}" "${package_versions[@]}" \
+        "uki $std" "kernel_release $new_kver" "known_uki $trial_known_uki" \
+        "known_uki_sha256 $(kv "$KNOWN" uki_sha256)" "booted_uki $(booted_uki)" \
+        "stage2 $(known_stage2)" "stage2_sha256 $(kv "$KNOWN" stage2_sha256)" "configured_stage2_sha256 $(known_configured)" \
+        "old_release $old_rel" "keep_modules $had_mods" "source $PLAN_SOURCE" "rollback $dir" "boot_id $(boot_id)"; then
+      note "UKI staging waits: could not save the pending record before the package transaction. Recovery set: $dir"
+      return 0
+    fi
+  fi
   if ((preserve)); then
     # The proven image is the one the package's hooks rewrite: keep it under its own name and entry first.
-    copy=${std%.efi}-known-good.efi
-    cp "$ESP/$known_uki" "$ESP/$copy.k114s-new" && sync "$ESP/$copy.k114s-new" && mv -f "$ESP/$copy.k114s-new" "$ESP/$copy"
-    [[ $(sum "$ESP/$copy") == "$(kv "$KNOWN" uki_sha256)" ]] || { rm -f "$ESP/$copy"; note "could not keep a copy of the proven boot image; left held"; return 0; }
-    limine_add_known_good "$conf" "$known_uki" "$copy" || { rm -f "$ESP/$copy"; note "could not add the known-good menu entry; left held"; return 0; }
+    copy=$trial_known_uki
+    if ! { cp "$ESP/$known_uki" "$ESP/$copy.k114s-new" && sync "$ESP/$copy.k114s-new" && mv -f "$ESP/$copy.k114s-new" "$ESP/$copy" &&
+           [[ $(sum "$ESP/$copy") == "$(kv "$KNOWN" uki_sha256)" ]]; }; then
+      rm -f "$ESP/$copy"
+      rm -f -- "$PENDING_UKI" || pending_uki_note "could not clear the pending release"
+      note "could not keep a copy of the proven boot image; left held"
+      return 0
+    fi
+    limine_add_known_good "$conf" "$known_uki" "$copy" || {
+      rm -f "$ESP/$copy"
+      rm -f -- "$PENDING_UKI" || pending_uki_note "could not clear the pending release"
+      note "could not add the known-good menu entry; left held"
+      return 0
+    }
     sed -i "s#^uki .*#uki $copy#" "$KNOWN"
     known_uki=$copy
     log "the proven boot image is kept as $copy, first in the boot menu and the default"
@@ -428,9 +638,7 @@ stage_boot() { # stage_boot PKG...: verdict fixed, classes boot-uki / boot-stage
     files+=("${PLAN_FILE[$package]}")   # the channel's verified archive or the local build: never a second download under the same name
   done
   permit_write "${lines[@]}"
-  local ok=1 mods=$ROOT/usr/lib/modules had_mods=0 old_rel
-  old_rel=$(running_release)
-  [[ ! -d $mods/$old_rel/kernel ]] || had_mods=1
+  local ok=1
   run_pacman -U --noconfirm "${files[@]}" > "$dir/pacman.log" 2>&1 || ok=0
   permit_clear
   for package in "${packages[@]}"; do [[ $(installed_version "$package") == "${PLAN_VERSION[$package]}" ]] || ok=0; done
@@ -443,7 +651,8 @@ stage_boot() { # stage_boot PKG...: verdict fixed, classes boot-uki / boot-stage
     elif [[ -d $mods/.old/$old_rel/kernel ]] && mv "$mods/.old/$old_rel" "$mods/$old_rel"; then rmdir "$mods/.old" 2>/dev/null || true; log "the proven kernel's modules ($old_rel) had been moved to $mods/.old during the transaction; they were put back"
     else note "PROBLEM: the proven kernel's modules ($mods/$old_rel) are gone after the transaction and could not be put back. The proven entry would boot without them: do not restart; restore them from $dir (extras.tar) or $mods/.old"; fi
   fi
-  boot_lock soft || log "the boot partition's lock was still held after ${K114S_LOCK_WAIT:-120} s; the steps that restore the proven boot path go on without it"
+  local locked=1
+  boot_lock soft || { locked=0; log "the boot partition's lock was still held after ${K114S_LOCK_WAIT:-120} s; the steps that restore the proven boot path go on without it"; }
   # Whatever happened, the proven path must be exactly as it was: the configured Stage 2 and,
   # under a standing trial, the Stage 2 the proven boots come through.
   local rel want_sum
@@ -466,7 +675,11 @@ stage_boot() { # stage_boot PKG...: verdict fixed, classes boot-uki / boot-stage
     local any_installed=0
     for package in "${packages[@]}"; do [[ $(installed_version "$package") != "${PLAN_VERSION[$package]}" || $(installed_version "$package") == "${before_version[$package]}" ]] || any_installed=1; done
     if ((!any_installed)); then
-      # nothing was installed: the markers of a trial that never started go again
+      # Nothing was installed. The flags of a release that never started can go.
+      if [[ -f $PENDING_UKI ]] && ! rm -f -- "$PENDING_UKI"; then
+        pending_uki_note "the transaction failed and the pending record could not be cleared"
+        return 0
+      fi
       ((was_frozen)) || rm -f "$FROZEN"
       grep -Fxv -- "$(running_release)" "$KEEP_MODULES" > "$KEEP_MODULES.new" 2>/dev/null || true; mv -f "$KEEP_MODULES.new" "$KEEP_MODULES"
     fi
@@ -477,25 +690,8 @@ stage_boot() { # stage_boot PKG...: verdict fixed, classes boot-uki / boot-stage
     note "${packages[*]} installed with Stage 2 frozen: the proven $STAGE2_REL is unchanged. Switch when ready: sudo k114s-release stage2"
     return 0
   fi
-  [[ -f $ESP/$std ]] || { note "PROBLEM: ${packages[*]} installed, but no boot image appeared at $std. The proven entry is still the default"; return 0; }
-  {
-    echo "id $id"
-    echo "kind uki"
-    echo "packages ${packages[*]}"
-    echo "uki $std"
-    echo "uki_sha256 $(sum "$ESP/$std")"
-    echo "kernel $(image_version "$ESP/$std")"
-    echo "stage2 $(known_stage2)"
-    echo "stage2_sha256 $(kv "$KNOWN" stage2_sha256)"
-    echo "configured_stage2_sha256 $(known_configured)"
-    echo "old_release $(running_release)"
-    echo "source $PLAN_SOURCE"
-    echo "rollback $dir"
-    echo "started $(now)"
-    echo "boot_id $(boot_id)"
-  } > "$TRIAL"
-  index=$(limine_entry_of "$conf" "$std")
-  note "${packages[*]} installed as an ADDITIONAL boot entry (${index:+entry $index, }\"$(limine_title_of "$conf" "${index:-0}")\"). The proven entry is still the default. To try it: restart and choose that entry in the boot menu. Nothing old is removed until it has booted"
+  if ((locked)); then finish_uki_stage
+  else pending_uki_note "the boot partition is busy; try again"; fi
 }
 
 # --- boot chain: prove and retire -----------------------------------------------------------------
@@ -626,21 +822,40 @@ write_known() { # write_known SOURCE STAGE2_REL STAGE2_SHA CONFIGURED_SHA: the t
   mv -f "$KNOWN.new" "$KNOWN"
 }
 advance() { # move a trial forward: prove it from the boot records; retire on a later run
-  local explicit=${1:-0} count need
+  local explicit=${1:-0} count need kind
   [[ -f $TRIAL ]] || return 0
+  kind=$(kv "$TRIAL" kind)
+  # Historical UKI trials have neither the release nor a package-version list.
+  if [[ $kind == uki ]] && { [[ -n $(kv "$TRIAL" kernel_release) ]] || grep -q '^package_version ' "$TRIAL"; }; then
+    uki_package_versions_ok "$TRIAL" || { note "UKI trial waits: $why"; return 0; }
+  fi
+  if uki_stage_published; then
+    uki_rollback_ok "$TRIAL" ||
+      { note "UKI staging pending: $(uki_rollback_problem "$(kv "$TRIAL" rollback)") Keep the proven entry."; return 0; }
+    clear_published_uki_stage ||
+      { pending_uki_note "could not clear the pending record after saving the trial. Fix the write error and retry"; return 0; }
+  fi
   count=$(trial_boots)
   if [[ -z $(kv "$TRIAL" proven) ]]; then
     if ((count >= 1)); then
       echo "proven $(now)" >> "$TRIAL"
       note "the boot chain on trial ($(kv "$TRIAL" packages)) has a recorded successful boot. The old one is retired on a later run"
-    elif [[ $(kv "$TRIAL" kind) == stage2 ]]; then
+    elif [[ $kind == stage2 ]]; then
       stage2_trial_note
     else
-      note "on trial, not booted yet: $(kv "$TRIAL" packages). Restart and choose \"$(limine_title_of "$(limine_conf)" "$(limine_entry_of "$(limine_conf)" "$(kv "$TRIAL" uki)")")\" in the boot menu to try it"
+      local std conf index rel
+      std=$(kv "$TRIAL" uki); conf=$(limine_conf); rel=$(kv "$TRIAL" kernel_release)
+      if [[ ! -f $ESP/$std || $(sum "$ESP/$std") != "$(kv "$TRIAL" uki_sha256)" ]] ||
+          ! index=$(uki_menu_entry "$conf" "$std") ||
+          { [[ -n $rel ]] && ! uki_matches_kernel "$ESP/$std" "$ROOT/usr/lib/modules/$rel/vmlinuz" "$rel"; }; then
+        note "UKI trial waits: the recorded image or EFI menu entry changed. See sudo k114s-release status or sudo k114s-release abandon"
+        return 0
+      fi
+      note "on trial, not booted yet: $(kv "$TRIAL" packages). Restart and choose \"$(limine_title_of "$conf" "$index")\" in the boot menu to try it"
     fi
     return 0
   fi
-  if [[ $(kv "$TRIAL" kind) == stage2 && $(booted_stage2) != "$STAGE2_TRY_REL" ]]; then
+  if [[ $kind == stage2 && $(booted_stage2) != "$STAGE2_TRY_REL" ]]; then
     # After an interrupted promotion the next boot can use the candidate at the configured path.
     if [[ $(booted_stage2) != "$STAGE2_REL" ]] || ! running_trial; then
       stage2_trial_note
@@ -691,6 +906,7 @@ cmd_stage2() {
     stage2_recovery_note
     return 0
   fi
+  [[ ! -f $PENDING_UKI ]] || die "a UKI release is pending; one change at a time"
   [[ ! -f $TRIAL ]] || die "a trial is in progress ($(kv "$TRIAL" packages)); one change at a time"
   [[ $(aura_try_armed) != "$STAGE2_TRY_REL" ]] ||
     die "an unrecorded Stage 2 candidate is still armed. Recover the earlier trial before preparing a new one (docs/r3-update-tooling.md)"
@@ -803,32 +1019,40 @@ tidy_stage2() { # a candidate no trial needs any more, that this start did not c
 
 cmd_abandon() {
   local kind dir archive packages package lines=() old
-  [[ -f $TRIAL ]] || die "no trial is in progress"
-  kind=$(kv "$TRIAL" kind); dir=$(kv "$TRIAL" rollback)
-  [[ -d $dir ]] || die "the rollback set $dir is gone"
+  local record=$TRIAL
+  [[ -f $record ]] || record=$PENDING_UKI
+  [[ -f $record ]] || die "no trial or UKI release is in progress"
+  kind=$(kv "$record" kind); dir=$(kv "$record" rollback)
+  if [[ $record == "$PENDING_UKI" ]] || uki_stage_published; then
+    uki_rollback_ok "$record" || die "$(uki_rollback_problem "$dir")"
+  else
+    [[ -d $dir ]] || die "the rollback set $dir is gone"
+  fi
   if [[ $kind == stage2 ]]; then
-    if [[ $(sum "$ESP/$STAGE2_REL") == "$(kv "$TRIAL" stage2_sha256)" ]]; then
+    if [[ $(sum "$ESP/$STAGE2_REL") == "$(kv "$record" stage2_sha256)" ]]; then
       die "the candidate is already configured after an interrupted promotion; finish with sudo k114s-release retire"
     fi
     # Nothing proven was overwritten: the trial is disarmed and the candidate goes. While this
     # start came through it, the file stays until a later run (tidy_stage2).
     aura_try_clear "$STAGE2_TRY_REL"
     [[ $(booted_stage2) == "$STAGE2_TRY_REL" ]] || rm -f "$ESP/$STAGE2_TRY_REL"
-    kv "$TRIAL" stage2_sha256 >> "$STATE/stage2-given-up"     # the automatic switch does not try this one again
-    [[ $(sum "$ESP/$STAGE2_REL") == "$(kv "$TRIAL" configured_stage2_sha256)" ]] || warn "$STAGE2_REL is not the file the trial began with; see: k114s-release status"
-    mkdir -p "$ETC"; kv "$TRIAL" configured_stage2_sha256 > "$FROZEN"
+    kv "$record" stage2_sha256 >> "$STATE/stage2-given-up"     # the automatic switch does not try this one again
+    [[ $(sum "$ESP/$STAGE2_REL") == "$(kv "$record" configured_stage2_sha256)" ]] || warn "$STAGE2_REL is not the file the trial began with; see: k114s-release status"
+    mkdir -p "$ETC"; kv "$record" configured_stage2_sha256 > "$FROZEN"
   else
-    packages=$(kv "$TRIAL" packages)
+    if uki_stage_published; then
+      clear_published_uki_stage || die "could not clear the pending UKI record. Fix the write error and retry"
+    fi
+    packages=$(kv "$record" packages)
     local files=()
     for package in $packages; do
-      archive=$(ls "$dir"/packages/"$package"-*.pkg.tar.zst 2>/dev/null | head -n 1 || true)
-      [[ -f $archive ]] || die "no archive of $package in $dir"
+      archive=$(rollback_package_archive "$dir" "$package") || die "no archive of $package in $dir"
       files+=("$archive"); lines+=("install $package"); holds hold "$package" >/dev/null
     done
     # The old kernel's module tree was put back by kernel-modules-hook when the new kernel was
     # installed and belongs to no package now; its package takes those paths over again.
     local overwrite=()
-    old=$(kv "$TRIAL" old_release)
+    old=$(kv "$record" old_release)
     if [[ " $packages " == *" linux-aurora "* && $old =~ ^[A-Za-z0-9._+-]+$ ]]; then overwrite=(--overwrite "usr/lib/modules/$old/*"); fi
     permit_write "${lines[@]}"
     if ! run_pacman -U --noconfirm "${overwrite[@]}" "${files[@]}" > "$dir/abandon.log" 2>&1; then
@@ -840,12 +1064,12 @@ cmd_abandon() {
       die "restoring extras from $dir/extras.tar failed (see $dir/abandon.log); the old packages are back and the trial stays open. Fix the error and rerun k114s-release abandon before restarting"
     fi
     # The old packages and extras are back: the trial's markers can go.
-    old=$(kv "$TRIAL" old_release)
+    old=$(kv "$record" old_release)
     if [[ -f $KEEP_MODULES && -n $old ]]; then grep -Fxv -- "$old" "$KEEP_MODULES" > "$KEEP_MODULES.new" || true; mv -f "$KEEP_MODULES.new" "$KEEP_MODULES"; fi
     if [[ -f $KNOWN && $(sum "$ESP/$STAGE2_REL") == "$(known_configured)" ]]; then rm -f "$FROZEN"
     else warn "Stage 2 is not the proven file; it stays frozen as it is. See: k114s-release status"; fi
   fi
-  mkdir -p "$STATE/history"; mv -f "$TRIAL" "$STATE/history/$(kv "$TRIAL" id).abandoned"
+  mkdir -p "$STATE/history"; mv -f "$record" "$STATE/history/$(kv "$record" id).abandoned"
   log "trial abandoned: $kind put back from $dir"
 }
 
@@ -856,7 +1080,7 @@ cmd_forget_image() {
   esp_is_mounted || die "nothing is mounted at $ESP"
   [[ -f $ESP/$rel ]] || die "$rel is not on the ESP"
   boot_lock
-  [[ ! -f $TRIAL ]] || die "a trial is in progress; finish or abandon it first"
+  [[ ! -f $TRIAL && ! -f $PENDING_UKI ]] || die "a trial or UKI release is in progress; finish or abandon it first"
   known_good_ok || die "$why"
   proven=$(kv "$KNOWN" uki)
   [[ $rel != "$proven" ]] || die "$rel is the proven boot image; it is not forgotten"
@@ -891,6 +1115,14 @@ cmd_forget_image() {
 do_release() { # do_release MODE PKG...: MODE auto obeys release.conf, MODE named releases what was asked
   local mode=$1 fixed=() boot=() name class verdict
   shift
+  if [[ -f $PENDING_UKI && ! -f $TRIAL ]]; then
+    if [[ $mode == named ]] && pending_uki_matches "$@"; then
+      resume_uki_stage
+      return 0
+    elif [[ $mode == auto ]] && enabled AUTO_RELEASE yes && enabled AUTO_RELEASE_BOOT yes; then
+      resume_uki_stage
+    fi
+  fi
   boot_unlock     # the check downloads packages: the boot partition's lock is not held meanwhile
   run_check ${1:+--packages "$*"} || { note "the release check could not run (network?); nothing released"; return 0; }
   while IFS=$'\t' read -r name class verdict _; do
@@ -985,8 +1217,13 @@ cmd_status() {
   else
     echo "trial:     none"
   fi
+  [[ ! -f $PENDING_UKI ]] || echo "UKI stage: pending for $(kv "$PENDING_UKI" packages); rollback set: $(kv "$PENDING_UKI" rollback)"
   [[ ! -f $GPU_TRIAL ]] || echo "GPU stack: $(gpu_packages) from the channel, on trial (put back by itself if the next boot has no desktop)"
-  [[ -f $FROZEN ]] && echo "Stage 2:   frozen at the proven file (packages may be newer: sudo k114s-release stage2)"
+  if [[ -f $FROZEN && -f $PENDING_UKI ]]; then
+    echo "Stage 2:   frozen at the proven file while the UKI stage is pending"
+  elif [[ -f $FROZEN ]]; then
+    echo "Stage 2:   frozen at the proven file (packages may be newer: sudo k114s-release stage2)"
+  fi
   echo "booted:    Stage 2 $(booted_stage2)$( [[ -z $(booted_trial) ]] || echo " (a one-boot trial)" )"
   [[ -z $(foreign_trial "$STAGE2_TRY_REL") ]] || echo "elsewhere: $(foreign_trial "$STAGE2_TRY_REL"); Stage 2 trials of this tool wait for it"
   if [[ -f $ESP/$AURA_TRY_REL ]]; then echo "aura-try:  $(sed -n 1p "$ESP/$AURA_TRY_REL" 2>/dev/null) $(aura_try_path)"; fi
@@ -1019,11 +1256,11 @@ case $command in
     advance 0
     gpu_trial_advance
     do_release auto
-    if [[ -f $FROZEN && ! -f $TRIAL ]] && enabled AUTO_STAGE2_SWITCH no; then
+    if [[ -f $FROZEN && ! -f $TRIAL && ! -f $PENDING_UKI ]] && enabled AUTO_STAGE2_SWITCH no; then
       (STAGE2_AUTO=1; cmd_stage2) || note "the automatic Stage 2 switch did not go through; the proven Stage 2 is in place"
     else
       tidy_stage2
-      if [[ -f $FROZEN && ! -f $TRIAL ]]; then
+      if [[ -f $FROZEN && ! -f $TRIAL && ! -f $PENDING_UKI ]]; then
         note "loader packages are installed but Stage 2 is still the proven file. Switch when ready: sudo k114s-release stage2"
       fi
     fi
