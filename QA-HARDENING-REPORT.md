@@ -1,0 +1,143 @@
+# K114s offline QA and hardening
+
+The sprint started on November 28, 2026, at 11:11 a.m. Pacific Time in
+`chrisohearn/omarchy-m5p-oled`. The starting revision of `main` was
+`1f3c998a357c4846d5c155d833de883eacee0875`.
+[Tracking issue #306](https://github.com/chrisohearn/omarchy-m5p-oled/issues/306)
+
+**PARTIAL — BLOCKED.** Eleven of 50 qualifying issues are verified on
+`main` and closed. The last code revision verified for this report was
+`59ade5fa745f10bbd47f30fefdacc132c51b9eb8`.
+
+The repository assembles Omarchy Edge support for the Mac17,13. Linux update
+guards protect the proven boot chain while candidate kernels and Stage 2
+images are tried. The macOS repair tool works on the Linux EFI System Partition
+and keeps backups there. Linux recovery sets live on the encrypted Linux root.
+
+The sprint targets 50 distinct major defects or feature gaps verified on
+`main` after merge. Architecture work has its own acceptance record. Each
+sprint PR needs hosted replica CI and independent review of its exact head.
+The owner retains physical hardware acceptance. The sprint uses synthetic
+inputs and temporary replicas for testing.
+
+| Critical journey | Coverage |
+| --- | --- |
+| Admit an update, arm a trial, recover or retire the old entry | Temporary Linux root and ESP. Sandboxed pacman exercised signed transactions, upgrade holds, free-space thresholds and archive restore. |
+| Identify a damaged ESP, restore the boot chain and choose a valid default | Synthetic ESPs with independently generated images. Compared file hashes before and after refusal, interrupted writes, and retries at allocation boundaries. |
+| Bootstrap the native build and validate smoke results | Local git repositories, temporary download cache, stub mirror, and fake QEMU exit/serial data. |
+| Produce kernel packages and promote a candidate to Main | Package metadata and recipe/checker inspected. Shared slot work depends on #292 and #305. |
+| Boot, recover from a hang and qualify peripherals | Synthetic ADT, firmware and diagnostic fixtures. Physical acceptance remains with the owner. |
+
+The completed issues comprise 11 P1, zero P0, zero F0, and zero F1.
+There are zero completed architecture batches and one blocked batch.
+
+## Baseline
+
+Ran on x86-64 Linux with Git 2.56.1, Bash 5.3.20 and Python 3.15.2 at
+the starting revision.
+
+- `bash tests/linux/run-r3.sh` passed 1,752 assertions without a failed
+  assertion or a skipped test file. It exercised real pacman and detached
+  signature validation inside temporary user namespaces.
+- `bash tests/macos/test-no-original-uki.sh`,
+  `bash tests/macos/test-promoted-esp.sh`, and
+  `bash tests/macos/test-repair-tool-install.sh` passed 217 assertions across
+  synthetic ESPs. Two optional local build-artifact checks skipped.
+- Synthetic parser checks included `tests/config/test_validate_config.py`,
+  `tests/test-firmware-check.py`, `tests/test-adt-camera-facts.py` and
+  `tests/test-adt-touchid-facts.py`. The fake-root boot-screen rebuild, initcpio
+  sync, factory reset, brightness, USB diagnostics and Omarchy patch tests also
+  passed.
+- Historical macOS FAT and image tests require a macOS environment and
+  owner-provided inputs. Physical boot, firmware and peripheral acceptance
+  remain with the owner.
+
+## Delivery
+
+| Issue | Status | Evidence |
+| --- | --- | --- |
+| #306 · Replica CI | Merged and verified on main, excluded from the hardening count | #307, merge `6648fb5b2d99143c1323d0bf8da95235ff322663`. Hosted CI and independent review passed at `a114e79f69ed719263fdeb160f2c992fbe36410a`. |
+| #308 · Recovery set completion | P1, verified and closed | #310, exact head `8086f857d817f39bc769ef314d74a288eda1b761` passed hosted CI and independent review. The release and recovery suites passed 165 and 58 assertions on merge `3ba3c6d14ae031fc4e0012dc6f46e099deb6fdf4`. |
+| #309 · QEMU smoke result | P1, verified and closed | #311, exact head `87b0ebe130378af4dc3cbef48efa8726878c6e71` passed hosted CI and independent review. `bash tests/native/test-qemu-smoke.sh` passed all five synthetic cases on merge `81c61cfaddf4577e33d098f69e5101658ecb17e9`. |
+| #312 · Native Aura source verification | P1, verified and closed | #317, exact head `e16cae22fd50c4cc51f15406c34f96efaba07de1` passed hosted CI and independent review. The synthetic Git fixture passed on merge `2a232470818fff7a3b283c77a86a0af8f3612a8a`. |
+| #315 · Pre-install backup | P1, verified and closed | #318, exact head `07e8ea2ac0eb70f67dd7f4f69e24c225d3187c34` passed hosted CI and independent review. Merge `1bad78fbfc72712427e9bed585446eb0d0f374d2`. The installer suite passed 73 assertions on the combined wave. |
+| #316 · Rollback space accounting | P1, verified and closed | #319, exact head `ac735c0d2730eebffe20d8a7bfb0f6d752c1045c` passed hosted CI and independent review. The guard suite passed 189 assertions on merge `0037cc53dd3130b4e13e33b3a4756d6ce159fefc`. |
+| #313 · Limine menu publication | P1, verified and closed | #322, exact head `0698085304e698942b643e97257fd98a098f11bf` passed CI and independent review. The merged release suite passed 172 assertions at `9d28c0dceba915d6b98ed346631676d1f2ea3830`. |
+| #314 · Extras restore retry | P1, verified and closed | #320, exact head `57f8f70655c603efb97489060b1d095c468dcf69` passed CI and independent review. The merged pacman replica passed 205 assertions at `5cec9743e76e89f24016b6f89192103859110797`. |
+| #321 · Native download retry | P1, verified and closed | #323, exact head `d918d24101e416893427a7962daf031d4db78722` passed CI and independent review. The focused synthetic cache suite passed on merge `af72cd6cea673cebf91180897799aa772125307f`. |
+| #324 · Recoverable ESP recognition | P1, verified and closed | #327, exact head `63d71b25ac5a96c223dcdcec94883ce90a2d6771` passed CI and independent review. The three synthetic macOS suites passed 224 assertions on merge `55879d1022c04528b0b84c4f234c28ad9da7a4a8`. |
+| #325 · Repair space | P1, verified and closed | #329, exact head `155c0a4b8dc936a23bfb70631c154dc08ca2d41b` passed CI and independent review. The synthetic macOS suites passed 245 assertions on merge `59ade5fa745f10bbd47f30fefdacc132c51b9eb8`. |
+| #326 · Stale repair default | P1, blocked in draft | #331, head `a3bf790ab3799fe502d5e3f51721c2fbd8c9d43f`. The promoted-ESP suite passed 241 checks. Independent review reproduced two remaining regressions. |
+| #328 · Stage 2 recovery guidance | P1, verified and closed | #330, exact head `b669b1797b0e8cb12cc4f2db20d7aeab2538fa6e` passed CI and independent review. The release suite passed 174 assertions on merge `878ed5ab067233c7a5f786d2cfff8298358a08c3`. |
+
+The remaining #326 failures involve an extra directive following the saved
+block moving into a different entry, and a partial file from an unrelated
+menu operation being mistaken for a pending restore. Two review rounds
+replaced earlier blockers with two new blockers each. The correction stall
+limit applies. Keep #331 in draft pending an authorized correction round.
+
+The synthetic macOS interruption confirmed that `rollback all` refuses
+while the original boot menu still lacks the new entry. `rollback stage2`
+restored Stage 2 and the original boot path remained usable. The outstanding
+cleanup and retry problem ranks P2 on the observed evidence.
+
+The package-slot architecture candidate depends on resolving overlap with
+the active packaging change in #305. #292 already tracks the promoted
+r3f/r3g package identity mismatch.
+
+The r2c bundle assembler's flat source-copy loop encounters directories in
+the current tree. The README keeps delivered bundle revisions immutable.
+The historical r2c inputs were unavailable, and generating a replacement
+bundle was outside the sprint's validation.
+
+Existing reports #295 through #301 concern local trial and recovery tooling.
+The source needed to verify its installed behavior was outside the public
+checkout. #203 and #208 concern agent credential state and depend on their
+owning upstream paths. These issues remain on their original records.
+
+## Integration coverage
+
+- The first merged wave at `81c61cfaddf4577e33d098f69e5101658ecb17e9`
+  passed `bash tests/linux/run-r3.sh` with 1,755 assertions.
+- The final Linux tooling run at `878ed5ab067233c7a5f786d2cfff8298358a08c3`
+  passed the same command with 1,786 assertions, zero failures and zero
+  skipped test files. The Linux tooling and its tests match the last verified
+  code revision byte for byte.
+- On the last verified code revision, `bash tests/macos/test-no-original-uki.sh`,
+  `bash tests/macos/test-promoted-esp.sh` and
+  `bash tests/macos/test-repair-tool-install.sh` passed 245 assertions. Two
+  optional real build-artifact checks skipped.
+- On the same revision, `bash tests/native/test-aura-base.sh`,
+  `bash tests/native/test-qemu-smoke.sh`, and
+  `bash tests/native/test-fetch-alarm-pkg.sh` passed. The last two used fake
+  QEMU and mirror processes to exercise errors without a guest or a download.
+- `bash build/check-publishable.sh` passed on the last verified code revision.
+- Fourteen standalone synthetic hardware-diagnostic suites passed. They cover
+  capture, GPU, input, media, parity, setup, sleep, snapshots, Vulkan, Widevine,
+  Wi-Fi and camera command behavior in prepared test environments.
+- The installer suite can read valid older backup layouts. A partial backup
+  directory left by an older installer still requires inspection before undo.
+- `K114S_CAND=r3f makepkg --printsrcinfo` and the equivalent r3g command
+  report their original trial package names. The documented promoted pair
+  uses the opposite slots. The #292 correction and common slot mapping will
+  need integration against the packaging hunks in #305.
+
+The historical FAT32 fixtures require an owner-provided ESP snapshot and repair
+bundle. The nightly post-update path also depends on a private script. The
+sprint covers synthetic behavior and source review for these paths. Validating
+current Edge hooks and rollbacks, unattended watchdog recovery and physical
+device behavior requires owner-run checks on the Mac.
+
+## Architecture batch
+
+The kernel recipe and package checker each encode which package name belongs to a
+kernel candidate. The promoted r3g and r3f pair demonstrates how the copies can
+drift. #292 tracks this mismatch. One shared mapping should represent the original
+trial slots and the promoted slots, with regression checks through the recipe and
+checker. The checks should preserve older variants and include the candidate added
+by #305 if it lands.
+
+This batch remains pending. #305 changes both affected callers and still has open
+review feedback at `5edeec60b464cfa6216a9918d65d23fd08b0b38e`. Resume from the
+resulting package contract when its owner resolves the PR. No completed hardening
+issue overlaps the batch. Ownership of the package-slot mapping is unchanged.
