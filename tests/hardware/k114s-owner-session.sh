@@ -114,6 +114,19 @@ selftest_run() {
   [ "$(stat -c %a "$t/state")" = 700 ] && [ "$(stat -c %a "$t"/state/session-*.log)" = 600 ] \
     && ok "log directory 0700, log 0600" || no "log permissions"
   echo "$out" | grep -q 'dry-run: would run' && ok "dry run lists commands" || no "dry run lists no commands"
+  # The Section C charge-limit steps are simulated. Neither stub runs a real command.
+  mkdir -p "$t/charge-bin"
+  printf '#!/bin/sh\n[ "$*" = "tests/hardware/k114s-charge-limit-test.sh status" ]\n' >"$t/charge-bin/bash"
+  printf '#!/bin/sh\n[ "$*" = "bash tests/hardware/k114s-charge-limit-test.sh run" ]\n' >"$t/charge-bin/sudo"
+  chmod +x "$t/charge-bin/"*
+  out=$(printf 's\ns\ns\n\n\n\nq\n' | PATH="$t/charge-bin:$PATH" K114S_OWNER_STATE="$t/charge-quit" "$BASH" "$0" --section C)
+  grep -qx '#53 PARTIAL' <<< "$out" &&
+    grep -qx '#53 PARTIAL' "$t"/charge-quit/summary-*.md &&
+    ok "quit before charge-limit qualification saves a partial result" || no "quit incorrectly qualified charge limiting"
+  out=$(printf 's\ns\ns\n\n\n\n\n\n\n\np\n\nq\n' |
+    PATH="$t/charge-bin:$PATH" K114S_OWNER_STATE="$t/charge-full" "$BASH" "$0" --section C)
+  grep -qx '#53 PASS' <<< "$out" && grep -qx '#53 PASS' "$t"/charge-full/summary-*.md &&
+    ok "completing the charge-limit steps saves a pass even if a later issue is unfinished" || no "completed charge-limit steps did not pass"
   [ "$bad" = 0 ] && echo "RESULT: OK" || echo "RESULT: FAIL"
   return $bad
 }
@@ -140,7 +153,7 @@ record() { # ISSUES RESULT TITLE NOTE
   done
   write_summary
 }
-seen="" endlist=() gok="" finished=0
+seen="" endlist=() gok="" finished=0 traversed=0
 write_summary() { [ -n "${stamp:-}" ] && summary | redact >"$state/summary-$stamp.md"; }
 note_issues() {
   local i; [ -z "$only" ] || [ "$only" = "$cur" ] || return 0
@@ -175,7 +188,12 @@ step() {
   local issues=$1 title=$2 what=$3 cmd=() miss="" a rc sug="" res note="" key=${KEY:-} need=${NEED:-}
   shift 3; [ "${1:-}" = -- ] && { shift; cmd=("$@"); }
   note_issues "$issues"
-  active || return 0
+  if ! active; then
+    if [ -z "$only" ] || [ "$only" = "$cur" ]; then
+      for a in $issues; do bump S "$a"; done
+    fi
+    return 0
+  fi
   echo; echo "--- #${issues// /, #}  $title"
   [ -n "$what" ] && echo "    $what"
   [ ${#cmd[@]} -gt 0 ] && echo "    command: ${cmd[*]}"
@@ -194,7 +212,10 @@ step() {
     record "$issues" DRY "$title"; return 0
   fi
   ask "    [Enter] do it, [s]kip, [q]uit: " "enter s q"
-  case $ans in q) quit=1; return 0 ;; s) record "$issues" SKIP "$title"; log "SKIP"; return 0 ;; esac
+  case $ans in
+    q) quit=1; record "$issues" SKIP "$title" "session ended"; return 0 ;;
+    s) record "$issues" SKIP "$title"; log "SKIP"; return 0 ;;
+  esac
   if [ ${#cmd[@]} -gt 0 ]; then
     "${cmd[@]}" 2>&1 | tee "$raw"; rc=${PIPESTATUS[0]}
     { echo "\$ ${cmd[*]}"; cat "$raw"; echo "exit $rc"; } | redact >>"$LOG"
@@ -203,6 +224,11 @@ step() {
     echo "    exit status $rc"
   fi
   ask "    result: [p]ass [f]ail [o]bserved (note for the issue) [s]kip${sug:+ (Enter = $sug)}: " "${sug:+enter} p f o s"
+  if [ "$ans" = q ]; then
+    quit=1
+    record "$issues" SKIP "$title" "session ended before a result"
+    return 0
+  fi
   [ "$ans" = enter ] && ans=$sug
   case $ans in p) res=PASS ;; f) res=FAIL ;; o) res=OBSERVED ;; *) res=SKIP ;; esac
   read -r -p "    one-line note (optional, redacted): " note </dev/stdin || note=""
@@ -224,7 +250,8 @@ summary() {
   echo
   for i in $(printf '%s\n' $seen | sort -n); do
     if [ "${F[$i]:-0}" -gt 0 ]; then st=FAIL
-    elif [ "${S[$i]:-0}" -gt 0 ] && [ $(( ${P[$i]:-0} + ${O[$i]:-0} )) -gt 0 ]; then st=PARTIAL
+    elif { [ "$traversed" = 0 ] || [ "${S[$i]:-0}" -gt 0 ]; } &&
+         [ $(( ${P[$i]:-0} + ${O[$i]:-0} )) -gt 0 ]; then st=PARTIAL
     elif [ "${S[$i]:-0}" -gt 0 ]; then st="NOT RUN"
     elif [ "${O[$i]:-0}" -gt 0 ]; then st="OBSERVED, owner notes below"
     elif [ "${P[$i]:-0}" -gt 0 ]; then st=PASS
@@ -347,5 +374,6 @@ section E "not runnable yet (no build or dependency)"
 listed 27 "after rusticl exists in a mesa-aurora build: clinfo, then media-smoke.sh"
 listed 29 "after Vulkan proof and a go: muvm, FEX-Emu and omarchy-steam-fex, then a Steam launch"
 
+traversed=1
 finish
 exit 0
