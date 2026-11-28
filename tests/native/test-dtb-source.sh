@@ -21,7 +21,7 @@ printf '/dts-v1/; / { model = "other integration tree"; };\n' > "$fixture/dts/t6
 printf '#define FIXTURE_MODEL "kernel tunables"\n' > "$apple/t6050-k114s-pmp-tunables.dtsi"
 printf '#define FIXTURE_MODEL "explicit tunables"\n' > "$scratch/override.dtsi"
 
-native() { "$repo/build/native/k114s-dtb" "$fixture/dts" "$name" "$1" "$kernel"; }
+native() { "${native_tool:-$repo/build/native/k114s-dtb}" "$fixture/dts" "$name" "$1" "$kernel"; }
 r3a() { "$fixture/build/build-r3a-dtb.sh" "$kernel" "$name" "$1"; }
 must_refuse() {
   local output=$1
@@ -52,4 +52,23 @@ must_build "$scratch/native" 'kernel tunables' native
 must_build "$scratch/r3a" 'kernel tunables' r3a
 K114S_PMP_TUNABLES=$scratch/missing.dtsi must_refuse "$scratch/missing-tunables" r3a
 K114S_PMP_TUNABLES=$scratch/override.dtsi must_build "$scratch/override" 'explicit tunables' r3a
+
+# Prove the real setup copy step installs everything the standalone wrapper needs.
+mkdir -p "$build/bin"
+awk '/^# 0\. scripts$/ { seen=1; next } /^# 1\. LLVM$/ { exit } seen' "$repo/build/native/setup.sh" > "$scratch/install.sh"
+B=$build here=$repo/build/native bash -e "$scratch/install.sh"
+cmp "$repo/build/build-dtb.sh" "$build/bin/build-dtb.sh"
+ln -s "$build/bin/k114s-dtb" "$scratch/installed-dtb"
+native_tool=$scratch/installed-dtb K114S_DTS_DEFINES='invalid macro!' \
+  native "$scratch/installed" > "$scratch/hash"
+cmp "$scratch/native/$name.dtb" "$scratch/installed/$name.dtb"
+cmp "$scratch/native/$name.dtb" "$scratch/r3a/$name.dtb"
+sha256sum "$scratch/installed/$name.dtb" | cmp - "$scratch/hash"
+[[ -f $scratch/installed/$name.dts.tmp && ! -e $scratch/installed/$name.d ]]
+[[ -s $scratch/r3a/$name.d ]]
+
+printf '/dts-v1/; / { test-value = <EXTRA_MODEL>; };\n' > "$apple/raw.dts"
+K114S_DTS_DEFINES=EXTRA_MODEL "$repo/build/build-dtb.sh" "$kernel" raw "$scratch/raw"
+[[ $(fdtget -t i "$scratch/raw/raw.dtb" / test-value) == 1 ]]
+[[ -s $scratch/raw/raw.d ]]
 echo "DTB wrapper source checks passed."

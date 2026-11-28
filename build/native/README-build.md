@@ -128,6 +128,7 @@ depend on the prebuilt objects. Measured: 469 s (`Image modules`, -j16) and 649 
   must exist in `REPO/dts`; prints the sha256; KTREE
   defaults to `src/base`; give your tree when your dts needs newer `.dtsi` files). The r1 tree
   must give `2ea22d26b2a1c81526e77e7f29eaff46def5310a9512be769ff3ed50465f4dd2`, and does.
+  Setup installs the shared `build-dtb.sh` compiler alongside `k114s-dtb`.
 - `-j`: the default is 10. Several workers build at once on 18 cores; do not raise it.
 - The label: `export K114S_LABEL=K114S-R3-NAME` (or `KBUILD_BUILD_TIMESTAMP` for the whole string).
   Changing it relinks `vmlinux` only.

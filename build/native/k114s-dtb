@@ -6,8 +6,7 @@
 #   NAME    e.g. t6050-k114s-r1
 #   OUTDIR  default: a new temp directory (printed)
 #   KTREE   default: ~/k114s-build/src/base
-# Same preprocessing and dtc flags as the kernel build (and the repository's build/build-dtb.sh).
-# Check flags a dtc does not know are dropped: they only silence warnings and do not change the blob.
+# Uses the same compiler as the repository's build/build-dtb.sh.
 set -euo pipefail
 source "${K114S_BUILD_ROOT:-$HOME/k114s-build}/env.sh"
 dts=$(realpath "${1:?DTSDIR}"); n=${2:?NAME}; k=$(realpath "${4:-$B/src/base}")
@@ -16,16 +15,19 @@ dts=$(realpath "${1:?DTSDIR}"); n=${2:?NAME}; k=$(realpath "${4:-$B/src/base}")
   exit 1
 }
 out=${3:-$(mktemp -d "${TMPDIR:-/tmp}/k114s-dtb.XXXXXX")}
-DTC=${DTC:-dtc}; mkdir -p "$out"; out=$(realpath "$out")
-work=$(mktemp -d "${TMPDIR:-/tmp}/k114s-dtb-tree.XXXXXX"); trap 'rm -rf "$work"' EXIT
-cp -a --reflink=auto "$k/arch/arm64/boot/dts/apple" "$work/apple"
+mkdir -p "$out"; out=$(realpath "$out")
+here=$(dirname "$(realpath -- "$0")")
+compiler=$here/build-dtb.sh
+if [[ ! -x $compiler ]]; then compiler=$here/../build-dtb.sh; fi
+[[ -x $compiler ]] || { echo "k114s-dtb: cannot find build-dtb.sh; rerun native setup" >&2; exit 1; }
+
+work=$(mktemp -d "${TMPDIR:-/tmp}/k114s-dtb-tree.XXXXXX"); trap 'rm -r -- "$work" </dev/null' EXIT
+mkdir -p "$work/scripts/dtc" "$work/arch/arm64/boot/dts"
+ln -s "$k/scripts/dtc/include-prefixes" "$work/scripts/dtc/include-prefixes"
+ln -s "$k/include" "$work/include"
+apple=$work/arch/arm64/boot/dts/apple
+cp -a --reflink=auto "$k/arch/arm64/boot/dts/apple" "$apple"
 shopt -s nullglob
-cp "$dts"/*.dts "$dts"/*.dtsi "$work/apple/"
-flags=()
-for w in unit_address_vs_reg avoid_unnecessary_addr_size alias_paths graph_child_address simple_bus_reg unique_unit_address interrupt_provider; do
-  if echo '/dts-v1/; / { };' | "$DTC" -Wno-"$w" -O dtb -o /dev/null - 2>/dev/null; then flags+=(-Wno-"$w"); fi
-done
-clang -E -nostdinc -I "$k/scripts/dtc/include-prefixes" -I "$k/include" -I "$work/apple" -undef -D__DTS__ \
-  -x assembler-with-cpp -o "$out/$n.dts.tmp" "$work/apple/$n.dts"
-"$DTC" -O dtb -o "$out/$n.dtb" -b 0 -i "$work/apple" "${flags[@]}" "$out/$n.dts.tmp"
+cp "$dts"/*.dts "$dts"/*.dtsi "$apple/"
+DTC=${DTC:-dtc} K114S_DTS_DEFINES= "$compiler" "$work" "$n" "$out" --no-depfile
 sha256sum "$out/$n.dtb"
