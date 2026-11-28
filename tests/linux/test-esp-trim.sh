@@ -51,6 +51,39 @@ ok "restore refusals left the ESP as the apply left it" "$(snap)" "$s1"
 # failures after the backup: the tool must say how to undo and stop non-zero (stubbed rm, sync and cp first in PATH)
 stub() { mkdir -p "$X/stub"; printf '#!/bin/sh\nexit 1\n' > "$X/stub/$1"; chmod +x "$X/stub/$1"; }
 frun() { out=$(PATH=$X/stub:$PATH K114S_TEST=1 K114S_ROOT=$X K114S_NO_MOUNTCHECK=1 bash "$TOOL" "$@" 2>&1); rc=$?; }
+# A partial first stage in the inventory pipeline must stop before the live delete.
+real_find=$(command -v find)
+real_sha256sum=$(command -v sha256sum)
+for failed_tool in find sha256sum; do
+  mk; before=$(snap)
+  mkdir "$X/stub"
+  cat > "$X/stub/$failed_tool" <<'SH'
+#!/bin/bash
+tool=${0##*/}
+if [[ $PWD == */esp-trim-*/files ]]; then
+  if [[ $tool == find ]]; then
+    printf './.Trashes/501/x\n'
+  else
+    "$REAL_SHA256SUM" .Trashes/501/x
+  fi
+  exit 1
+fi
+if [[ $tool == find ]]; then exec "$REAL_FIND" "$@"; fi
+exec "$REAL_SHA256SUM" "$@"
+SH
+  chmod +x "$X/stub/$failed_tool"
+  REAL_FIND=$real_find REAL_SHA256SUM=$real_sha256sum frun --apply
+  ok "backup $failed_tool error preserves all items and reports failure" \
+    "$rc $(snap) $(grep -c 'cannot hash the backup' <<< "$out")" "1 $before 1"
+  ok "backup $failed_tool error publishes no final manifest" \
+    "$(find "$X/var/lib/k114s-recovery" -name SHA256SUMS -print)" ""
+  run --apply
+  backup=$(sed -n 's/^deleted: .* Backup: \(.*\) (undo: .*/\1/p' <<< "$out")
+  ok "after $failed_tool error, a healthy retry publishes a manifest" "$rc $(test -f "$backup/SHA256SUMS"; echo $?)" "0 0"
+  run --restore "$backup"
+  ok "after $failed_tool error, a healthy retry produces a working restore" "$rc $(snap)" "0 $before"
+done
+
 mk; stub rm; frun --apply m1n1-old; ok "apply: a failed delete stops with the undo command" "$rc $(echo "$out" | grep -c 'delete of m1n1/boot.bin.old failed.*--restore')" "1 1"
 mk; stub sync; frun --apply m1n1-old; ok "apply: a failed sync stops with the undo command" "$rc $(echo "$out" | grep -c 'sync failed after the delete.*--restore')" "1 1"
 mk; run --apply m1n1-old; bk3=$(ls -d "$X"/var/lib/k114s-recovery/esp-trim-*)
