@@ -8,6 +8,7 @@ The sprint started on November 28, 2026, at 11:11 a.m. Pacific Time in
 **First delivery wave.** Eleven qualifying issues were verified on
 `main` and closed before discovery resumed. The initial code revision verified for this report was
 `59ade5fa745f10bbd47f30fefdacc132c51b9eb8`.
+[Initial report PR #332](https://github.com/chrisohearn/omarchy-m5p-oled/pull/332)
 
 The repository assembles Omarchy Edge support for the Mac17,13. Linux update
 guards protect the proven boot chain while candidate kernels and Stage 2
@@ -187,6 +188,9 @@ owner merges or closes that PR.
 | [#366](https://github.com/chrisohearn/omarchy-m5p-oled/issues/366) · Verified rebuilt UKI and retry | [#388](https://github.com/chrisohearn/omarchy-m5p-oled/pull/388) at `64837a376914222888b4f64df44abc8da71a0121`. Exact head `063578f5fa4f3f2dfc77dbfc177d56ef1f5befe5` passed CI and independent review. 28 publication, 214 sandboxed pacman and 198 release assertions. |
 | [#394](https://github.com/chrisohearn/omarchy-m5p-oled/issues/394) · Complete lid-sleep backup | [#403](https://github.com/chrisohearn/omarchy-m5p-oled/pull/403) at `af6c3da6d3778040d14db07a8eb7b039e3a111b0`. Exact head `47ec86db72481d7f314a4445b307ee6dc7447635` passed CI and independent review. 168 lid-sleep and 24 sleep-gate assertions. |
 | [#397](https://github.com/chrisohearn/omarchy-m5p-oled/issues/397) · Staged headphone profile replacement | [#407](https://github.com/chrisohearn/omarchy-m5p-oled/pull/407) at `f15b5dc7a064e3484019c56253b90fff422871c9`. Exact head `997e99a2c56b64ef5ee4221110dff552fe81eeff` passed CI and independent review. 92 scoped audio checks. The optional PipeWire graph was skipped for this change. |
+| [#398](https://github.com/chrisohearn/omarchy-m5p-oled/issues/398) · Required microphone limiter | [#414](https://github.com/chrisohearn/omarchy-m5p-oled/pull/414) at `a6c5379aef3cfb6bb5d127237053790a5359cfec`. Exact head `93dd7dae0fbaf4b34ffc182a1ff58d324c12e6b3` passed CI and independent review. 96 audio assertions, including startup of the plain graph on a private PipeWire socket. The optional beamformed graph requires Triforce. |
+| [#408](https://github.com/chrisohearn/omarchy-m5p-oled/issues/408) · Offline r2c assembly | [#415](https://github.com/chrisohearn/omarchy-m5p-oled/pull/415) at `54d3d327cdf7acfe787175fd1c764cf1b3764199`. Exact head `3f4fe853107b23734c51becc812a914a1ed403ac` passed CI and independent review. Five synthetic bundle assembly cases, including publication failures and retry. |
+| [#406](https://github.com/chrisohearn/omarchy-m5p-oled/issues/406) · Pinned Aura reference build | [#413](https://github.com/chrisohearn/omarchy-m5p-oled/pull/413) at `207172e51a708e6f9450f68a61337fd505e26434`. Exact head `b64413cec9f4600f23da68be24618589c740250e` passed CI and independent review. Local repositories and a stub toolchain proved refusal after source drift and continued named-variant support. |
 
-The verified total is 46 P1. Physical checks and owner-held fixture requirements
+The verified total is 49 P1. Physical checks and owner-held fixture requirements
 remain outstanding.
