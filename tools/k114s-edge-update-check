@@ -18,15 +18,18 @@ snapshot_ids() {
 }
 
 check_patches() {
-    local archive=$1 work=$2 path name output root patches base
+    local archive=$1 work=$2 package=$3 path name output root patches base
     local installed=/usr/local/lib/omarchy-k114s/omarchy-patches
     root=$work/root
     patches=$work/patches
     mkdir -p "$root/usr" "$patches"
     local candidates=() files=()
     for path in "$repo"/patches/omarchy/*.patch; do
-        # These two patches belong to the held omarchy-mac package.
-        case ${path##*/} in 0003-*|0004-*) continue ;; esac
+        case "$package:${path##*/}" in
+            *:0003-*|*:0004-*) continue ;; # held omarchy-mac
+            omarchy-settings-dev:0008-*) ;;
+            omarchy-dev:0008-*|omarchy-settings-dev:*) continue ;;
+        esac
         candidates+=("$path")
         cmp -s "$path" "$installed/${path##*/}" ||
             fail "${path##*/} differs from the installed patch. Install the reviewed patch set first."
@@ -62,6 +65,7 @@ check_patches() {
             '#!/bin/bash'|'#!/usr/bin/bash'|'#!/usr/bin/env bash') bash -n "$root/$path" ;;
             '#!/usr/bin/python3'|'#!/usr/bin/env python3') python3 -m py_compile "$root/$path" ;;
         esac
+        if [[ $path == *.lua ]]; then luac -p "$root/$path"; fi
     done
 }
 
@@ -102,7 +106,7 @@ preflight() (
         [[ $(digest < "$archive") == "$hash" ]] || fail "$package archive digest differs from pacman's plan"
         sudo -n pacman-key --verify "$archive.sig" "$archive" >&2 ||
             fail "$package archive has no trusted signature"
-        if [[ $package == omarchy-dev ]]; then check_patches "$archive" "$work"; fi
+        check_patches "$archive" "$work/$package" "$package"
         mtree=$(bsdtar -xOf "$archive" .MTREE | digest)
         printf '%s %s %s\n' "$package" "$version" "$mtree"
         printf 'K114s update: checked %s %s\n' "$package" "$version" >&2

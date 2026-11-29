@@ -50,7 +50,9 @@ Leave the comments to Limine's own tools: the config may be hash-enrolled, so ne
    it returns. The report compares the installed package versions and manifests with preflight, runs P9, and prints the
    verified Main, Backup and Stage 2 state and whether the new root snapshot has a Limine menu entry. Omarchy refreshes
    its own package lists, so Edge can publish another build in the interval between the two commands. A mismatched build
-   or a failed P9 holds reboots. Diagnose it, qualify the installed build and rerun verification before proceeding. Use
+   or a failed P9 holds reboots. Diagnose it, qualify the installed build and rerun verification before proceeding. On
+   greetd, P9 uses the greeter's packaged Lua overlay and checks its effective DCP colour setting. The overlay
+   is qualified against the signed settings archive separately from the command patches. Use
    `preflight --current` for the installed build when it is still available from Edge. If it has been superseded, verify
    the live patch set and P9, and qualify the replacement before the next update. Remove the temporary proof file at the
    end of the package step. Then check:

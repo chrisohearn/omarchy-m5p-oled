@@ -40,10 +40,10 @@ Omarchy does not depend on. Without it, the installer refuses and the hook write
 Script patches take effect on the next run. A patch to the shell's QML (such as 0002) is not
 picked up by the running bar: run `omarchy-restart-shell` once after installing or after an update.
 
-A patch may only change files the `omarchy`, `omarchy-dev` or `omarchy-mac` package installed (the three the hook
-watches), as recorded in the package database. The installer refuses one that creates or deletes a
+A patch may change files installed by `omarchy`, `omarchy-dev` or `omarchy-mac`, as recorded in the package database. The installer refuses one that creates or deletes a
 file (a file it created could later collide with one Omarchy ships and stop an update) or that changes
-a file none of those three packages installed, such as one of `omarchy-settings-dev`'s.
+a file without a package ownership record. The settings packages can authorize only
+`/usr/share/omarchy/default/splash/greeter.lua` for the K114s DCP colour guard.
 
 ## Base folders: the three-way merge
 
@@ -159,6 +159,7 @@ retrying. The installer keeps its Limine guard if an installed rebuild script st
 | `0005-factory-reset-off-on-k114s-until-qualified.patch` | Local safety switch. The stock `Remove > Factory Reset` action (`remove.factory-reset`) calls `omarchy-system-factory-reset` on btrfs roots. On the K114s the stock reset would replace the Limine menu (dropping the K114s repair entry), rebuild the boot files from the image and erase the system. The patch stops the command before sudo and before any change when the device tree says `apple,k114s` and `/etc/omarchy-k114s/factory-reset-qualified` does not exist. The menu row is owned by `omarchy-settings-dev`. The [platform audit](platform-audit.md#factory-reset-69) gives the user extension that hides it. | none (this machine's choice) | Gate present in `/usr/bin/omarchy-system-factory-reset` on `omarchy-mac` (read-only, 2026-11-20). Menu visibility remains unverified and a real reset remains unqualified. |
 | `0006-boot-screen-rebuilds-only-k114s-images.patch` | On Edge r8584 and later builds where `omarchy-update-boot-splash` has the same rebuild path, a bare rebuild would also publish the held stock kernel. On K114s, require Limine as the only managed backend and rebuild the installed `linux-k114s*` kernels one at a time. The pre-build hook checks the mounted EFI partition for the minimum reserve plus the splash directory size while Limine holds the partition lock. Refuse if the guard is missing or disabled. If the splash hook is absent, skip the rebuild as Omarchy does. | none (this machine's choice) | Checked with a signed r8584 package and the stub rebuild and mutex tests. |
 | `0007-initcpio-sync-rebuilds-only-k114s-images.patch` | The omarchy-settings post-transaction hook runs `omarchy-boot-sync-initcpio`, which rebuilds all installed kernels when the initramfs inputs change or no hash has been saved. On 2026-11-26 it put the held stock `linux-aurora` image back on the EFI partition and left 48 MB free. On the K114s the hook requires Limine alone, rebuilds only installed `linux-k114s` kernels one at a time, and uses the same locked EFI space check as 0006. If the package ownership query fails, the hook exits before any rebuild and leaves the saved hash as it was, so a healthy retry rebuilds every installed K114s kernel. It saves the new hash only after all rebuilds succeed. | none (this machine's choice) | Based on omarchy-dev r8421 and tested with stub commands. |
+| `0008-k114s-greetd-colour.patch` | Restore the OLED colour guard on greetd. The packaged Hyprland greeter disables colour management on an Apple K114s with the display coprocessor bound. P9 checks that the stock greetd launcher loads this configuration and verifies its effective colour setting. | none (K114s local) | Tested against Edge r8595. |
 
 Tests: `node tests/linux/test-agents-panel.mjs` exercises the display rules in the patched panel.
 `tests/test-platform-data.sh` runs 0003 and 0004 through the installer in a fake root and checks the K114s names against them (docs/platform-data.md).

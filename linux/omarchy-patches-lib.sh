@@ -22,11 +22,19 @@ patch_files() (
 )
 
 # The sha256 the Omarchy package (omarchy, or omarchy-dev on Edge) or omarchy-mac (the Apple Silicon
-# platform data: the three the hook watches) recorded for usr/FILE when it installed it, or nothing.
+# platform data), or the settings package for the greetd Lua file only.
 shipped_sha() {
   local m
-  for m in "$ROOT"/var/lib/pacman/local/omarchy-[0-9]*/mtree "$ROOT"/var/lib/pacman/local/omarchy-dev-[0-9]*/mtree \
-           "$ROOT"/var/lib/pacman/local/omarchy-mac-[0-9]*/mtree; do
+  local -a manifests=(
+    "$ROOT"/var/lib/pacman/local/omarchy-[0-9]*/mtree
+    "$ROOT"/var/lib/pacman/local/omarchy-dev-[0-9]*/mtree
+    "$ROOT"/var/lib/pacman/local/omarchy-mac-[0-9]*/mtree
+  )
+  if [[ $1 == share/omarchy/default/splash/greeter.lua ]]; then
+    manifests+=("$ROOT"/var/lib/pacman/local/omarchy-settings-[0-9]*/mtree
+                "$ROOT"/var/lib/pacman/local/omarchy-settings-dev-[0-9]*/mtree)
+  fi
+  for m in "${manifests[@]}"; do
     [[ -f $m ]] || continue
     zcat -f "$m" 2>/dev/null | awk -v p="./usr/$1" '$1 == p {
       for (i = 2; i <= NF; i++) if ($i ~ /^sha256digest=/) { sub(/^sha256digest=/, "", $i); print $i; exit } }'
@@ -159,7 +167,7 @@ check_targets() {
   files=$(patch_files "$p") || { echo "has an unreadable patch target list"; return 1; }
   [[ -n $files ]] || { echo "changes no file"; return 1; }
   while read -r f; do
-    [[ -n $(shipped_sha "$f") ]] || { echo "changes $f, which none of omarchy, omarchy-dev and omarchy-mac installed"; return 1; }
+    [[ -n $(shipped_sha "$f") ]] || { echo "changes $f, which none of omarchy, omarchy-dev and omarchy-mac installed (settings only qualifies for the greeter Lua)"; return 1; }
   done <<< "$files"
 }
 

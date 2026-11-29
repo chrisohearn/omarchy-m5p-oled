@@ -1,0 +1,23 @@
+Restore the DCP OLED colour guard in the Omarchy greetd configuration.
+
+--- a/share/omarchy/default/splash/greeter.lua
++++ b/share/omarchy/default/splash/greeter.lua
+@@ -55,3 +55,18 @@
+ hl.on("hyprland.start", function()
+   hl.exec_cmd("quickshell --path /usr/share/omarchy/default/splash/ui/greeter.qml; hyprctl dispatch 'hl.dsp.exit()'")
+ end)
++
++-- K114s: retain the greeter colour guard on the DCP-driven OLED.
++local function read_text(path)
++  local file = io.open(path, "rb")
++  if not file then return "" end
++  local text = file:read("*a") or ""
++  file:close()
++  return text
++end
++
++local compatible = "\0" .. read_text("/sys/firmware/devicetree/base/compatible")
++local driver = "\n" .. read_text("/sys/bus/platform/devices/display-subsystem/uevent")
++if compatible:find("\0apple,k114s\0", 1, true) and driver:find("\nDRIVER=apple-drm\n", 1, true) then
++  hl.config({ render = { cm_enabled = false } })
++end

@@ -9,6 +9,8 @@ Operation = Upgrade
 Target = omarchy
 Target = omarchy-dev
 Target = omarchy-mac
+Target = omarchy-settings
+Target = omarchy-settings-dev
 
 [Action]
 Description = K114s: re-applying this machine's fixes to Omarchy's scripts...
