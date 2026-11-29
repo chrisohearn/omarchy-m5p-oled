@@ -1,4 +1,5 @@
 #!/bin/bash
+# On greetd, --check verifies the packaged greeter configuration.
 # Give the SDDM greeter the DCP colour guard (the greeter's Hyprland has the same black-panel problem as the user session, section 4a).
 #   usage: sudo k114s-greeter-colour [--install | --undo | --check]       (default --install; --check needs no root)
 #   K114S_SDDM_ROOT is a prefix for every path below (the tests use it).
@@ -24,6 +25,56 @@ put() { # put FILE: stdin becomes FILE, same mode (644 for a new file), atomical
   chmod --reference="$1" "$t" 2>/dev/null || chmod 644 "$t" || { rm -f "$t"; die "cannot set the mode for $1 (it is unchanged)"; }
   mv "$t" "$1" || { rm -f "$t"; die "cannot write $1"; }
 }
+# The stock command selects the guarded Lua without a custom login launcher.
+check_greetd() {
+  local start
+  start=$(systemctl show display-manager -p ExecStart --value) || die "cannot read the greetd service"
+  [[ $start == '{ path=greetd ; argv[]=greetd ; '* ||
+     $start == '{ path=/usr/bin/greetd ; argv[]=/usr/bin/greetd ; '* ]] ||
+    die "greetd does not use its stock configuration path"
+  python3 - <<'PYTHON' || die "greetd does not use the Omarchy greeter launcher"
+import re
+import shlex
+import tomllib
+
+with open("/etc/greetd/config.toml", "rb") as config:
+    command = shlex.split(tomllib.load(config)["default_session"]["command"])
+if not 1 <= len(command) <= 2 or command[0] != "/usr/share/omarchy/default/splash/greeter":
+    raise SystemExit(1)
+if len(command) == 2 and not re.fullmatch(r"[a-z_][a-z0-9_-]*[$]?", command[1]):
+    raise SystemExit(1)
+PYTHON
+  grep -Fxq 'exec systemd-cat --identifier=omarchy-greeter Hyprland --config /usr/share/omarchy/default/splash/greeter.lua' \
+    /usr/share/omarchy/default/splash/greeter || die "the launcher does not select the guarded greeter Lua"
+  greetd_probe=$(mktemp "${TMPDIR:-/tmp}/k114s-greeter.XXXXXX.lua") || die "cannot stage the greetd verification config"
+  trap 'rm -- "$greetd_probe" </dev/null' EXIT
+  cat >"$greetd_probe" <<'LUA' || die "cannot write the greetd verification config"
+local open = io.open
+local inputs = {
+  ["/sys/firmware/devicetree/base/compatible"] = "apple,k114s\0",
+  ["/sys/bus/platform/devices/display-subsystem/uevent"] = "DRIVER=apple-drm\n",
+}
+io.open = function(path, ...)
+  local value = inputs[path]
+  if value then
+    return { read = function() return value end, close = function() end }
+  end
+  return open(path, ...)
+end
+dofile("/usr/share/omarchy/default/splash/greeter.lua")
+io.open = open
+assert(hl.get_config("render.cm_enabled") == false, "K114s DCP greeter colour guard is absent")
+LUA
+  timeout -k 2s 10s Hyprland --verify-config --config "$greetd_probe" >/dev/null 2>&1 ||
+    die "greetd configuration does not pass the DCP colour guard; check the Omarchy overlay"
+  echo "k114s-greeter-colour: greetd DCP colour guard verified"
+}
+if [[ ${1:-} == --check && -z $r &&
+      $(systemctl show display-manager -p Id --value 2>/dev/null) == greetd.service ]]; then
+  check_greetd
+  exit
+fi
+
 case ${1:---install} in
   --check)
     stage_wanted
