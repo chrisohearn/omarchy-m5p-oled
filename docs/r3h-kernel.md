@@ -10,6 +10,10 @@ Main remains r3g as `linux-k114s-r3b 7.3.0.r3g-1`, and the current Backup remain
 r3f as `linux-k114s 7.3.0.r3f-1`. r3h has not been installed or booted on the
 K114s.
 
+**Blocked (2026-11-30):** this candidate predates the r3g.pr3461 promotion and does not carry aurora-silicon/linux
+#3458 and #3461, so it would drop the AirPods (HFP) microphone. Do not trial or promote it until it is rebuilt with
+both, or rebased onto a `main` that includes them. See the gate in [nightly-rollout.md](nightly-rollout.md).
+
 ## Patch disposition
 
 Upstream now contains the shared K114 and K116 N1 and USB descriptions, the G17S
