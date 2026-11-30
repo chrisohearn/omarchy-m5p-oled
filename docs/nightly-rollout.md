@@ -37,6 +37,20 @@ rendered the menu from its saved copy, so `k114s-boot` notes a mismatch; the ent
 Leave the comments to Limine's own tools: the config may be hash-enrolled, so never hand-edit `limine.conf`. See the
 [r3g promotion record](r3g-kernel.md).
 
+Since 2026-11-30: `linux-k114s-r3b 7.3.0.r3g.pr3461-1` is Main (r3g plus aurora-silicon/linux #3458 and #3461, the N1
+Bluetooth SCO/headset support) and `linux-k114s 7.3.0.r3g-1` is Backup; r3f is retired. P9 pins both. The promotion kit
+`~/.local/state/k114s-recovery/owner-session-pr3461-promotion` keeps the previous slot pair and P9 for rollback. When
+#3458 and #3461 merge upstream, the next kernel takes them from main instead of as carried patches.
+
+**Gate for every kernel candidate after r3g.pr3461** (r3h, `docs/r3h-kernel.md`, was built before this and carries
+neither PR; the same applies to r3i and later): do not trial or promote a candidate unless its tree contains
+aurora-silicon/linux #3458 and #3461, either as carried patches or because its `main` base already has them. Without
+them the AirPods (HFP) microphone is lost. Rebuild r3h with the two carries, or rebase onto a `main` that includes
+them, before it is trialed.
+
+After each boot, check that the bar's Bluetooth indicator matches `bluetoothctl show | grep -E '^\s*Powered:'`. Never
+print the unfiltered output, which includes the controller address (see docs/r3-bluetooth-audio.md).
+
 ## Steps
 
 1. **Packages.** From a fresh checkout of the nightly runbook, create a temporary file with `mktemp` and keep its path
