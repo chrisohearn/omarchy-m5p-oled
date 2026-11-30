@@ -1,0 +1,74 @@
+Default boot rebuild: rebuild only installed K114s images on the K114s.
+
+The r8697 cpuidle migration called omarchy-boot-rebuild with no arguments,
+which put the held linux-aurora image back on the EFI partition. Catch the
+default call in the rebuild command itself. On K114s, require Limine alone
+and rebuild one installed K114s kernel per call with the existing space
+guard under Limine's lock. Keep the upstream dispatch for arguments and
+other machines.
+
+Based on omarchy-dev 4.6.0.r8697.gc587bba-1. Paths are relative to /usr.
+
+--- a/bin/omarchy-boot-rebuild
++++ b/bin/omarchy-boot-rebuild
+@@ -46,6 +46,47 @@
+   return "$status"
+ }
+ 
++# A default K114s rebuild must leave the held stock kernel off the EFI partition.
++# Use the same package inventory and locked space check as the patched callers.
++rebuild_k114s() {
++  local backend kernels splash need kernel
++  # Limine's own privilege escalation can drop the space budget from its environment.
++  if [[ $(id -u) != 0 ]]; then
++    echo "Run sudo omarchy-boot-rebuild so the K114s Limine pre-build guard receives the space budget." >&2
++    return 1
++  fi
++  if ! backend=$(omarchy-boot-backend --managed) || [[ $backend != limine ]]; then
++    echo "The K114s default rebuild requires Limine as the only managed boot backend." >&2
++    return 1
++  fi
++
++  local guard=/etc/boot/hooks/pre.d/00-k114s-boot-rebuild-guard
++  if [[ ! -f $guard || ! -x $guard ]]; then
++    echo "The K114s Limine pre-build guard is missing or disabled. Reinstall the K114s Omarchy patches before rebuilding." >&2
++    return 1
++  fi
++
++  if ! kernels=$(pacman -Qqo "$MODULES"/*/modules.builtin 2>/dev/null |
++    sort -u | sed -n -E '/^linux-k114s(-|$)/p'); then
++    echo "Could not query the complete kernel package inventory; the boot images were not rebuilt." >&2
++    return 1
++  fi
++  if [[ -z $kernels ]]; then
++    echo "No linux-k114s kernel is installed; the boot images were not rebuilt." >&2
++    return 1
++  fi
++
++  splash=$(du -sb /usr/share/omarchy/default/splash 2>/dev/null | cut -f1) || splash=
++  [[ $splash =~ ^[0-9]+$ ]] || splash=67108864
++  need=$(( ${K114S_ESP_MIN_FREE:-88080384} + splash ))
++  while IFS= read -r kernel; do
++    if ! K114S_PLYMOUTH_MIN_FREE="$need" rebuild_limine "$kernel"; then
++      echo "Could not rebuild the $kernel boot image." >&2
++      return 1
++    fi
++  done <<< "$kernels"
++}
++
+ # The boot hooks Limine's entry tool runs before it builds an image, kept as
+ # the contract: Snapdragon's device tree list refreshes there
+ # (install/hardware/qualcomm/dtb-uki.sh). Exit codes 100 and up stop the build.
+@@ -143,6 +184,12 @@
+   omarchy-boot-sync sync
+   ;;
+ *)
++  if (( $# == 0 )) &&
++     grep -qx 'apple,k114s' < <(tr '\0' '\n' 2>/dev/null <"${K114S_DT_COMPATIBLE:-/proc/device-tree/compatible}"); then
++    rebuild_k114s
++    record_initcpio_state
++    exit 0
++  fi
+   kernels=()
+   while (($#)); do
+     case $1 in

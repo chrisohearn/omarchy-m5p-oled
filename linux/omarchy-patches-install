@@ -19,12 +19,13 @@ HOOK=$ROOT/etc/pacman.d/hooks/03-k114s-omarchy-patches.hook
 BOOT_GUARD=$ROOT/etc/boot/hooks/pre.d/00-k114s-boot-rebuild-guard
 BOOT_SCREEN_PATCH=0006-boot-screen-rebuilds-only-k114s-images.patch
 INITCPIO_PATCH=0007-initcpio-sync-rebuilds-only-k114s-images.patch
+DEFAULT_REBUILD_PATCH=0009-default-boot-rebuild-only-k114s-images.patch
 die() { echo "omarchy-patches-install: $*" >&2; exit 1; }
 say() { echo "omarchy-patches-install: $*"; }
 
 retire_boot_guard() {
   local script rc
-  for script in "$ROOT/usr/bin/omarchy-plymouth-set" "$ROOT/usr/bin/omarchy-boot-sync-initcpio"; do
+  for script in "$ROOT/usr/bin/"{omarchy-plymouth-set,omarchy-update-boot-splash,omarchy-boot-sync-initcpio,omarchy-boot-rebuild}; do
     [[ -e $script || -L $script ]] || continue
     rc=0
     grep -Fq -- "${BOOT_GUARD##*/}" "$script" || rc=$?
@@ -90,7 +91,7 @@ fi
 wanted=("$SRC"/*.patch)
 (( ${#wanted[@]} )) || die "no patches in $SRC. To retire the last one, run: sudo bash $HERE/omarchy-patches-install --undo"
 needs_boot_guard=false
-if [[ -f $SRC/$BOOT_SCREEN_PATCH || -f $SRC/$INITCPIO_PATCH ]]; then
+if [[ -f $SRC/$BOOT_SCREEN_PATCH || -f $SRC/$INITCPIO_PATCH || -f $SRC/$DEFAULT_REBUILD_PATCH ]]; then
   needs_boot_guard=true
   [[ -f $HERE/${BOOT_GUARD##*/} ]] || die "the Limine pre-build guard is missing; nothing changed"
 fi
