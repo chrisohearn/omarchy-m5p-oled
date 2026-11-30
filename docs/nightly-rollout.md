@@ -37,6 +37,12 @@ rendered the menu from its saved copy, so `k114s-boot` notes a mismatch; the ent
 Leave the comments to Limine's own tools: the config may be hash-enrolled, so never hand-edit `limine.conf`. See the
 [r3g promotion record](r3g-kernel.md).
 
+Since 2026-11-30: `linux-k114s-r3b 7.3.0.r3g.pr3461-1` is Main (r3g plus aurora-silicon/linux #3458 and #3461, the N1
+Bluetooth SCO/headset support) and `linux-k114s 7.3.0.r3g-1` is Backup; r3f is retired. P9 pins both. The promotion kit
+`~/.local/state/k114s-recovery/owner-session-pr3461-promotion` keeps the previous slot pair and P9 for rollback. When
+#3458 and #3461 merge upstream, the next kernel (r3h) takes them from main instead of as carried patches. After each
+boot, also check that the bar's Bluetooth indicator matches `bluetoothctl show` (see docs/r3-bluetooth-audio.md).
+
 ## Steps
 
 1. **Packages.** From a fresh checkout of the nightly runbook, create a temporary file with `mktemp` and keep its path
