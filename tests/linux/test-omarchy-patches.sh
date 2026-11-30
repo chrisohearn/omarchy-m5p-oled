@@ -381,6 +381,26 @@ out=$(inst "$r"); rc=$?
 ok "0007: retiring the patch removes the guard and restores the shipped script" \
   "$rc:$(test ! -e "$guard" && cmp -s "$r/usr/bin/omarchy-boot-sync-initcpio" "${initcpio_patch%.patch}.base/bin/omarchy-boot-sync-initcpio" && echo yes)" "0:yes"
 
+r=$(mk); rebuild_src=$BASE/rebuild-src; mkdir "$rebuild_src"
+rebuild_patch=$(printf '%s\n' "$P"/0009-*.patch)
+cp "$rebuild_patch" "$rebuild_src/"
+cp -r "${rebuild_patch%.patch}.base" "$rebuild_src/"
+rebuild_base=${rebuild_patch%.patch}.base/bin/omarchy-boot-rebuild
+cp "$rebuild_base" "$r/usr/bin/"
+shipped "$r"
+guard=$r/etc/boot/hooks/pre.d/00-k114s-boot-rebuild-guard
+out=$(inst "$r" "$rebuild_src"); rc=$?
+ok "0009 alone: installs the executable Limine guard and applies the patch" \
+  "$rc:$(test -x "$guard" && cmp -s "$guard" "$L/${guard##*/}" && echo yes):$(grep -c '0009-.*: applied' <<<"$out")" "0:yes:1"
+out=$(inst "$r" "$rebuild_src" --undo); rc=$?
+ok "0009: undo removes the guard and restores the shipped script" \
+  "$rc:$(test ! -e "$guard" && cmp -s "$r/usr/bin/omarchy-boot-rebuild" "$rebuild_base" && echo yes)" "0:yes"
+inst "$r" "$rebuild_src" >/dev/null
+shipped "$r"
+out=$(inst "$r" "$rebuild_src" --undo); rc=$?
+ok "0009: undo keeps the guard when the package owns a script that still uses it" \
+  "$rc:$(test -x "$guard" && grep -Fq "${guard##*/}" "$r/usr/bin/omarchy-boot-rebuild" && echo yes)" "0:yes"
+
 # A valid base-only refresh must stage all replacements before taking out the old set.
 refresh_old=$BASE/refresh-old; cp -r "$boot_src" "$refresh_old"
 cp -r "$M/0001-test.base" "$refresh_old/"
