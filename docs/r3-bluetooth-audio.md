@@ -56,4 +56,4 @@ No headset was paired when checked, so playback and microphone tests are pending
 This script is separate from `k114s-r3a-audio-check.sh` because that one stops at its speaker tripwires on the
 GPU-tree Stage 2, where no sound tree is present. Bluetooth audio does not use the speaker path.
 
-This was the original acceptance plan. The 2026-11-30 trial verified the HFP microphone and A2DP profile restoration.
+This was the original acceptance plan. The 2026-11-30 trial verified the HFP microphone and A2DP profile restoration. Still open for #41: step 3, 60 s of attended A2DP listening with a download running and any dropouts noted, has not been recorded.

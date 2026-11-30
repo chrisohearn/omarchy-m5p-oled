@@ -8,11 +8,11 @@ repository's sources) → `built/tested` (builds, passes the software tests name
 apply-ready bundle) → `applied` (written to the Mac) → `hardware-verified` (seen working on a
 K114s). A software test is never recorded as hardware proof.
 
-**Base in use** (confirmed 2026-11-30 after the Bluetooth trial). Kernel r3g, `linux-k114s-r3b` 7.3.0.r3g-1
-(running `7.3.0-17.v272-18-k114s-r3g-ARCH`): aurora-silicon/linux `main` `2094ccb2a036` plus
-`patches/linux/r3g.series` ([docs/r3g-kernel.md](r3g-kernel.md)), as Main since the 2026-11-26 promotion (its first
-ordinary boot passed the r3f comparison, P9 and Tailscale). r3f (`linux-k114s` 7.3.0.r3f-1) is Backup.
-Since 2026-11-30 [r3g.pr3461](r3g-pr3461-kernel.md) (r3g plus #3458 and #3461, Bluetooth headset audio) is Main, as `linux-k114s-r3b` 7.3.0.r3g.pr3461-1, and r3g is Backup; its first ordinary Main boot passed every r3g comparison. Loader: the self-built Aura `v1.0.0b15` with the K114s camera row through the `m1n1-ctxr.bin`
+**Base in use** (2026-11-30). Kernel r3g.pr3461, `linux-k114s-r3b` 7.3.0.r3g.pr3461-1
+(running `7.3.0-17.v272-18-k114s-r3g-pr3461-ARCH`): aurora-silicon/linux `main` `2094ccb2a036` plus
+`patches/linux/r3g.series` and aurora-silicon/linux #3458 and #3461 (N1 Bluetooth headset audio)
+([docs/r3g-pr3461-kernel.md](r3g-pr3461-kernel.md)), as Main since the 2026-11-30 promotion (its first ordinary boot
+passed every r3g comparison and P9). r3g (`linux-k114s` 7.3.0.r3g-1) is Backup; r3f is retired. Loader: the self-built Aura `v1.0.0b15` with the K114s camera row through the `m1n1-ctxr.bin`
 override. Configured Stage 2 `3e46007a`, with camera tree `b7efcc0d` ([docs/r3-camera.md](r3-camera.md)). Linux stub
 firmware 27.2 (26B8125). Desktop: Edge `omarchy-dev` 4.0.0.r8431.g03e6707-1, with Mesa at aurora-wip `822cf58723a` (installed 2026-11-26: GL through Zink and Vulkan on the M5 Pro, the off-screen readback and the H.264 hardware decode test pass)
 ([docs/r3-package-batch.md](r3-package-batch.md)). Updated nightly ([docs/nightly-rollout.md](nightly-rollout.md)).
