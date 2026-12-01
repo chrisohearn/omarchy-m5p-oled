@@ -109,7 +109,10 @@ print the unfiltered output, which includes the controller address (see docs/r3-
    test file with the pinned tree and the configured trailer, and check that the same recipe rebuilds the configured
    file byte for byte.
 6. **Kits.** Copy the newest kits in `~/.local/state/k114s-recovery/`:
-   - `owner-session-r3e1` for a kernel (stage, arm, gate, check, promote), with the slots swapped for the new Backup;
+   - `owner-session-r3h` (one-shot Backup trial: stage, gate, check, return, restore) and `owner-session-r3h-promotion`
+     (slot move, P9 by atomic rename, postboot comparison) for a kernel. They carry the hardening from the 2026-11-30
+     reviews: update locks before any reboot or transaction, exact menu acceptance (only the rebuilt entry's `path:` hash
+     and `Kernel version:` comment may change), an atomic check receipt, and space guards on every restore path;
    - `owner-session-mesa2` for packages;
    - `owner-session-camera` for a Stage 2 (arm, gate, check, promote).
 
