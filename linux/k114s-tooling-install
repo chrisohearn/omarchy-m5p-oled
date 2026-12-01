@@ -38,11 +38,12 @@ say() { echo "k114s-tooling-install: $*"; }
 die() { echo "k114s-tooling-install: $*" >&2; exit 1; }
 
 TOOLS=(k114s-lib.sh k114s-guard k114s-holds k114s-repackage k114s-recovery-set k114s-release-check k114s-release
-  k114s-boot-success k114s-modules-cleanup k114s-fdt k114s-binscan k114s-booted-esp k114s-edge-check)
+  k114s-boot-success k114s-modules-cleanup k114s-fdt k114s-binscan k114s-booted-esp k114s-edge-check k114s-mac-boot-initramfs)
 BIN=(k114s-boot)
 DATA=(release-criteria.conf kernel-config.required rivals.list protected.list noextract.list extras.list
   esp-audit-ignore.list holds.default)
-NEW_HOOKS=(00-k114s-guard-install.hook 00-k114s-guard-remove.hook 01-k114s-guard-esp.hook)
+NEW_HOOKS=(00-k114s-guard-install.hook 00-k114s-guard-remove.hook 01-k114s-guard-esp.hook
+  91-omarchy-mac-boot-initramfs.hook)
 OLD_HOOKS=(00-k114s-hold-guard.hook 01-k114s-esp-space.hook)
 OLD_TOOLS=(apply-holds hold-guard esp-space-guard update-boot-ctxr holds.list use-packaged-dtb)
 EARLIER_HOOKS=(11-k114s-guard-esp.hook)     # the space guard's name in an earlier draft of r3

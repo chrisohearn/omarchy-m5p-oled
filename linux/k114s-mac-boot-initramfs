@@ -1,0 +1,23 @@
+#!/bin/bash
+# K114s (omarchy-m5p-oled): the action of 91-omarchy-mac-boot-initramfs.hook on a K114s.
+# Reads the changed paths pacman passes (NeedsTargets). When every one of them is an input that
+# omarchy-boot-sync-initcpio hashes (Omarchy's initcpio hooks, /etc/mkinitcpio.conf.d/*.conf), its
+# check decides: a rebuild of the installed K114s images only when the hash changed, silent when not.
+# Any other path (omarchy-mac-boot's own initramfs scripts under usr/lib/omarchy/initcpio, a
+# non-Omarchy install hook, the keyboard backlight rule) is not in that hash, so the recorded hash is
+# dropped first and the same check rebuilds the K114s images through its guarded path.
+set -u
+SYNC=${K114S_INITCPIO_SYNC:-/usr/bin/omarchy-boot-sync-initcpio}
+STATE=${OMARCHY_INITCPIO_STATE:-${K114S_ROOT:-}/var/lib/omarchy/initcpio.sha256}
+force=0
+while IFS= read -r target; do
+  case $target in
+    '') ;;
+    etc/initcpio/install/omarchy-* | usr/lib/initcpio/install/omarchy-* | etc/mkinitcpio.conf.d/*.conf) ;;
+    *) force=1 ;;
+  esac
+done
+if ((force)); then
+  rm -f -- "$STATE"
+fi
+exec "$SYNC" --pacman-hook

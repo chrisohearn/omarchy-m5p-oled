@@ -47,6 +47,12 @@ copied (halves the cost; whether the wildcard matches the generated entry name i
 The 2026-11-14 incident (a pruned snapshot UKI, `incident-2026-11-14-edge-refresh.md`) is why entries must be capped, not
 "auto".
 
+Applied 2026-11-30 (agent-run): `EXCLUDE_SNAPSHOT_TYPES="single, pre, post"` in `/etc/limine-snapper-sync.conf`. Every
+update's snapshot used to make the sync try a Snapshots entry, refuse it ("Boot usage limit reached ... Stopping boot entry
+creation") and raise a desktop warning. With every snapper type excluded it no longer tries; `limine.conf` stayed byte-identical
+across the change, and snapper still takes the btrfs snapshots. Undo when the ESP has room for the candidate settings above:
+comment the line out again (the previous file is kept in `~/.local/state/k114s-recovery/limine-snapper-sync.conf.pre-exclude`).
+
 ## Boot-menu request (model, to verify)
 
 `systemctl reboot --boot-loader-menu=0` writes `LoaderConfigTimeoutOneShot` (the value is a time; 0 shows the menu with no
