@@ -87,10 +87,11 @@ assemble_relocations() {
   local output=$1 relocation
   shift
   {
-    printf '.data\n.space 16\n'
+    printf '.data\n'
     for relocation in "$@"; do
       printf '.reloc %s\n' "$relocation"
     done
+    printf '.space 16\n'
   } | llvm-mc -triple=aarch64-linux-gnu -filetype=obj -o "$output"
 }
 
