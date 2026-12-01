@@ -21,6 +21,7 @@ mkdir -p "$root/usr/bin" "$root/usr/share/plymouth/themes/omarchy" "$root/usr/li
 cp "$src" "$f" || exit 1
 patch -p1 -d "$root/usr" -F0 -s < "$patch_file" || exit 1
 bash -n "$f" || exit 1
+chmod +x "$f" || exit 1
 
 install -m755 "$here/../../linux/00-k114s-boot-rebuild-guard" "$guard" || exit 1
 printf 'linux-aurora\n' > "$root/usr/lib/modules/test/pkgbase"
@@ -66,14 +67,23 @@ ok() {
 }
 
 run() {
+  local -a command=(bash "$f" --pacman-hook)
+  if [[ ${2:-} == mac-boot ]]; then
+    command=(bash "$here/../../linux/k114s-mac-boot-initramfs")
+  fi
   : > "$t/log"
   env -i PATH="$t/stub:/usr/bin:/bin" OMARCHY_INITCPIO_ROOT="$root" \
     K114S_DT_COMPATIBLE="$t/$1" LOG="$t/log" BACKEND="${BACKEND:-limine}" \
     FAIL_KERNEL="${FAIL_KERNEL:-no-failure}" OWNERSHIP="${OWNERSHIP:-complete}" \
-    bash "$f" --pacman-hook >"$t/out" 2>"$t/err"
+    K114S_INITCPIO_SYNC="$f" OMARCHY_INITCPIO_STATE="$state" \
+    "${command[@]}" >"$t/out" 2>"$t/err"
 }
 log() { paste -sd, "$t/log"; }
 saved_hash() { cat "$state" 2>/dev/null; }
+input_hash() {
+  env -i PATH=/usr/bin:/bin OMARCHY_INITCPIO_ROOT="$root" \
+    K114S_DT_COMPATIBLE="$t/$1" bash "$f" --print-hash
+}
 
 budget=$((88080384 + $(du -sb "$root/usr/share/plymouth/themes/omarchy" | cut -f1)))
 calls="$budget:1:linux-k114s,$budget:1:linux-k114s-r3b"
@@ -84,7 +94,7 @@ ok "K114s: second rebuild fails and no initial hash is written" \
 ok "K114s: names the failed kernel" "$(grep -c 'Could not rebuild the linux-k114s-r3b boot image' "$t/err")" 1
 
 run k114s; rc=$?
-expected=$(env -i PATH=/usr/bin:/bin OMARCHY_INITCPIO_ROOT="$root" bash "$f" --print-hash) || exit 1
+expected=$(input_hash k114s) || exit 1
 ok "K114s: only installed K114s kernels are rebuilt, one per call, with a space budget" "$rc:$(log)" "0:$calls"
 ok "K114s: success records the input hash" "$(saved_hash)" "$expected"
 OWNERSHIP=partial run k114s; rc=$?
@@ -100,7 +110,7 @@ ok "K114s: partial ownership query prevents rebuild and keeps the previous hash"
   "$rc:$(saved_hash):$(log)" "1:$expected:"
 ok "K114s: reports an incomplete inventory" "$(grep -c 'complete kernel package inventory' "$t/err")" 1
 run k114s; rc=$?
-expected=$(env -i PATH=/usr/bin:/bin OMARCHY_INITCPIO_ROOT="$root" bash "$f" --print-hash) || exit 1
+expected=$(input_hash k114s) || exit 1
 ok "K114s: healthy retry rebuilds both kernels and records the changed hash" \
   "$rc:$(saved_hash):$(log)" "0:$expected:$calls"
 
@@ -118,8 +128,38 @@ ok "K114s: disabled guard prevents rebuild and preserves the previous hash" \
   "$rc:$(saved_hash):$(log):$(grep -c 'guard is missing or disabled' "$t/err")" "1:$expected::1"
 
 run other; rc=$?
-expected=$(env -i PATH=/usr/bin:/bin OMARCHY_INITCPIO_ROOT="$root" bash "$f" --print-hash) || exit 1
+expected=$(input_hash other) || exit 1
 ok "other Mac: stock bare rebuild and hash update" "$rc:$(log):$(saved_hash)" "0:unset:0::$expected"
+
+chmod +x "$guard"
+run k114s
+mac_input=usr/lib/omarchy/initcpio/omarchy-mac-encrypt
+mkdir -p "$(dirname "$root/$mac_input")"
+printf 'mac-boot v1\n' > "$root/$mac_input"
+printf 'HOOKS+=(omarchy-shared-transaction)\n' > "$root/etc/mkinitcpio.conf.d/test.conf"
+run k114s; rc=$?
+ok "combined update: the settings hook rebuilds both kernels" "$rc:$(log)" "0:$calls"
+printf '%s\n' "$mac_input" | run k114s mac-boot; rc=$?
+ok "combined update: the second hook skips the already recorded inputs" "$rc:$(log)" "0:"
+
+other_hash=$(input_hash other) || exit 1
+previous=$(saved_hash)
+printf 'mac-boot v2\n' > "$root/$mac_input"
+ok "other Mac: a mac-boot-only change leaves its hash alone" "$(input_hash other)" "$other_hash"
+printf '%s\n' "$mac_input" | FAIL_KERNEL=linux-k114s-r3b run k114s mac-boot; rc=$?
+ok "mac-boot-only update: a failed rebuild keeps the previous hash" "$rc:$(log):$(saved_hash)" "1:$calls:$previous"
+printf '%s\n' "$mac_input" | run k114s mac-boot; rc=$?
+ok "mac-boot-only update: a healthy retry rebuilds and records both kernels" "$rc:$(log):$(saved_hash)" "0:$calls:$(input_hash k114s)"
+run k114s; rc=$?
+ok "settings hook also skips after the mac-boot hook records the inputs" "$rc:$(log)" "0:"
+
+for input in etc/initcpio/install/custom usr/lib/initcpio/install/custom \
+  usr/lib/omarchy/initcpio/support/.defaults usr/lib/udev/rules.d/90-omarchy-mac-kbd-backlight.rules; do
+  mkdir -p "$(dirname "$root/$input")"
+  printf 'new input\n' > "$root/$input"
+  run k114s mac-boot; rc=$?
+  ok "mac-boot-only update: $input changes the shared hash" "$rc:$(log)" "0:$calls"
+done
 
 echo "passed $pass, failed $fail"
 [ "$fail" = 0 ]
