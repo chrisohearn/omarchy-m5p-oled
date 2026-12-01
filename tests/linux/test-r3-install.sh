@@ -51,7 +51,7 @@ ok "the tools are in place and executable" "$(for f in k114s-guard k114s-holds k
 ok "k114s-boot is on the command path (undo removes it: the snapshot below)" "$(cmp -s "$L/k114s-boot" "$r/usr/local/bin/k114s-boot"; status) $(test -x "$r/usr/local/bin/k114s-boot"; status)" "0 0"
 ok "the library is installed as a file to source, the data beside it" "$(stat -c %a "$(k "$r")/k114s-lib.sh") $(ls "$(k "$r")" | grep -c -x -E 'release-criteria.conf|kernel-config.required|rivals.list|protected.list|noextract.list|extras.list|esp-audit-ignore.list|holds.default')" "644 8"
 ok "installed files are the repository's" "$(for f in k114s-guard k114s-release release-criteria.conf; do cmp -s "$L/$f" "$(k "$r")/$f" || echo "$f"; done; cmp -s "$L/update-boot-ctxr-k114s" "$(k "$r")/update-boot-ctxr" || echo update-boot-ctxr)" ""
-ok "pacman hooks: r3's three, r2c's two gone" "$(ls "$r/etc/pacman.d/hooks" | tr '\n' ' ')" "00-k114s-guard-install.hook 00-k114s-guard-remove.hook 01-k114s-guard-esp.hook "
+ok "pacman hooks: r3's three and the omarchy-mac-boot initramfs override, r2c's two gone" "$(ls "$r/etc/pacman.d/hooks" | tr '\n' ' ')" "00-k114s-guard-install.hook 00-k114s-guard-remove.hook 01-k114s-guard-esp.hook 91-omarchy-mac-boot-initramfs.hook "
 ok "r2c's guard scripts are gone, apply-holds forwards" "$(test -e "$(k "$r")/hold-guard"; status) $(test -e "$(k "$r")/esp-space-guard"; status) $(grep -q 'exec /usr/local/lib/omarchy-k114s/k114s-holds apply' "$(k "$r")/apply-holds"; status)" "1 1 0"
 ok "hold list: what was held and is installed, plus the default set that is installed" "$(tr '\n' ' ' < "$(k "$r")/holds.list")" \
   "asahi-fwextract asahi-scripts aurora-sep hyprland-m5 limine limine-mkinitcpio-hook linux-aurora m1n1-aurora mesa-aurora omarchy-aurora-firmware omarchy-hyprland-titlebars omarchy-mac omarchy-mac-boot speakerguardd-v2 uboot-aurora vulkan-aurora "
@@ -85,6 +85,11 @@ ok "undo names the folder of saved originals it keeps" "$(echo "$out" | grep -c 
 ok "undo restores every file r2c left, by content and mode, and removes every file r3 added" "$(snap "$r")" "$before"
 ok "undo: r2c's block is back in pacman.conf with r2c's hold list" "$(grep -c 'written by /usr/local/lib/omarchy-k114s/apply-holds' "$r/etc/pacman.conf") $(sed -n 's/^IgnorePkg = //p' "$r/etc/pacman.conf")" "1 $IMAGE_HELD"
 ok "undo: units disabled" "$(tail -n 2 "$r/systemctl.log" | head -n 1)" "disable --now k114s-holds.path k114s-boot-success.timer"
+# a local override of omarchy-mac-boot's initramfs hook that was there first is kept and put back
+ro=$(mk); printf '[Trigger]\n# local\n' > "$ro/etc/pacman.d/hooks/91-omarchy-mac-boot-initramfs.hook"; mine=$(sum "$ro/etc/pacman.d/hooks/91-omarchy-mac-boot-initramfs.hook")
+out=$(inst "$ro" --no-recovery-set); ok "install replaces a local initramfs hook override with ours" "$? $(cmp -s "$L/91-omarchy-mac-boot-initramfs.hook" "$ro/etc/pacman.d/hooks/91-omarchy-mac-boot-initramfs.hook"; status)" "0 0"
+out=$(inst "$ro" --refresh); ok "refresh keeps the saved local override" "$? $(sum "$(k "$ro")/tooling-r3/hook-91-omarchy-mac-boot-initramfs.hook.orig")" "0 $mine"
+out=$(inst "$ro" --undo); ok "undo puts the local override back" "$? $(sum "$ro/etc/pacman.d/hooks/91-omarchy-mac-boot-initramfs.hook")" "0 $mine"
 ok "undo keeps the recovery set and the saved files" "$(ls -d "$r"/var/lib/omarchy-k114s/recovery/*-install | wc -l | tr -d ' ') $(ls -d "$(k "$r")"/tooling-r3.undone.* | wc -l | tr -d ' ')" "1 1"
 out=$(inst "$r" --undo); ok "a second undo has nothing to do" "$? $(echo "$out" | grep -c 'nothing to undo')" "1 1"
 out=$(inst "$r"); ok "install again after an undo" "$?" 0
@@ -141,10 +146,10 @@ r=$(mk); before=$(snap "$r"); inst "$r" --no-recovery-set >/dev/null; : > "$(k "
 out=$(inst "$r" --undo); ok "undo removes a use-packaged-dtb marker that r3 created (r2c's hook would honour it)" "$? $(test -e "$(k "$r")/use-packaged-dtb"; status) $(snap "$r")" "0 1 $before"
 # the last name of the sorted hold list is not installed: the old loop's last test returned 1 and killed the install part-way
 r=$(mk); echo zzz-not-installed >> "$(k "$r")/holds.list"; out=$(inst "$r" --no-recovery-set)
-ok "the last name of the hold list is not installed: the install still completes" "$? $(echo "$out" | grep -c 'k114s-tooling-install: installed') $(grep -c zzz "$(k "$r")/holds.list") $(ls "$r/etc/pacman.d/hooks" | wc -l | tr -d ' ')" "0 1 0 3"
+ok "the last name of the hold list is not installed: the install still completes" "$? $(echo "$out" | grep -c 'k114s-tooling-install: installed') $(grep -c zzz "$(k "$r")/holds.list") $(ls "$r/etc/pacman.d/hooks" | wc -l | tr -d ' ')" "0 1 0 4"
 # a loader package that came in while Stage 2 was frozen: undo would hand boot-ctxr.bin to r2c's hook, which rewrites it
 r=$(mk); inst "$r" --no-recovery-set >/dev/null; : > "$r/etc/omarchy-k114s/stage2-frozen"; rm -rf "$r"/var/lib/pacman/local/m1n1-aurora-*; dbpkg "$r" m1n1-aurora 1.7.0.aurora25-1
-out=$(inst "$r" --undo); ok "undo is refused while Stage 2 is frozen and the loader packages are not the ones from the install" "$? $(echo "$out" | grep -c 'Stage 2 is frozen') $(ls "$r/etc/pacman.d/hooks" | wc -l | tr -d ' ')" "1 1 3"
+out=$(inst "$r" --undo); ok "undo is refused while Stage 2 is frozen and the loader packages are not the ones from the install" "$? $(echo "$out" | grep -c 'Stage 2 is frozen') $(ls "$r/etc/pacman.d/hooks" | wc -l | tr -d ' ')" "1 1 4"
 rm "$r/etc/omarchy-k114s/stage2-frozen"; out=$(inst "$r" --undo); ok "without the freeze it goes ahead" "$?" 0
 
 # --- refusals: nothing changed ---------------------------------------------------------------------------
@@ -162,12 +167,12 @@ if [ "$(id -u)" != 0 ]; then out=$(env -u K114S_ROOT bash "$L/k114s-tooling-inst
 # --- variations ----------------------------------------------------------------------------------------------
 r=$(mk); out=$(inst "$r" --no-recovery-set); ok "--no-recovery-set installs without archiving" "$? $(ls "$r/var/lib/omarchy-k114s/recovery" 2>/dev/null | wc -l | tr -d ' ')" "0 0"
 r=$(mk); out=$(USER_HOME= inst "$r" --no-recovery-set); ok "no invoking user: installs, and says the user hooks are missing" "$? $(echo "$out" | grep -c 'the two Omarchy user hooks were not installed')" "0 1"
-r=$(mk); rm "$r/stub-id"; out=$(inst "$r" --no-recovery-set); ok "booted image unknown: installs the guards anyway, and says what is left to do" "$? $(echo "$out" | grep -c 'was not recorded as proven') $(ls "$r/etc/pacman.d/hooks" | wc -l | tr -d ' ')" "0 1 3"
+r=$(mk); rm "$r/stub-id"; out=$(inst "$r" --no-recovery-set); ok "booted image unknown: installs the guards anyway, and says what is left to do" "$? $(echo "$out" | grep -c 'was not recorded as proven') $(ls "$r/etc/pacman.d/hooks" | wc -l | tr -d ' ')" "0 1 4"
 r=$(mk); mkdir -p "$r/etc/omarchy-k114s"; printf 'AUTO_RELEASE=no\n' > "$r/etc/omarchy-k114s/release.conf"; out=$(inst "$r" --no-recovery-set)
 ok "an existing release.conf is the owner's and is kept" "$(cat "$r/etc/omarchy-k114s/release.conf")" "AUTO_RELEASE=no"
 out=$(inst "$r" --undo); ok "undo leaves a release.conf it did not create" "$(cat "$r/etc/omarchy-k114s/release.conf")" "AUTO_RELEASE=no"
 r=$(mk); inst "$r" --no-recovery-set >/dev/null; mkdir -p "$r/var/lib/omarchy-k114s/release"; echo "kind uki" > "$r/var/lib/omarchy-k114s/release/trial"
-out=$(inst "$r" --undo); ok "undo is refused while a boot-chain trial is in progress" "$? $(echo "$out" | grep -c 'trial is in progress') $(ls "$r/etc/pacman.d/hooks" | wc -l | tr -d ' ')" "1 1 3"
+out=$(inst "$r" --undo); ok "undo is refused while a boot-chain trial is in progress" "$? $(echo "$out" | grep -c 'trial is in progress') $(ls "$r/etc/pacman.d/hooks" | wc -l | tr -d ' ')" "1 1 4"
 # the Mac as found on 2026-11-14: the lead's own pieces beside r2c's (a standing GPU Stage 2 trial, its
 # re-arm unit, trial reports, the Omarchy script patches). The installer works around them and its undo leaves them.
 lead() { local r=$1 k; k=$(lib "$r"); mkdir -p "$r/etc/omarchy-k114s" "$k/omarchy-patches"

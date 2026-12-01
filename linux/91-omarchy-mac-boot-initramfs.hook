@@ -1,0 +1,31 @@
+# K114s (omarchy-m5p-oled): replaces omarchy-mac-boot's hook of the same name.
+# The original rebuilds every mkinitcpio preset whenever one of these inputs changes. On a K114s the
+# only preset is linux-aurora, which this Mac does not boot, and omarchy-settings ships files under
+# etc/initcpio/install on every channel build, so each update rebuilt an unused 25 MB initramfs and
+# printed its warnings. The K114s images (linux-k114s, linux-k114s-r3b) are built by Limine's hooks,
+# not presets, so the original never rebuilt them when the omarchy-mac initcpio settings changed.
+# This version (k114s-mac-boot-initramfs) runs Omarchy's input check instead: it rebuilds only the
+# installed K114s images, and only when a hashed input really changed, or always when a changed path
+# is outside that hash. Removing this file restores the original.
+[Trigger]
+Type = Path
+Operation = Install
+Operation = Upgrade
+Target = etc/mkinitcpio.conf.d/90-omarchy-mac.conf
+Target = etc/mkinitcpio.conf.d/91-omarchy-mac-encrypt.conf
+Target = etc/mkinitcpio.conf.d/92-omarchy-mac-hid.conf
+Target = etc/mkinitcpio.conf.d/92-omarchy-mac-kbd-backlight.conf
+Target = etc/mkinitcpio.conf.d/92-omarchy-mac-pmp.conf
+Target = etc/mkinitcpio.conf.d/92-omarchy-mac-display-gate.conf
+Target = etc/mkinitcpio.conf.d/93-omarchy-mac-plymouth.conf
+Target = etc/mkinitcpio.conf.d/94-omarchy-mac-vconsole.conf
+Target = usr/lib/udev/rules.d/90-omarchy-mac-kbd-backlight.rules
+Target = etc/initcpio/install/*
+Target = usr/lib/initcpio/install/*
+Target = usr/lib/omarchy/initcpio/*
+
+[Action]
+Description = K114s: checking the initramfs inputs of the K114s boot images...
+When = PostTransaction
+Exec = /usr/local/lib/omarchy-k114s/k114s-mac-boot-initramfs
+NeedsTargets

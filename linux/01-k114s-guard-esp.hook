@@ -79,6 +79,8 @@ Target = uboot-aurora
 Target = omarchy-mac-boot
 Target = omarchy-aurora-firmware
 Target = asahi-scripts
+Target = omarchy-settings
+Target = omarchy-settings-dev
 
 [Action]
 Description = K114s: checking free space on the EFI partition for this transaction's boot files...
