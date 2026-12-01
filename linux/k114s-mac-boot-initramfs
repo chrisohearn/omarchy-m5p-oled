@@ -17,7 +17,8 @@ while IFS= read -r target; do
     *) force=1 ;;
   esac
 done
-if ((force)); then
-  rm -f -- "$STATE"
+if ((force)) && ! rm -f -- "$STATE"; then
+  echo "k114s-mac-boot-initramfs: could not drop $STATE, so the K114s boot images were not rebuilt; run: sudo rm -f $STATE && sudo omarchy-boot-sync-initcpio --pacman-hook" >&2
+  exit 1
 fi
 exec "$SYNC" --pacman-hook
