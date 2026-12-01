@@ -41,7 +41,7 @@ Paths are relative to /usr (Omarchy's shell/ installs as /usr/share/omarchy/shel
      var deviceCount = synced ? Number(stats.deviceCount || aggregateData.deviceCount || 0) : 0
 --- a/share/omarchy/shell/plugins/agents/Panel.qml
 +++ b/share/omarchy/shell/plugins/agents/Panel.qml
-@@ -1432,11 +1432,12 @@ Panel {
+@@ -1433,11 +1433,12 @@ Panel {
    // known: they stay on show until a check succeeds again. A failed refresh
    // with numbers kept may leave the status empty and say why only in its help.
    function usageNote(item) {
@@ -56,7 +56,7 @@ Paths are relative to /usr (Omarchy's shell/ installs as /usr/share/omarchy/shel
    }
  
    // Sign an account that's already here in again, following along in the
-@@ -1596,10 +1597,23 @@ Panel {
+@@ -1597,10 +1598,23 @@ Panel {
      return {
        title: String(title || "") !== "" ? String(title) : windowTitle(label),
        percent: expired ? 0 : Number(percent),
@@ -81,7 +81,7 @@ Paths are relative to /usr (Omarchy's shell/ installs as /usr/share/omarchy/shel
    function limitWindows(p) {
      if (!p) return []
      var out = []
-@@ -1607,7 +1621,11 @@ Panel {
+@@ -1608,7 +1622,11 @@ Panel {
      for (var i = 0; i < list.length; i++) {
        var entry = list[i] || {}
        var percent = Number(entry.percent)
@@ -94,7 +94,7 @@ Paths are relative to /usr (Omarchy's shell/ installs as /usr/share/omarchy/shel
      }
      return out
    }
-@@ -1621,30 +1639,56 @@ Panel {
+@@ -1622,30 +1640,57 @@ Panel {
      return match ? { model: match[1], window: match[2] } : null
    }
  
@@ -125,6 +125,7 @@ Paths are relative to /usr (Omarchy's shell/ installs as /usr/share/omarchy/shel
 +        var part = scopedPart(windows[j].title)
 +        if (!part || part.window !== windows[i].title) continue
          windows[j].scoped = []
++        windows[j].rides = true
 +        if (!(windows[j].span > 0)) windows[j].span = windows[i].span
          out.push(windows[j])
 +        placed.push(j)
@@ -160,10 +161,19 @@ Paths are relative to /usr (Omarchy's shell/ installs as /usr/share/omarchy/shel
 +    session.weeklyBlocked = true
 +  }
 +
-   // The window that decides how much room is left — the fullest one, since
-   // that is what stops the next prompt.
-   function bindingWindow(p) {
-@@ -1662,6 +1706,30 @@ Panel {
+   // The window that decides how much room is left: the fullest of the rows,
+   // since that stops the next prompt. A model-scoped allowance only stops that
+   // model, so it rides its row without deciding.
+@@ -1653,6 +1698,8 @@ Panel {
+     var windows = displayWindows(p)
+     var best = null
+     for (var i = 0; i < windows.length; i++) {
++      // K114s: a model-scoped row placed after its window still only rides it.
++      if (windows[i].rides) continue
+       if (!best || windows[i].percent > best.percent) best = windows[i]
+     }
+     return best
+@@ -1664,6 +1711,30 @@ Panel {
      return isFinite(ms) ? ms - root.nowMs : -1
    }
  
@@ -194,7 +204,7 @@ Paths are relative to /usr (Omarchy's shell/ installs as /usr/share/omarchy/shel
    function formatDuration(ms) {
      if (!(ms > 0)) return Commons.I18n.t("agents.durationNow")
      var minutes = Math.floor(ms / 60000)
-@@ -3902,8 +3970,9 @@ Panel {
+@@ -3903,8 +3974,9 @@ Panel {
      id: noteMark
      property var record: null
      readonly property string message: root.usageNote(record)
@@ -205,7 +215,7 @@ Paths are relative to /usr (Omarchy's shell/ installs as /usr/share/omarchy/shel
      textFormat: Text.PlainText
      color: root.dim
      font.family: root.fontFamily
-@@ -3932,6 +4001,7 @@ Panel {
+@@ -3933,6 +4005,7 @@ Panel {
      property real fetchedAt: 0
      readonly property var scoped: window && window.scoped ? window.scoped : []
      readonly property bool alarming: window && window.percent >= 0.9
@@ -213,7 +223,7 @@ Paths are relative to /usr (Omarchy's shell/ installs as /usr/share/omarchy/shel
      readonly property real resetMs: root.resetMsFor(window)
      implicitHeight: Math.max(compactTitle.implicitHeight, compactValue.implicitHeight)
  
-@@ -3943,10 +4013,14 @@ Panel {
+@@ -3944,10 +4017,14 @@ Panel {
          var lines = []
          if (compact.window) {
            var windowName = root.windowDisplayTitle(compact.window.title)
@@ -231,7 +241,7 @@ Paths are relative to /usr (Omarchy's shell/ installs as /usr/share/omarchy/shel
          }
          if (compact.stale)
            lines.push(compact.fetchedAt > 0 && root.nowMs - compact.fetchedAt > 60000
-@@ -3963,8 +4037,12 @@ Panel {
+@@ -3964,8 +4041,12 @@ Panel {
        textFormat: Text.PlainText
        width: parent.width * root.labelColumnRatio
        anchors.verticalCenter: parent.verticalCenter
@@ -246,7 +256,7 @@ Paths are relative to /usr (Omarchy's shell/ installs as /usr/share/omarchy/shel
        font.family: root.fontFamily
        font.pixelSize: Style.font.bodySmall
        elide: Text.ElideRight
-@@ -3975,7 +4053,8 @@ Panel {
+@@ -3976,7 +4057,8 @@ Panel {
        anchors.right: compactValue.left
        anchors.rightMargin: Style.space(20)
        anchors.verticalCenter: parent.verticalCenter
@@ -256,7 +266,7 @@ Paths are relative to /usr (Omarchy's shell/ installs as /usr/share/omarchy/shel
        alarming: compact.alarming
        markers: compact.scoped
      }
-@@ -4012,7 +4091,8 @@ Panel {
+@@ -4013,7 +4095,8 @@ Panel {
      }
    }
  
@@ -266,7 +276,7 @@ Paths are relative to /usr (Omarchy's shell/ installs as /usr/share/omarchy/shel
    component Meter: Item {
      id: meter
      property real value: -1
-@@ -4022,6 +4102,10 @@ Panel {
+@@ -4023,6 +4106,10 @@ Panel {
      // Other allowances on the same clock, drawn as ticks across the track.
      property var markers: []
  
@@ -277,7 +287,7 @@ Paths are relative to /usr (Omarchy's shell/ installs as /usr/share/omarchy/shel
      implicitHeight: thickness
  
      Rectangle {
-@@ -4060,6 +4144,18 @@ Panel {
+@@ -4061,6 +4148,18 @@ Panel {
          color: meter.alarming ? root.urgent : root.foreground
        }
      }
