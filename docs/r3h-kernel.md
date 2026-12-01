@@ -12,9 +12,10 @@ The base carries aurora-silicon/linux [#3458](https://github.com/aurora-silicon/
 [nightly-rollout.md](nightly-rollout.md): it carries #3458 and #3461 and keeps the AirPods (HFP) microphone.
 The `PKGBUILD` checks both by commit ancestry.
 
-This candidate is for the Backup slot, `linux-k114s 7.3.0.r3h-1`. It replaces r3g
-(`linux-k114s 7.3.0.r3g-1`) there. The current Main remains r3g.pr3461 as
-`linux-k114s-r3b 7.3.0.r3g.pr3461-1`. r3h has not been installed or booted on the K114s.
+**Main since 2026-11-30.** r3h was trialed in the Backup slot (`linux-k114s 7.3.0.r3h-1`, one-shot boot: all 26
+probes passed against the r3g.pr3461 baseline, including Wi-Fi, Bluetooth with SCO wideband, 120 Hz panel, Touch ID,
+the speakers-off gate, QSPI read-only and Tailscale 443) and then promoted: Main is `linux-k114s-r3b 7.3.0.r3h-1`,
+Backup is `linux-k114s 7.3.0.r3g.pr3461-1`. The first promoted boot passed the same comparison and P9.
 
 An earlier r3h build on base `e070a17ceb8d` (34 patches, tree `9e74dda851ec`) predated #3458 and #3461.
 That build is superseded and must not be trialed.
