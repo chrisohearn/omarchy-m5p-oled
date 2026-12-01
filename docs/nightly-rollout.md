@@ -88,7 +88,7 @@ print the unfiltered output, which includes the controller address (see docs/r3-
 2. **Upstream deltas** against what is running:
    - aurora-silicon/linux `main` (the base in the newest `patches/linux/r3*.series` header);
    - aurora-silicon/mesa `aurora-wip` (the installed `mesa-aurora` version names the commit);
-   - aurora-silicon/aura `main`, against the configured loader b15 with the K114s camera row;
+   - aurora-silicon/aura `main`, against the configured loader b17 with the K114s camera row;
    - omacom/omarchy-mac-pkgs, and the omacom/omarchy-pkgs `pkgbuilds/` for the packages we install.
 
    Pick out the changes that touch the T6050, K114/K116, M5, G17 or AGX3 hardware, or code our series uses. If nothing
@@ -114,11 +114,15 @@ print the unfiltered output, which includes the controller address (see docs/r3-
      reviews: update locks before any reboot or transaction, exact menu acceptance (only the rebuilt entry's `path:` hash
      and `Kernel version:` comment may change), an atomic check receipt, and space guards on every restore path;
    - `owner-session-mesa2` for packages;
-   - `owner-session-camera` for a Stage 2 (arm, gate, check, promote).
+   - `owner-session-camera` for a Stage 2 (arm, gate, check, promote);
+   - `owner-session-macboot-adopt` and `owner-session-aura-b17-adopt` for promoting an `omarchy-mac-boot` or Stage 2
+     update from an earlier trial's evidence (re-evaluated, then promoted with automatic rollback).
 
    Update every hash, version and slot name. Each kit gets a fresh independent review before use.
 7. **Trials, one at a time.** After each boot, run the kit's check. Promote only on PASS. Record any failing
    gates, file an issue, and leave the promoted state as it was.
+   The panel mode (height, notch shown or hidden) follows upstream's default and is recorded as INFO only: it never
+   fails a check, blocks a promotion or triggers a rollback (owner, 2026-12-01). The 120 Hz probe stays a gate.
    1. packages (Mesa): a guarded ordinary reboot with automatic rollback;
    2. kernel: stage into Backup from an ordinary boot, then a one-shot trial, then promote;
    3. Stage 2: prepare the `aura-try` trial and boot it with the owner at the Mac. A spent trial falls back on

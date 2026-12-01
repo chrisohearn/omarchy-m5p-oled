@@ -12,8 +12,11 @@ K114s). A software test is never recorded as hardware proof.
 (running `7.3.0-17.v272-19-k114s-r3h-ARCH`): aurora-silicon/linux `main` `f3fd30f44208`, which contains #3458 and
 #3461 (N1 Bluetooth headset audio), plus `patches/linux/r3h.series` ([docs/r3h-kernel.md](r3h-kernel.md)), as Main
 since the 2026-11-30 evening promotion (the one-shot trial and the first promoted boot passed all 26 probes against
-the r3g.pr3461 baseline, and P9). r3g.pr3461 (`linux-k114s` 7.3.0.r3g.pr3461-1) is Backup; r3g and r3f are retired. Loader: the self-built Aura `v1.0.0b15` with the K114s camera row through the `m1n1-ctxr.bin`
-override. Configured Stage 2 `3e46007a`, with camera tree `b7efcc0d` ([docs/r3-camera.md](r3-camera.md)). Linux stub
+the r3g.pr3461 baseline, and P9). r3g.pr3461 (`linux-k114s` 7.3.0.r3g.pr3461-1) is Backup; r3g and r3f are retired. Loader (since 2026-12-01): the self-built Aura `v1.0.0b17` with the K114s camera row (`patches/aura/camera-b15/0001`,
+unchanged) through the `m1n1-ctxr.bin` override. Configured Stage 2 `d0538f6d`, with camera tree `b7efcc0d`
+([docs/r3-camera.md](r3-camera.md)). `omarchy-mac-boot` 20261129-3 (vendor firmware as a bind mount of the initrd
+extract). b17 shows the notch by default (`/chosen/asahi,show-notch`), so the panel runs at 3024x1986@120; the owner
+follows upstream here, and the panel height is recorded, never a gate (2026-12-01). Linux stub
 firmware 27.2 (26B8125). The 2026-11-30 nightly update installed Edge `omarchy-dev` and `omarchy-settings-dev`
 at r8655. [Nightly rollout](nightly-rollout.md)
 
