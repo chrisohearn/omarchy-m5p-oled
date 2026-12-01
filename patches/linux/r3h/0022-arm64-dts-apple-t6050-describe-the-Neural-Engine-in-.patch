@@ -1,7 +1,7 @@
-From 2da807cf41ff50e10f836fd9e3abf5f86f05e5a8 Mon Sep 17 00:00:00 2001
+From 51f0be76f29f095e8c60b915042ddf480d57c746 Mon Sep 17 00:00:00 2001
 From: Ryan Murray <address-in-upstream-commit@localhost>
 Date: Thu, 19 Nov 2026 22:48:56 +1100
-Subject: [PATCH 30/34] arm64: dts: apple: t6050: describe the Neural Engine in
+Subject: [PATCH 22/27] arm64: dts: apple: t6050: describe the Neural Engine in
  a SoC-level dtsi
 
 t6050-j714s-ane.dtsi has nothing J714s-specific in it: the ane0 node, its
@@ -183,10 +183,10 @@ index fcad9b25534b..afed4c2477fe 100644
 -};
 +#include "t6050-ane.dtsi"
 diff --git a/arch/arm64/boot/dts/apple/t6050-j714s.dts b/arch/arm64/boot/dts/apple/t6050-j714s.dts
-index 0cf422e1e10d..a7a4089d1305 100644
+index 7dc6d759fbdc..45580e9294ff 100644
 --- a/arch/arm64/boot/dts/apple/t6050-j714s.dts
 +++ b/arch/arm64/boot/dts/apple/t6050-j714s.dts
-@@ -725,7 +725,7 @@ preset8 {
+@@ -674,7 +674,7 @@ preset8 {
  #include "t6050-j714s-dpaudio.dtsi"
  
  /* The Neural Engine, started only after the boot loader's preload hand-off */

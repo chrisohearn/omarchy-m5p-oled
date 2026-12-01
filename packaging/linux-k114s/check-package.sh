@@ -50,7 +50,7 @@ case $rel in
   *-k114s-r3e1-ARCH) want=linux-k114s ;;   # r3e1 takes the linux-k114s slot, the Backup beside r3e (docs/r3e-kernel.md)
   *-k114s-r3f-ARCH) want=linux-k114s-r3b ;;   # r3f takes the linux-k114s-r3b slot, the Backup beside r3e1 (docs/r3f-kernel.md)
   *-k114s-r3g-ARCH) want=linux-k114s ;;   # r3g trial in the r3e1 Backup slot
-  *-k114s-r3h-ARCH) want=linux-k114s ;;   # r3h replaces r3f in the Backup slot while r3g remains Main
+  *-k114s-r3h-ARCH) want=linux-k114s ;;   # r3h replaces r3g in the Backup slot while r3g.pr3461 remains Main
   *-k114s-pr3104-ARCH) want=linux-k114s ;; # temporary #3104 trial in the r3e1 Backup slot
   *-k114s-pr3105-ARCH) want=linux-k114s ;; # attended #3105 trial in the r3e1 Backup slot
   *) want= ;;

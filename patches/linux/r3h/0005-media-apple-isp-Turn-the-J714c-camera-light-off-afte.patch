@@ -1,7 +1,7 @@
-From 75ca562deae2ad482ee98521eaedcfa1d9659521 Mon Sep 17 00:00:00 2001
+From 67b1990514d5cf8203c8fb303eaf7643699f7fd0 Mon Sep 17 00:00:00 2001
 From: Eduard Moldovan <address-in-upstream-commit@localhost>
 Date: Sun, 8 Nov 2026 12:56:36 +0100
-Subject: [PATCH 06/34] media: apple: isp: Turn the J714c camera light off
+Subject: [PATCH 05/27] media: apple: isp: Turn the J714c camera light off
  after a firmware halt
 
 A firmware that dies mid-start can leave the sensor powered, and a
@@ -81,10 +81,10 @@ index a9843e08c51f..9fd795e887e5 100644
  
  #endif /* __ISP_CAM_H__ */
 diff --git a/drivers/media/platform/apple/isp/isp-drv.c b/drivers/media/platform/apple/isp/isp-drv.c
-index da9f0dd52f4a..de45d9ca266e 100644
+index 71fe0700ab00..d6ba7d3fffb8 100644
 --- a/drivers/media/platform/apple/isp/isp-drv.c
 +++ b/drivers/media/platform/apple/isp/isp-drv.c
-@@ -968,6 +968,7 @@ static int apple_isp_probe(struct platform_device *pdev)
+@@ -969,6 +969,7 @@ static int apple_isp_probe(struct platform_device *pdev)
  		}
  		isp->cil_on_high = of_property_read_bool(dev->of_node,
  							 "apple,cil-active-high");
@@ -93,10 +93,10 @@ index da9f0dd52f4a..de45d9ca266e 100644
  
  	isp->irq = platform_get_irq(pdev, 0);
 diff --git a/drivers/media/platform/apple/isp/isp-fw.c b/drivers/media/platform/apple/isp/isp-fw.c
-index 8c0f47e47d31..52a2e06e5f7b 100644
+index e8bc5cabb0ee..a82853922c14 100644
 --- a/drivers/media/platform/apple/isp/isp-fw.c
 +++ b/drivers/media/platform/apple/isp/isp-fw.c
-@@ -1452,8 +1452,8 @@ void apple_isp_firmware_halt(struct apple_isp *isp)
+@@ -1467,8 +1467,8 @@ void apple_isp_firmware_halt(struct apple_isp *isp)
  		return;
  
  	isp_firmware_shutdown(isp);

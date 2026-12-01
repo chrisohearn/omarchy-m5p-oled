@@ -1,7 +1,7 @@
-From 31d0b0b3226003b65157ae2648f4e9b939dcff8a Mon Sep 17 00:00:00 2001
+From c1b4b814b8c9f57158f71e9da38d00d50fd4592c Mon Sep 17 00:00:00 2001
 From: Ryan Murray <address-in-upstream-commit@localhost>
 Date: Thu, 19 Nov 2026 22:42:05 +1100
-Subject: [PATCH 22/34] arm64: dts: apple: t6050: share the G17C GPU
+Subject: [PATCH 17/27] arm64: dts: apple: t6050: share the G17C GPU
  description
 
 The M5 Max GPU description in t6050-j716c-gpu-panel.dtsi (the GPU node under
@@ -770,7 +770,7 @@ index 2b908e34fdaa..b1f3a48a27d5 100644
  	apple,dma-range = <0x100 0x0 0x300 0x0>;
  };
 diff --git a/arch/arm64/boot/dts/apple/t6050-peripherals.dtsi b/arch/arm64/boot/dts/apple/t6050-peripherals.dtsi
-index 9c8f5441a94a..c5b5abe62c28 100644
+index 1d0f29ed5bd1..c082c7be16e5 100644
 --- a/arch/arm64/boot/dts/apple/t6050-peripherals.dtsi
 +++ b/arch/arm64/boot/dts/apple/t6050-peripherals.dtsi
 @@ -1004,8 +1004,28 @@ ps_atc0_phymxwrap: power-controller@158 {

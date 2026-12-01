@@ -1,7 +1,7 @@
-From 9b25bc45cb513227eafe901044ffdbedb7f7fa23 Mon Sep 17 00:00:00 2001
+From 380788c7c0a876897758fc907976c579dc154253 Mon Sep 17 00:00:00 2001
 From: Eduard Moldovan <address-in-upstream-commit@localhost>
 Date: Sun, 8 Nov 2026 14:13:01 +0100
-Subject: [PATCH 04/34] media: apple: isp: Set the J714c lens shading target
+Subject: [PATCH 03/27] media: apple: isp: Set the J714c lens shading target
  and scene metering
 
 macOS's appleh16camerad sets the IMX958's lens shading ideal percent to
@@ -111,10 +111,10 @@ index ab98f3447d6f..6511b625c58f 100644
  							u32 chan, u32 freq);
  
 diff --git a/drivers/media/platform/apple/isp/isp-drv.c b/drivers/media/platform/apple/isp/isp-drv.c
-index 80cda1fc3019..7dbf4d9c435b 100644
+index 7100456ce094..6cf8abf45b20 100644
 --- a/drivers/media/platform/apple/isp/isp-drv.c
 +++ b/drivers/media/platform/apple/isp/isp-drv.c
-@@ -1619,6 +1619,9 @@ static const struct apple_isp_hw apple_isp_hw_t6050 = {
+@@ -1631,6 +1631,9 @@ static const struct apple_isp_hw apple_isp_hw_t6050 = {
  	.setfile_stride_fixup = true,
  	/* The J714c's IMX958 (build revision 2) is tuned by 2226_02 */
  	.imx958_2226 = true,

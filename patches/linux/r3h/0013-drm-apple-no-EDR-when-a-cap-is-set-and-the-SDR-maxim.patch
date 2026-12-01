@@ -1,7 +1,7 @@
-From 803d09d0fe741df2d1cd6876f98f5a7e0efd4a49 Mon Sep 17 00:00:00 2001
+From c714a310b82b2afd8b07e04e2d6304f8f75e4b75 Mon Sep 17 00:00:00 2001
 From: k114s-integration <integration@localhost>
 Date: Mon, 16 Nov 2026 13:27:23 -0700
-Subject: [PATCH 18/34] drm/apple: no EDR when a cap is set and the SDR maximum
+Subject: [PATCH 13/27] drm/apple: no EDR when a cap is set and the SDR maximum
  is unknown
 
 Brings the carried EDR cap (hdr/0002) up to the version offered upstream
@@ -42,10 +42,10 @@ index 20e6e10d822c..3c86d06f168e 100644
  	if (max_nits)
  		peak = min(peak, max_nits);
 diff --git a/drivers/gpu/drm/apple/dcp.c b/drivers/gpu/drm/apple/dcp.c
-index 2d61033f5e63..047bd8e89bb8 100644
+index c3db7309d0c3..1ada8c4dd8ca 100644
 --- a/drivers/gpu/drm/apple/dcp.c
 +++ b/drivers/gpu/drm/apple/dcp.c
-@@ -1538,6 +1538,10 @@ static void dcp_panel_read_adt(struct apple_dcp *dcp)
+@@ -1537,6 +1537,10 @@ static void dcp_panel_read_adt(struct apple_dcp *dcp)
  			if (peak < adt_peak)
  				dev_info(dcp->dev, "panel EDR capped at %u nits\n", peak);
  			WRITE_ONCE(dcp->panel.peak_nits, peak);

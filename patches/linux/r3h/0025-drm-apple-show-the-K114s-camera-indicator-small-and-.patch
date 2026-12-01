@@ -1,7 +1,7 @@
-From 677010c47afd0f06b56c371e027235a5d671aebb Mon Sep 17 00:00:00 2001
+From aad8a749a94ea589f590d09cba4580e5099dfd3e Mon Sep 17 00:00:00 2001
 From: "K114s (omarchy-m5p-oled)" <k114s@users.noreply.github.com>
 Date: Tue, 24 Nov 2026 14:38:30 -0700
-Subject: [PATCH 33/34] drm/apple: show the K114s camera indicator small and
+Subject: [PATCH 25/27] drm/apple: show the K114s camera indicator small and
  under the notch
 
 The K114s owner found the 48x48 bordered square in the top-right corner too
