@@ -1,7 +1,7 @@
-From 7c416de7330f71f1850475eaf34b0e47bd6bee3a Mon Sep 17 00:00:00 2001
+From fb953d2f48c3a227c2d713ec42ff4f2d3a8318f8 Mon Sep 17 00:00:00 2001
 From: k114s-integration <integration@localhost>
 Date: Mon, 16 Nov 2026 09:51:02 -0700
-Subject: [PATCH 17/34] drm/apple: cap the panel peak a firmware 27 panel's EDR
+Subject: [PATCH 12/27] drm/apple: cap the panel peak a firmware 27 panel's EDR
  may use
 
 A firmware 27 panel shows PQ content as EDR: a swap asks the panel for
@@ -68,10 +68,10 @@ index fc5dc03e6f53..20e6e10d822c 100644
  static inline u32 dcp_edr_target(u32 peak, u32 sdr, u32 ceiling)
  {
 diff --git a/drivers/gpu/drm/apple/dcp.c b/drivers/gpu/drm/apple/dcp.c
-index 1b1d46921b5e..2d61033f5e63 100644
+index ea31acc2e7be..c3db7309d0c3 100644
 --- a/drivers/gpu/drm/apple/dcp.c
 +++ b/drivers/gpu/drm/apple/dcp.c
-@@ -1460,6 +1460,18 @@ static void dcp_panel_read_min_brightness(struct apple_dcp *dcp,
+@@ -1459,6 +1459,18 @@ static void dcp_panel_read_min_brightness(struct apple_dcp *dcp,
   * keep per-display settings such as its brightness.  The identity state is
   * allocated at probe (bind may fail and run again); bind fills it in.
   */
@@ -90,7 +90,7 @@ index 1b1d46921b5e..2d61033f5e63 100644
  static void dcp_panel_read_adt(struct apple_dcp *dcp)
  {
  	bool desktop = dcp->fw_compat == DCP_FIRMWARE_V_26_6_DESKTOP;
-@@ -1514,14 +1526,22 @@ static void dcp_panel_read_adt(struct apple_dcp *dcp)
+@@ -1513,14 +1525,22 @@ static void dcp_panel_read_adt(struct apple_dcp *dcp)
  	/*
  	 * Firmware 27 reports no peak (desktop 26.x: res_max_panel_brightness()).
  	 * The ADT's LmaxProduct gives it (1600 nits on the M5 Pro).  Only a peak

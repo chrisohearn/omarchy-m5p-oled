@@ -1,7 +1,7 @@
-From 6108cf3d6d2fe52b1230df0653b0a629fc879d8d Mon Sep 17 00:00:00 2001
+From 7fa246115dc12915d792ec7f5a630357a1053a97 Mon Sep 17 00:00:00 2001
 From: rolotrealanis98 <address-in-upstream-commit@localhost>
 Date: Mon, 16 Nov 2026 03:56:29 -0500
-Subject: [PATCH 25/34] drm/apple: T6050: refuse deep sleep at .prepare where
+Subject: [PATCH 20/27] drm/apple: T6050: refuse deep sleep at .prepare where
  the firmware 27 display sleep is not known
 
 A pm_test=devices deep sleep on the J716s (firmware 27.3) crashed its DCP
@@ -136,10 +136,10 @@ index 6bbef61ae18d..55849902c8be 100644
  static int dcp_v27_sleep_suspend(struct apple_dcp *dcp) { return -EOPNOTSUPP; }
  static int dcp_v27_sleep_resume(struct apple_dcp *dcp) { return -EOPNOTSUPP; }
 diff --git a/drivers/gpu/drm/apple/dcp.c b/drivers/gpu/drm/apple/dcp.c
-index 047bd8e89bb8..6e8aa22363bc 100644
+index 1ada8c4dd8ca..996a51448388 100644
 --- a/drivers/gpu/drm/apple/dcp.c
 +++ b/drivers/gpu/drm/apple/dcp.c
-@@ -9599,17 +9599,20 @@ static const char *dcp_external_sleep_vetoed(struct apple_dcp *dcp)
+@@ -9682,8 +9682,10 @@ static const char *dcp_external_sleep_vetoed(struct apple_dcp *dcp)
   * Veto early so Thunderbolt cannot tear down a working tunnel first. The
   * same HPD lock serializes this gate against explicit firmware startup.
   */
@@ -150,8 +150,9 @@ index 047bd8e89bb8..6e8aa22363bc 100644
  
  static int dcp_platform_prepare(struct device *dev)
  {
- 	struct apple_dcp *dcp = dev_get_drvdata(dev);
- 	const char *why;
+@@ -9693,9 +9695,10 @@ static int dcp_platform_prepare(struct device *dev)
+ 	if (READ_ONCE(dcp->sleep_cold_stopped))
+ 		return 0;
  
 -	if (pm_suspend_via_firmware() && dcp_v27_sleep_selected(dcp)) {
 +	/* A deep sleep whose display step is not known for this firmware is refused here. */

@@ -1,7 +1,7 @@
-From 99d6a7a78e8b607d480ad72461fbdc1c76371d4e Mon Sep 17 00:00:00 2001
+From c8adb6956f2f89a2bef6f59e38c5429beb466265 Mon Sep 17 00:00:00 2001
 From: Ryan Murray <address-in-upstream-commit@localhost>
 Date: Thu, 19 Nov 2026 22:42:10 +1100
-Subject: [PATCH 23/34] arm64: dts: apple: t6050: describe the GPU on J714c,
+Subject: [PATCH 18/27] arm64: dts: apple: t6050: describe the GPU on J714c,
  J873s, K114s, K116c
 
 These four boards inherit the inventory GPU node from t6050-peripherals.dtsi,
@@ -32,10 +32,10 @@ Signed-off-by: Ryan Murray <address-in-upstream-commit@localhost>
  3 files changed, 10 insertions(+), 3 deletions(-)
 
 diff --git a/arch/arm64/boot/dts/apple/t6050-j714c.dts b/arch/arm64/boot/dts/apple/t6050-j714c.dts
-index ff202d0d0ec0..1af0cfffcd77 100644
+index 8016bca4daaa..fda2d8dd9120 100644
 --- a/arch/arm64/boot/dts/apple/t6050-j714c.dts
 +++ b/arch/arm64/boot/dts/apple/t6050-j714c.dts
-@@ -18,6 +18,8 @@
+@@ -20,6 +20,8 @@
  /* ADT /arm-io/acio2: the right port's USB4/Thunderbolt router */
  #define T6050_ATC2_USB4_ROUTER
  #include <dt-bindings/leds/common.h>
@@ -44,15 +44,15 @@ index ff202d0d0ec0..1af0cfffcd77 100644
  #include "t6050-max.dtsi"
  
  / {
-@@ -327,6 +329,7 @@ stm {
- };
+@@ -330,6 +332,7 @@ stm {
  
  #include "t6050-peripherals.dtsi"
+ #include "t6050-media.dtsi"
 +#include "t6050-gpu-g17c.dtsi"
  
  /*
   * The PMP (ADT pmp0, /chosen, /arm-io/pmgr), as on the J714s. iBoot loads its firmware and the
-@@ -375,7 +378,7 @@ &pmc {
+@@ -378,7 +381,7 @@ &pmc {
  	apple,pmp = <&pmp0>;
  };
  
@@ -62,31 +62,35 @@ index ff202d0d0ec0..1af0cfffcd77 100644
  };
  
 diff --git a/arch/arm64/boot/dts/apple/t6050-j873s.dts b/arch/arm64/boot/dts/apple/t6050-j873s.dts
-index 9c2e2a12c543..14ee87d21c3f 100644
+index 6c82880dd23d..b921d71a60f2 100644
 --- a/arch/arm64/boot/dts/apple/t6050-j873s.dts
 +++ b/arch/arm64/boot/dts/apple/t6050-j873s.dts
-@@ -139,3 +139,6 @@ n1_beta: bluetooth@0,2 {
- 
+@@ -140,3 +140,6 @@ n1_beta: bluetooth@0,2 {
  #define T6050_J873S
  #include "t6050-peripherals.dtsi"
+ #include "t6050-media.dtsi"
 +
 +/* The G17S GPU layout shared with the K114 and K116 Pro boards */
 +#include "t6050-k114-k116-gpu.dtsi"
 diff --git a/arch/arm64/boot/dts/apple/t6050-k116c.dts b/arch/arm64/boot/dts/apple/t6050-k116c.dts
-index 40bfec8ab72a..462932e3ecf3 100644
+index 6da67e32524d..fc100230cd34 100644
 --- a/arch/arm64/boot/dts/apple/t6050-k116c.dts
 +++ b/arch/arm64/boot/dts/apple/t6050-k116c.dts
-@@ -24,10 +24,11 @@ &mtp_multitouch {
- };
- 
- #define T6050_K116C
+@@ -28,14 +28,15 @@ &mtp_multitouch {
+ #define T6050_ATC0_USB4_ROUTER
+ /* The M5 Max die-0 blocks (nub-spmi1, nub-spmi4) */
+ #include "t6050-soc-max.dtsi"
 +/* The M5 Max GPU layout uses its own bus. */
 +#define T6050_GPU_BUS
  #include "t6050-peripherals.dtsi"
+ #include "t6050-media.dtsi"
+ 
+ /* The camera. The loader sets the platform ID from the ADT isp0 sensor-type (0xbb). */
+ #include "t6050-isp.dtsi"
  
 -/* The GPU, handed over by the boot loader */
 -#include "t6050-k114-k116-gpu.dtsi"
 +#include "t6050-gpu-g17c.dtsi"
  
- /* The USB-C ports ATC1 and ATC2, as on the other K boards */
- #include "t6050-k114-k116-usb.dtsi"
+ /* The internal panel, handed over by the boot loader */
+ #include "t6050-k114-k116-display.dtsi"

@@ -42,11 +42,11 @@ Bluetooth SCO/headset support) and `linux-k114s 7.3.0.r3g-1` is Backup; r3f is r
 `~/.local/state/k114s-recovery/owner-session-pr3461-promotion` keeps the previous slot pair and P9 for rollback. When
 #3458 and #3461 merge upstream, the next kernel takes them from main instead of as carried patches.
 
-**Gate for every kernel candidate after r3g.pr3461** (r3h, `docs/r3h-kernel.md`, was built before this and carries
-neither PR; the same applies to r3i and later): do not trial or promote a candidate unless its tree contains
-aurora-silicon/linux #3458 and #3461, either as carried patches or because its `main` base already has them. Without
-them the AirPods (HFP) microphone is lost. Rebuild r3h with the two carries, or rebase onto a `main` that includes
-them, before it is trialed.
+**Gate for every kernel candidate after r3g.pr3461** (r3h and later): do not trial or promote a candidate unless its
+tree contains aurora-silicon/linux #3458 and #3461, either as carried patches or because its `main` base already has
+them. Without them the AirPods (HFP) microphone is lost. r3h (`docs/r3h-kernel.md`) now carries #3458 and #3461: it
+was rebuilt on a `main` that includes both. The earlier r3h build on `e070a17ceb8d` carries neither and must not be
+trialed.
 
 After each boot, check that the bar's Bluetooth indicator matches `bluetoothctl show | grep -E '^\s*Powered:'`. Never
 print the unfiltered output, which includes the controller address (see docs/r3-bluetooth-audio.md).

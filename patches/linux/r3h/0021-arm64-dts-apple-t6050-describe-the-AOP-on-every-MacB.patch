@@ -1,7 +1,7 @@
-From 9b2181a3baa8fddfb1dfcb9e302db3824a64b6bf Mon Sep 17 00:00:00 2001
+From 820c77b1ff297b741805df19fc736d7d9145227e Mon Sep 17 00:00:00 2001
 From: Ryan Murray <address-in-upstream-commit@localhost>
 Date: Thu, 19 Nov 2026 22:55:53 +1100
-Subject: [PATCH 27/34] arm64: dts: apple: t6050: describe the AOP on every
+Subject: [PATCH 21/27] arm64: dts: apple: t6050: describe the AOP on every
  MacBook Pro
 
 The AOP, with its ambient light and lid angle services and the
@@ -32,12 +32,11 @@ aop_audio the spkr and sense DMA channels, which the K114s sound card must not h
 ---
  arch/arm64/boot/dts/apple/t6050-aop.dtsi  | 57 +++++++++++++++++++++++
  arch/arm64/boot/dts/apple/t6050-j714c.dts | 11 ++++-
- arch/arm64/boot/dts/apple/t6050-j714s.dts | 37 ++-------------
  arch/arm64/boot/dts/apple/t6050-j716c.dts |  7 +++
  arch/arm64/boot/dts/apple/t6050-j716s.dts |  7 +++
  arch/arm64/boot/dts/apple/t6050-k116c.dts |  7 +++
  arch/arm64/boot/dts/apple/t6050-k116s.dts | 56 ++--------------------
- 7 files changed, 94 insertions(+), 88 deletions(-)
+ 6 files changed, 91 insertions(+), 54 deletions(-)
  create mode 100644 arch/arm64/boot/dts/apple/t6050-aop.dtsi
 
 diff --git a/arch/arm64/boot/dts/apple/t6050-aop.dtsi b/arch/arm64/boot/dts/apple/t6050-aop.dtsi
@@ -104,10 +103,10 @@ index 000000000000..4e8882f7e3fb
 +	dma-names = "cout", "cin", "spkr", "sense", "hpai";
 +};
 diff --git a/arch/arm64/boot/dts/apple/t6050-j714c.dts b/arch/arm64/boot/dts/apple/t6050-j714c.dts
-index 6c8e21f5559c..0529e4ef54ad 100644
+index fda2d8dd9120..d699d3bfd590 100644
 --- a/arch/arm64/boot/dts/apple/t6050-j714c.dts
 +++ b/arch/arm64/boot/dts/apple/t6050-j714c.dts
-@@ -149,8 +149,8 @@ &usb_drd3_dart_1 {
+@@ -151,8 +151,8 @@ &usb_drd3_dart_1 {
   * 0 left woofer 1, 1 right woofer 1, 2 left woofer 2, 3 right woofer 2, 4 left tweeter,
   * 5 right tweeter.
   *
@@ -118,7 +117,7 @@ index 6c8e21f5559c..0529e4ef54ad 100644
   */
  / {
  	speaker_sdz: regulator-sn012776-sdz {
-@@ -538,3 +538,10 @@ &avd {
+@@ -520,3 +520,10 @@ &acio2_nhi {
  
  /* The camera. The loader sets the platform ID from the ADT isp0 sensor-type (0x73). */
  #include "t6050-isp.dtsi"
@@ -129,63 +128,11 @@ index 6c8e21f5559c..0529e4ef54ad 100644
 +};
 +
 +#include "t6050-aop.dtsi"
-diff --git a/arch/arm64/boot/dts/apple/t6050-j714s.dts b/arch/arm64/boot/dts/apple/t6050-j714s.dts
-index 73421cab835d..f16e28ff2919 100644
---- a/arch/arm64/boot/dts/apple/t6050-j714s.dts
-+++ b/arch/arm64/boot/dts/apple/t6050-j714s.dts
-@@ -1013,44 +1013,13 @@ codec {
- 	};
- };
- 
--/* The AOP, booted through its setup port, with its sensor and audio services. */
--&aop_mbox {
--	status = "okay";
--};
--
--&aop_setup_mbox {
--	status = "okay";
--};
--
--&aop_dart {
--	status = "okay";
--};
--
--&aop {
--	status = "okay";
--};
--
--/*
-- * The microphone array: ADT audio-hp-mic, three microphones on leap-s RX0 through the
-- * proxy ADMAC (Linux channel 1, as on J813), captured by the AOP audio service's own card.
-- */
--&admac_base_ns {
--	status = "okay";
--};
--
--&admac_ec_proxy {
--	status = "okay";
--};
--
-+/* The AOP, its sensors and the microphone array (t6050-aop.dtsi) */
- &aop_audio {
- 	apple,chassis-name = "J714";
--	apple,machine-kind = "MacBook Pro";
--	dmas = <&admac_base_ns 4>, <&admac_base_ns 5>,
--	       <&admac_base_ns 0>, <&admac_base_ns 1>,
--	       <&admac_ec_proxy 1>;
--	dma-names = "cout", "cin", "spkr", "sense", "hpai";
- };
- 
-+#include "t6050-aop.dtsi"
-+
- /* The video decoder (J714sAP ADT avd0, as on the J714c), its DART and power states. */
- &pmgr4 {
- 	status = "okay";
 diff --git a/arch/arm64/boot/dts/apple/t6050-j716c.dts b/arch/arm64/boot/dts/apple/t6050-j716c.dts
-index 6427727e7e81..8563be46257e 100644
+index a600a25b5e61..751e8a177c6d 100644
 --- a/arch/arm64/boot/dts/apple/t6050-j716c.dts
 +++ b/arch/arm64/boot/dts/apple/t6050-j716c.dts
-@@ -273,6 +273,13 @@ &smc_pcio {
+@@ -282,6 +282,13 @@ &smc_pcio {
  
  #include "t6050-max-atc2.dtsi"
  
@@ -200,12 +147,12 @@ index 6427727e7e81..8563be46257e 100644
  &acio2_nhi {
  	apple,thunderbolt-drom = [ff 92 e6 6e ee 18 7c ac 05 90 19 c3 8c 00 5c 00
 diff --git a/arch/arm64/boot/dts/apple/t6050-j716s.dts b/arch/arm64/boot/dts/apple/t6050-j716s.dts
-index b10a24902eb9..9af9d4048209 100644
+index 5811f04dd481..acba6051d343 100644
 --- a/arch/arm64/boot/dts/apple/t6050-j716s.dts
 +++ b/arch/arm64/boot/dts/apple/t6050-j716s.dts
-@@ -571,5 +571,12 @@ tp-accel {
- #define T6050_J716S
+@@ -572,5 +572,12 @@ tp-accel {
  #include "t6050-peripherals.dtsi"
+ #include "t6050-media.dtsi"
  
 +/* The AOP, its sensors and the microphone array (t6050-aop.dtsi) */
 +&aop_audio {
@@ -217,13 +164,13 @@ index b10a24902eb9..9af9d4048209 100644
  /* The camera. The loader sets the platform ID from the ADT isp0 sensor-type (0x76). */
  #include "t6050-isp.dtsi"
 diff --git a/arch/arm64/boot/dts/apple/t6050-k116c.dts b/arch/arm64/boot/dts/apple/t6050-k116c.dts
-index 709fe39f0118..12a8409de0d2 100644
+index fc100230cd34..a7f8ba92240b 100644
 --- a/arch/arm64/boot/dts/apple/t6050-k116c.dts
 +++ b/arch/arm64/boot/dts/apple/t6050-k116c.dts
-@@ -35,3 +35,10 @@ &mtp_multitouch {
+@@ -54,3 +54,10 @@ &panel {
  
- /* The loader sets the platform ID from the ADT ISP sensor type. */
- #include "t6050-isp.dtsi"
+ /* The USB-C ports ATC1 and ATC2, as on the other K boards */
+ #include "t6050-k114-k116-usb.dtsi"
 +
 +/* The AOP audio service's microphone array, with this chassis identity. */
 +&aop_audio {
@@ -232,10 +179,10 @@ index 709fe39f0118..12a8409de0d2 100644
 +
 +#include "t6050-aop.dtsi"
 diff --git a/arch/arm64/boot/dts/apple/t6050-k116s.dts b/arch/arm64/boot/dts/apple/t6050-k116s.dts
-index ddc77abcd345..127c0e50be12 100644
+index bffc59e35414..2adaa3d36bca 100644
 --- a/arch/arm64/boot/dts/apple/t6050-k116s.dts
 +++ b/arch/arm64/boot/dts/apple/t6050-k116s.dts
-@@ -463,19 +463,13 @@ jack_codec: codec@4b {
+@@ -290,19 +290,13 @@ jack_codec: codec@4b {
  	};
  };
  
@@ -257,7 +204,7 @@ index ddc77abcd345..127c0e50be12 100644
  };
  
  /*
-@@ -537,51 +531,9 @@ codec {
+@@ -364,51 +358,9 @@ codec {
  	};
  };
  

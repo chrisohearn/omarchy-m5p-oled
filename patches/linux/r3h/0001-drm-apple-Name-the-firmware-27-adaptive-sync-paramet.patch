@@ -1,7 +1,7 @@
-From 1c41926df396113cf0753efb12e6e41a03fe420d Mon Sep 17 00:00:00 2001
+From 1de4808356e341f568044cc301c335e8897b3a6d Mon Sep 17 00:00:00 2001
 From: Rolando Trevino <address-in-upstream-commit@localhost>
 Date: Sat, 7 Nov 2026 15:41:37 -0500
-Subject: [PATCH 01/34] drm/apple: Name the firmware 27 adaptive sync parameter
+Subject: [PATCH 01/27] drm/apple: Name the firmware 27 adaptive sync parameter
 
 The firmware 27 template instance sends adaptive sync as a bare 15,
 where every other instance sends IOMFBPARAM_ADAPTIVE_SYNC (14). The DCP
@@ -26,7 +26,7 @@ Signed-off-by: Rolando Trevino <address-in-upstream-commit@localhost>
  2 files changed, 9 insertions(+), 2 deletions(-)
 
 diff --git a/drivers/gpu/drm/apple/iomfb.h b/drivers/gpu/drm/apple/iomfb.h
-index 0b2c04b7c612..1a85f2f2d1c9 100644
+index a06e877e4d6d..abc577613a71 100644
 --- a/drivers/gpu/drm/apple/iomfb.h
 +++ b/drivers/gpu/drm/apple/iomfb.h
 @@ -57,6 +57,13 @@ enum dcpep_type {
@@ -44,10 +44,10 @@ index 0b2c04b7c612..1a85f2f2d1c9 100644
  
  #define IOMFB_MESSAGE_TYPE	GENMASK_ULL( 3,  0)
 diff --git a/drivers/gpu/drm/apple/iomfb_template.c b/drivers/gpu/drm/apple/iomfb_template.c
-index 050522f5a6fd..61aeba12aded 100644
+index c5ca1cb1f140..3b2d449b5c28 100644
 --- a/drivers/gpu/drm/apple/iomfb_template.c
 +++ b/drivers/gpu/drm/apple/iomfb_template.c
-@@ -2572,7 +2572,7 @@ static void dcp_on_set_parameter(struct apple_dcp *dcp, void *out, void *cookie)
+@@ -2573,7 +2573,7 @@ static void dcp_on_set_parameter(struct apple_dcp *dcp, void *out, void *cookie)
  	struct dcp_set_parameter_dcp param = {
  		.param =
  #if (DCP_FW_H17(DCP_FW_VER) && DCP_FW_VER >= DCP_FW_VERSION(27, 0, 0))
@@ -56,7 +56,7 @@ index 050522f5a6fd..61aeba12aded 100644
  #else
  		IOMFBPARAM_ADAPTIVE_SYNC,
  #endif
-@@ -4263,7 +4263,7 @@ static void dcp_set_adaptive_sync(struct apple_dcp *dcp, u32 min_vrr,
+@@ -4306,7 +4306,7 @@ static void dcp_set_adaptive_sync(struct apple_dcp *dcp, u32 min_vrr,
  	struct dcp_set_parameter_dcp param = {
  		.param =
  #if (DCP_FW_H17(DCP_FW_VER) && DCP_FW_VER >= DCP_FW_VERSION(27, 0, 0))

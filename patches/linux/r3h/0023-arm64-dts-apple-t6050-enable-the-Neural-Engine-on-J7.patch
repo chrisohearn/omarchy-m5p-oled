@@ -1,7 +1,7 @@
-From cb75bb6a109cedaba1f7346e53aadb04cac29e83 Mon Sep 17 00:00:00 2001
+From 3a100fa36c73cb6a3b6a6bd119091a8fd4d36056 Mon Sep 17 00:00:00 2001
 From: Ryan Murray <address-in-upstream-commit@localhost>
 Date: Thu, 19 Nov 2026 23:26:47 +1100
-Subject: [PATCH 31/34] arm64: dts: apple: t6050: enable the Neural Engine on
+Subject: [PATCH 23/27] arm64: dts: apple: t6050: enable the Neural Engine on
  J714c, J716s, J873s, K114s, K116c and K116s
 
 The ADT of every one of these boards has the same ane0 as J714s: device
@@ -42,7 +42,7 @@ Signed-off-by: Ryan Murray <address-in-upstream-commit@localhost>
  7 files changed, 25 insertions(+)
 
 diff --git a/arch/arm64/boot/dts/apple/t6050-j714c.dts b/arch/arm64/boot/dts/apple/t6050-j714c.dts
-index 7174550dacf4..4c1a555444c3 100644
+index d699d3bfd590..5856893c5aaa 100644
 --- a/arch/arm64/boot/dts/apple/t6050-j714c.dts
 +++ b/arch/arm64/boot/dts/apple/t6050-j714c.dts
 @@ -12,6 +12,9 @@
@@ -84,20 +84,20 @@ index b921d71a60f2..4ac8b85a308a 100644
  
  #include "t6050-max.dtsi"
 diff --git a/arch/arm64/boot/dts/apple/t6050-k114s.dts b/arch/arm64/boot/dts/apple/t6050-k114s.dts
-index 716b5af987dd..257d2b57cc27 100644
+index 61b636dbf424..11a2b6131520 100644
 --- a/arch/arm64/boot/dts/apple/t6050-k114s.dts
 +++ b/arch/arm64/boot/dts/apple/t6050-k114s.dts
-@@ -14,6 +14,8 @@
- #define T6050_K114S
- /* ADT /arm-io/acio2: the right port's USB4/Thunderbolt router */
- #define T6050_ATC2_USB4_ROUTER
+@@ -18,6 +18,8 @@
+ #define T6050_ATC1_USB4_ROUTER
+ /* ADT /arm-io/acio0: the left-back port's USB4/Thunderbolt router (t6050-k114-k116-atc0.dtsi) */
+ #define T6050_ATC0_USB4_ROUTER
 +/* The Neural Engine's firmware reservations and enables. */
 +#define T6050_ANE
  /* The N1's firmware and this board's ADT board-id, for t6050-k114-k116.dtsi */
  #define T6050_K_N1_FIRMWARE	"apple/centauri/k114s-ftab.bin"
  #define T6050_K_BOARD_ID	0x14
 diff --git a/arch/arm64/boot/dts/apple/t6050-k116c.dts b/arch/arm64/boot/dts/apple/t6050-k116c.dts
-index f114af535a28..a7ce22b98c12 100644
+index a7f8ba92240b..2703d7dfd3cc 100644
 --- a/arch/arm64/boot/dts/apple/t6050-k116c.dts
 +++ b/arch/arm64/boot/dts/apple/t6050-k116c.dts
 @@ -9,6 +9,9 @@
@@ -111,7 +111,7 @@ index f114af535a28..a7ce22b98c12 100644
  #define T6050_K_N1_FIRMWARE	"apple/centauri/k116c-ftab.bin"
  #define T6050_K_BOARD_ID	0x06
 diff --git a/arch/arm64/boot/dts/apple/t6050-k116s.dts b/arch/arm64/boot/dts/apple/t6050-k116s.dts
-index 26e818a16c00..8aeb42c1de6a 100644
+index 2adaa3d36bca..3c1204c1cf43 100644
 --- a/arch/arm64/boot/dts/apple/t6050-k116s.dts
 +++ b/arch/arm64/boot/dts/apple/t6050-k116s.dts
 @@ -9,6 +9,9 @@
@@ -125,10 +125,10 @@ index 26e818a16c00..8aeb42c1de6a 100644
  #define T6050_K_N1_FIRMWARE	"apple/centauri/k116s-ftab.bin"
  #define T6050_K_BOARD_ID	0x16
 diff --git a/arch/arm64/boot/dts/apple/t6050-peripherals.dtsi b/arch/arm64/boot/dts/apple/t6050-peripherals.dtsi
-index 913d71106ac5..5230c70ff7a6 100644
+index c082c7be16e5..82c3eb8a5827 100644
 --- a/arch/arm64/boot/dts/apple/t6050-peripherals.dtsi
 +++ b/arch/arm64/boot/dts/apple/t6050-peripherals.dtsi
-@@ -3779,3 +3779,11 @@ sep_dart: iommu@500b80000 {
+@@ -3783,3 +3783,11 @@ sep_dart: iommu@500b80000 {
  		status = "disabled";
  	};
  };

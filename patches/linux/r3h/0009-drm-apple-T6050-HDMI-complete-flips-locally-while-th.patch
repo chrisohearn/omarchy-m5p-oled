@@ -1,7 +1,7 @@
-From 1f3d29957638b1033f122404b76af8710689d299 Mon Sep 17 00:00:00 2001
+From 9d33286cde4d625e1f8d7b233c5de095d8477ec3 Mon Sep 17 00:00:00 2001
 From: FatBoy721 <address-in-upstream-commit@localhost>
 Date: Fri, 13 Nov 2026 17:15:00 -0500
-Subject: [PATCH 11/34] drm/apple: T6050 HDMI: complete flips locally while the
+Subject: [PATCH 09/27] drm/apple: T6050 HDMI: complete flips locally while the
  output connects
 
 A monitor that wakes from standby when the HDMI link comes up drops HPD about
@@ -40,10 +40,10 @@ Signed-off-by: FatBoy721 <address-in-upstream-commit@localhost>
  5 files changed, 57 insertions(+)
 
 diff --git a/drivers/gpu/drm/apple/dcp-fabric.c b/drivers/gpu/drm/apple/dcp-fabric.c
-index 22148f031868..1fbca40f16f3 100644
+index 6c031b8e5338..3f82e1800b4c 100644
 --- a/drivers/gpu/drm/apple/dcp-fabric.c
 +++ b/drivers/gpu/drm/apple/dcp-fabric.c
-@@ -5862,6 +5862,7 @@ irqreturn_t dcp_dp2hdmi_hpd(int irq, void *data)
+@@ -5875,6 +5875,7 @@ irqreturn_t dcp_dp2hdmi_hpd(int irq, void *data)
  	if (dcp->fw_compat == DCP_FIRMWARE_V_26_6_DESKTOP)
  		return dcp_desktop_dp2hdmi_hpd(dcp);
  
@@ -52,10 +52,10 @@ index 22148f031868..1fbca40f16f3 100644
  	dcp_hdmi_update_locked(dcp);
  	/* The GPIO edge detector is off throughout an oneshot handler. */
 diff --git a/drivers/gpu/drm/apple/dcp-internal.h b/drivers/gpu/drm/apple/dcp-internal.h
-index 954ab315509e..a280279f2ffd 100644
+index 387322d2e8ec..cb9693a1b76a 100644
 --- a/drivers/gpu/drm/apple/dcp-internal.h
 +++ b/drivers/gpu/drm/apple/dcp-internal.h
-@@ -1308,6 +1308,9 @@ struct apple_dcp {
+@@ -1373,6 +1373,9 @@ struct apple_dcp {
  	struct delayed_work hdmi_recheck_wq;
  	/* T6030 HDMI converter service requests, see dcp-hdmi.c */
  	struct dcp_hdmi *hdmi;
@@ -65,7 +65,7 @@ index 954ab315509e..a280279f2ffd 100644
  
  	/*
  	 * Interrupts of a Thunderbolt DP tunnel's DP IN adapter, to pass to
-@@ -1415,6 +1418,7 @@ void iomfb_queue_crc_h17p(struct apple_dcp *dcp, u32 swap_id);
+@@ -1495,6 +1498,7 @@ void iomfb_queue_crc_h17p(struct apple_dcp *dcp, u32 swap_id);
  void dcp_drm_crtc_page_flip(struct apple_dcp *dcp, ktime_t now);
  void dcp_handle_hotplug_actions(struct apple_dcp *dcp, unsigned int action);
  bool dcp_external_hotplug(struct apple_dcp *dcp, bool connected);
@@ -74,10 +74,10 @@ index 954ab315509e..a280279f2ffd 100644
  void dcp_announce_work(struct work_struct *work);
  void dcp_external_crtc_released(struct apple_dcp *dcp);
 diff --git a/drivers/gpu/drm/apple/dcp.c b/drivers/gpu/drm/apple/dcp.c
-index 16bd701514b1..ed1315f2e3fa 100644
+index ac5d927016ba..85e612d2e635 100644
 --- a/drivers/gpu/drm/apple/dcp.c
 +++ b/drivers/gpu/drm/apple/dcp.c
-@@ -5381,6 +5381,9 @@ static void dcp_fixed_hdmi_reconnect(struct apple_dcp *dcp, bool poweroff_unplug
+@@ -5432,6 +5432,9 @@ static void dcp_fixed_hdmi_reconnect(struct apple_dcp *dcp, bool poweroff_unplug
  	connected = gpiod_get_value_cansleep(dcp->hdmi_hpd);
  	dev_info(dcp->dev, "%s: DP2HDMI HPD connected:%d\n", __func__, connected);
  
@@ -87,7 +87,7 @@ index 16bd701514b1..ed1315f2e3fa 100644
  	if (connected && !READ_ONCE(dcp->hdmi_yielded)) {
  		ret = dcp_dptx_connect(dcp, 0);
  		if (ret)
-@@ -8889,6 +8892,9 @@ static int dcp_platform_probe_pipe(struct platform_device *pdev)
+@@ -8973,6 +8976,9 @@ static int dcp_platform_probe_pipe(struct platform_device *pdev)
  		ret = dcp_hdmi_init(dcp);
  		if (ret)
  			return ret;
@@ -98,10 +98,10 @@ index 16bd701514b1..ed1315f2e3fa 100644
  			int irq = gpiod_to_irq(dcp->hdmi_hpd);
  			if (irq < 0 && dcp->external_native) {
 diff --git a/drivers/gpu/drm/apple/iomfb.c b/drivers/gpu/drm/apple/iomfb.c
-index a263ee39d2a0..f4bf62c43d91 100644
+index 3952abd37e26..486192dd247a 100644
 --- a/drivers/gpu/drm/apple/iomfb.c
 +++ b/drivers/gpu/drm/apple/iomfb.c
-@@ -4550,6 +4550,46 @@ static bool dcp_fw27_vrr_switch(struct apple_dcp *dcp, struct drm_crtc *crtc,
+@@ -4836,6 +4836,46 @@ static bool dcp_fw27_vrr_switch(struct apple_dcp *dcp, struct drm_crtc *crtc,
  	return false;
  }
  
@@ -148,7 +148,7 @@ index a263ee39d2a0..f4bf62c43d91 100644
  void dcp_flush(struct drm_crtc *crtc, struct drm_atomic_commit *commit)
  {
  	struct platform_device *pdev = to_apple_crtc(crtc)->dcp;
-@@ -4579,6 +4619,11 @@ void dcp_flush(struct drm_crtc *crtc, struct drm_atomic_commit *commit)
+@@ -4870,6 +4910,11 @@ void dcp_flush(struct drm_crtc *crtc, struct drm_atomic_commit *commit)
  		return;
  	}
  
@@ -161,10 +161,10 @@ index a263ee39d2a0..f4bf62c43d91 100644
  		iomfb_v26_6_flush(dcp, crtc, commit);
  		return;
 diff --git a/drivers/gpu/drm/apple/iomfb_template.c b/drivers/gpu/drm/apple/iomfb_template.c
-index 5567278d27ae..6b345a98b98f 100644
+index 40f6a003180d..f94a65986c3c 100644
 --- a/drivers/gpu/drm/apple/iomfb_template.c
 +++ b/drivers/gpu/drm/apple/iomfb_template.c
-@@ -2597,6 +2597,7 @@ void DCP_FW_NAME(iomfb_poweron)(struct apple_dcp *dcp)
+@@ -2598,6 +2598,7 @@ void DCP_FW_NAME(iomfb_poweron)(struct apple_dcp *dcp)
  #endif
  	dev_info(dcp->dev, "dcp_poweron() starting\n");
  	WRITE_ONCE(dcp->pipe_off, false);

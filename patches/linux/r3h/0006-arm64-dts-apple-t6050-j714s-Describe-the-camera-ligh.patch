@@ -1,7 +1,7 @@
-From 2dd84fd247ea25d9f99445e8f0f506c927f4ec74 Mon Sep 17 00:00:00 2001
+From 1d51ee2871d7174084356dbc60f3ea8575b1a93f Mon Sep 17 00:00:00 2001
 From: TripleU <address-in-upstream-commit@localhost>
 Date: Thu, 12 Nov 2026 05:03:13 -0500
-Subject: [PATCH 07/34] arm64: dts: apple: t6050-j714s: Describe the camera
+Subject: [PATCH 06/27] arm64: dts: apple: t6050-j714s: Describe the camera
  light
 
 edimoldovan's camera light driver (omacom/linux-aurora #422, 5a3e9d8a5f0b
@@ -21,10 +21,10 @@ Claude-Session: https://claude.ai/code/session_01H3rUWsmTuAiei3A7JojjHG
  1 file changed, 18 insertions(+)
 
 diff --git a/arch/arm64/boot/dts/apple/t6050-j714s.dts b/arch/arm64/boot/dts/apple/t6050-j714s.dts
-index 23475ad163f5..76e7df525445 100644
+index 8bea9cee41de..914018a64132 100644
 --- a/arch/arm64/boot/dts/apple/t6050-j714s.dts
 +++ b/arch/arm64/boot/dts/apple/t6050-j714s.dts
-@@ -684,6 +684,24 @@ fan-F1Ac {
+@@ -593,6 +593,24 @@ fan-F1Ac {
   * upscaling, so those two are listed as well.
   */
  &isp0 {

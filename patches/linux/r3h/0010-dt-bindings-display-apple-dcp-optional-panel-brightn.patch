@@ -1,7 +1,7 @@
-From a687d0ef26de31ccc717b8583edaea9f89178d25 Mon Sep 17 00:00:00 2001
+From af1c74986bf48fbfc2d2eb43af17ad374188e5bf Mon Sep 17 00:00:00 2001
 From: k114s-integration <integration@localhost>
 Date: Sat, 14 Nov 2026 15:51:55 -0700
-Subject: [PATCH 14/34] dt-bindings: display: apple,dcp: optional panel
+Subject: [PATCH 10/27] dt-bindings: display: apple,dcp: optional panel
  brightness floor
 
 A panel node may carry apple,min-brightness: the lowest level, in the
@@ -22,10 +22,10 @@ Co-Authored-By: Claude Fable 5.2 <address-in-upstream-commit@localhost>
  1 file changed, 8 insertions(+)
 
 diff --git a/Documentation/devicetree/bindings/display/apple,dcp.yaml b/Documentation/devicetree/bindings/display/apple,dcp.yaml
-index eba0a74ce678..e3ca81b5ff46 100644
+index cb32e9099c6f..bbb15ae89a98 100644
 --- a/Documentation/devicetree/bindings/display/apple,dcp.yaml
 +++ b/Documentation/devicetree/bindings/display/apple,dcp.yaml
-@@ -624,6 +624,14 @@ properties:
+@@ -613,6 +613,14 @@ properties:
        apple,max-brightness:
          $ref: /schemas/types.yaml#/definitions/uint32
          description: Maximum firmware backlight level.

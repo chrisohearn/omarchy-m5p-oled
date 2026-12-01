@@ -1,7 +1,7 @@
-From cac82019280fe4cb42de20727b8ab341703e2818 Mon Sep 17 00:00:00 2001
+From e0e31a435aaa268190722e78b482e7288fb5a9de Mon Sep 17 00:00:00 2001
 From: Eduard Moldovan <address-in-upstream-commit@localhost>
 Date: Sun, 8 Nov 2026 12:56:36 +0100
-Subject: [PATCH 03/34] media: apple: isp: Tune the J714c IMX958 with setfile
+Subject: [PATCH 02/27] media: apple: isp: Tune the J714c IMX958 with setfile
  2226_02
 
 macOS's appleh16camerad carries three setfiles naming sensor 0x958:
@@ -57,10 +57,10 @@ index 544a347c7c90..f397bf57311f 100644
  			"ch %d: unsupported sensor. Please file a bug report with hardware info & dmesg trace.\n",
  			ch);
 diff --git a/drivers/media/platform/apple/isp/isp-drv.c b/drivers/media/platform/apple/isp/isp-drv.c
-index 758200422d68..80cda1fc3019 100644
+index 302e59f65acd..7100456ce094 100644
 --- a/drivers/media/platform/apple/isp/isp-drv.c
 +++ b/drivers/media/platform/apple/isp/isp-drv.c
-@@ -1617,6 +1617,8 @@ static const struct apple_isp_hw apple_isp_hw_t6050 = {
+@@ -1629,6 +1629,8 @@ static const struct apple_isp_hw apple_isp_hw_t6050 = {
  	.fw_restore = true,
  	.deferred_start = true,
  	.setfile_stride_fixup = true,

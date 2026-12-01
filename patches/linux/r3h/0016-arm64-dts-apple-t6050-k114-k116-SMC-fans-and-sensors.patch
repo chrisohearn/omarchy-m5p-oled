@@ -1,7 +1,7 @@
-From 04fa445daa2945969eedf829402b321ff4764b96 Mon Sep 17 00:00:00 2001
+From 9140b50d6872f64cd03e31a33e84b41ab28696bf Mon Sep 17 00:00:00 2001
 From: Ryan Murray <address-in-upstream-commit@localhost>
 Date: Thu, 19 Nov 2026 22:56:37 +1100
-Subject: [PATCH 21/34] arm64: dts: apple: t6050-k114-k116: SMC fans and
+Subject: [PATCH 16/27] arm64: dts: apple: t6050-k114-k116: SMC fans and
  sensors on all four boards
 
 The K114c, K114s and K116c leave the SMC hwmon node disabled; only the
@@ -26,10 +26,10 @@ Signed-off-by: Ryan Murray <address-in-upstream-commit@localhost>
  2 files changed, 28 insertions(+), 27 deletions(-)
 
 diff --git a/arch/arm64/boot/dts/apple/t6050-k114-k116.dtsi b/arch/arm64/boot/dts/apple/t6050-k114-k116.dtsi
-index 56194eb7e74a..d932d6194269 100644
+index 4df4f3bcef86..14f8d8f3b141 100644
 --- a/arch/arm64/boot/dts/apple/t6050-k114-k116.dtsi
 +++ b/arch/arm64/boot/dts/apple/t6050-k114-k116.dtsi
-@@ -197,9 +197,35 @@ n1_beta: bluetooth@0,2 {
+@@ -310,9 +310,35 @@ pmu_rtc: rtc {
  	};
  };
  
@@ -68,11 +68,11 @@ index 56194eb7e74a..d932d6194269 100644
  
  /*
 diff --git a/arch/arm64/boot/dts/apple/t6050-k116s.dts b/arch/arm64/boot/dts/apple/t6050-k116s.dts
-index 26f4bce4362d..96783607b47a 100644
+index d3cbe3a4aff7..bffc59e35414 100644
 --- a/arch/arm64/boot/dts/apple/t6050-k116s.dts
 +++ b/arch/arm64/boot/dts/apple/t6050-k116s.dts
-@@ -146,31 +146,6 @@ &apcie1_dart {
- 	status = "okay";
+@@ -47,31 +47,6 @@ &port01 {
+ 	pwren-gpios = <&smc_pcio 0 GPIO_ACTIVE_HIGH>;
  };
  
 -/*
@@ -101,5 +101,5 @@ index 26f4bce4362d..96783607b47a 100644
 -};
 -
  /*
-  * The internal panel and the display coprocessor, for the boot loader's display
-  * hand-off (aura, chosen.aurora,t6050-display=1). Everything stays disabled: the
+  * The trackpad's AFE reset. The ADT names the SMC pcIO template (0x10000,
+  * 0x11c0000), the same line as SMC GPIO gp1c, active low, which gpio-macsmc

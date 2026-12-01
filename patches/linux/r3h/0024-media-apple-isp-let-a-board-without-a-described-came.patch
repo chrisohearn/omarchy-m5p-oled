@@ -1,7 +1,7 @@
-From 147bd63520c5b7eb7217e6a114b8212a518009e4 Mon Sep 17 00:00:00 2001
+From 59a773050845a4e5d1f52c4dbd668734c28d72c6 Mon Sep 17 00:00:00 2001
 From: "K114s (omarchy-m5p-oled)" <k114s@users.noreply.github.com>
 Date: Tue, 24 Nov 2026 13:33:24 -0700
-Subject: [PATCH 32/34] media: apple: isp: let a board without a described
+Subject: [PATCH 24/27] media: apple: isp: let a board without a described
  camera light run the camera
 
 The T6050 ISP refuses to probe unless the device tree describes the camera
@@ -71,10 +71,10 @@ index 56a711379834..eb9ed632b035 100644
  	apple_isp_light_off(isp);
  	writel((isp->cil_config & ~ISP_GPIO_DATA) | (isp->cil_on_high ? 0 : ISP_GPIO_DATA),
 diff --git a/drivers/media/platform/apple/isp/isp-drv.c b/drivers/media/platform/apple/isp/isp-drv.c
-index de45d9ca266e..6d404d4ded82 100644
+index d6ba7d3fffb8..21b09c80601d 100644
 --- a/drivers/media/platform/apple/isp/isp-drv.c
 +++ b/drivers/media/platform/apple/isp/isp-drv.c
-@@ -951,7 +951,18 @@ static int apple_isp_probe(struct platform_device *pdev)
+@@ -952,7 +952,18 @@ static int apple_isp_probe(struct platform_device *pdev)
  		apple_isp_wdt_init(isp);
  	}
  

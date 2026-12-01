@@ -1,7 +1,7 @@
-From 87ec85f660400b339b12870fd718bb52d85a5b1f Mon Sep 17 00:00:00 2001
+From 795751e3a42d46a1f8eda621d5120d7d6ab45715 Mon Sep 17 00:00:00 2001
 From: Ryan Murray <address-in-upstream-commit@localhost>
 Date: Fri, 20 Nov 2026 02:54:55 +1100
-Subject: [PATCH 24/34] arm64: dts: apple: t6050: give the G17C OPP tables
+Subject: [PATCH 19/27] arm64: dts: apple: t6050: give the G17C OPP tables
  schema-valid names
 
 opp-v2-base.yaml allows one suffix after opp-table, so

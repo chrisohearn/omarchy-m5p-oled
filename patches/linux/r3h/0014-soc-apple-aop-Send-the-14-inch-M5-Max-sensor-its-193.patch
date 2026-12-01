@@ -1,7 +1,7 @@
-From 21a0461471fe74d3ccf800aec12fd9eb530b88c3 Mon Sep 17 00:00:00 2001
+From 70d27655a9fe8545604da032e8d34478372a3f80 Mon Sep 17 00:00:00 2001
 From: Joshua Warren <address-in-upstream-commit@localhost>
 Date: Sun, 15 Nov 2026 09:53:04 +0000
-Subject: [PATCH 19/34] soc: apple: aop: Send the 14-inch M5 Max sensor its
+Subject: [PATCH 14/27] soc: apple: aop: Send the 14-inch M5 Max sensor its
  193-byte calibration
 
 The 14-inch M5 Max firmware asks for a setup buffer on the ALS endpoint
@@ -31,10 +31,10 @@ Signed-off-by: Joshua Warren <address-in-upstream-commit@localhost>
  1 file changed, 5 insertions(+)
 
 diff --git a/arch/arm64/boot/dts/apple/t6050-k114c.dts b/arch/arm64/boot/dts/apple/t6050-k114c.dts
-index 7550e9838e9a..a6603e3d87d9 100644
+index 15120002767a..9dd67430df74 100644
 --- a/arch/arm64/boot/dts/apple/t6050-k114c.dts
 +++ b/arch/arm64/boot/dts/apple/t6050-k114c.dts
-@@ -155,6 +155,11 @@ speaker_right_tweet: codec@3d {
+@@ -41,6 +41,11 @@ &mtp_multitouch {
  /* The 14-inch chassis: the Neural Engine, pins, the jack, the card and the AOP */
  #include "t6050-k114.dtsi"
  
