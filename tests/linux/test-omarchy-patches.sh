@@ -661,9 +661,15 @@ if [ -n "${2:-}" ]; then
   for f in "$O"/usr/bin/omarchy-agent-*; do head -1 "$f" | grep -q python && { python3 -c 'import ast, sys; ast.parse(open(sys.argv[1]).read())' "$f" || ok "real: $(basename "$f") parses" 1 0; }; done
   for f in "$O"/usr/share/omarchy/shell/plugins/*/*.qml; do
     [ -x /usr/lib/qt6/bin/qmllint ] || break
-    # This qmllint reports a syntax error as a "Warning: ... [syntax]" line and exits non-zero.
+    # qmllint reports a syntax error as a "Warning: ... [syntax]" line and exits 255. It also
+    # exits 255 on pristine upstream files, because outside the shell it cannot resolve imports
+    # such as qs.Commons, so only [syntax] lines fail this check. Any other non-zero status
+    # (a crash, or a linter that cannot run) still fails it.
     lint=$(/usr/lib/qt6/bin/qmllint "$f" 2>&1); lrc=$?
-    if [ "$lrc" != 0 ] || grep -q '\[syntax\]' <<<"$lint"; then ok "real: $(basename "$f") passes qmllint" "$lrc" 0; fi
+    syntax=$(grep -c '\[syntax\]' <<<"$lint")
+    if [ "$syntax" != 0 ] || { [ "$lrc" != 0 ] && [ "$lrc" != 255 ]; }; then
+      ok "real: $(basename "$f") lints with no syntax error (syntax lines:exit)" "$syntax:$lrc" "0:0"
+    fi
   done
   out=$(K114S_ROOT=$O K114S_OMARCHY_PATCHES_SRC=$R bash "$INSTALL" --undo 2>&1)
   same=same; diff -r "$2/bin" "$O/usr/bin" >/dev/null || same=differs
