@@ -45,6 +45,7 @@ DATA=(release-criteria.conf kernel-config.required rivals.list protected.list no
 NEW_HOOKS=(00-k114s-guard-install.hook 00-k114s-guard-remove.hook 01-k114s-guard-esp.hook
   91-omarchy-mac-boot-initramfs.hook)
 OLD_HOOKS=(00-k114s-hold-guard.hook 01-k114s-esp-space.hook)
+OVERRIDE_HOOKS=(91-omarchy-mac-boot-initramfs.hook)  # also in NEW_HOOKS; replaces a package hook of that name
 OLD_TOOLS=(apply-holds hold-guard esp-space-guard update-boot-ctxr holds.list use-packaged-dtb)
 EARLIER_HOOKS=(11-k114s-guard-esp.hook)     # the space guard's name in an earlier draft of r3
 LOADERS=(m1n1-aurora uboot-aurora)
@@ -105,6 +106,12 @@ case ${1:-} in
 esac
 SHIM
   chmod 755 "$LIB/apply-holds"
+  # 91-omarchy-mac-boot-initramfs.hook overrides a package hook by name: a local file already there
+  # that is not ours is kept in the backup (install and refresh alike) and put back by --undo
+  for file in "${OVERRIDE_HOOKS[@]}"; do
+    if [[ -d $SAVED && ( -e $HOOKS/$file || -L $HOOKS/$file ) && ! -e $SAVED/hook-$file.orig && ! -L $SAVED/hook-$file.orig ]] &&
+      ! grep -q '^# K114s (omarchy-m5p-oled)' "$HOOKS/$file" 2>/dev/null; then cp -a "$HOOKS/$file" "$SAVED/hook-$file.orig"; fi
+  done
   for file in "${NEW_HOOKS[@]}"; do install -m 644 "$HERE/$file" "$HOOKS/$file"; done
   for file in "${EARLIER_HOOKS[@]}"; do rm -f "$HOOKS/$file"; done
   : > "$ETC/stage2-managed"     # from now on only k114s-release writes m1n1/boot-ctxr.bin (see update-boot-ctxr-k114s)
@@ -146,7 +153,7 @@ if [[ $mode == undo ]]; then
   # pacman.conf: take the r3 block out, then let r2c's own apply-holds write its block back
   if [[ -x $LIB/k114s-holds ]]; then K114S_ROOT=$ROOT bash "$LIB/k114s-holds" remove >/dev/null || true; fi
   for file in "${NEW_HOOKS[@]}" "${EARLIER_HOOKS[@]}"; do rm -f "$HOOKS/$file"; done
-  for file in "${OLD_HOOKS[@]}"; do restore "$HOOKS/$file" "hook-$file"; done
+  for file in "${OLD_HOOKS[@]}" "${OVERRIDE_HOOKS[@]}"; do restore "$HOOKS/$file" "hook-$file"; done
   for file in "${TOOLS[@]}" "${DATA[@]}" released.list; do rm -f "$LIB/$file"; done
   for file in "${BIN[@]}"; do
     rm -f "$BINDIR/$file"  # legacy installs have no saved bin entry

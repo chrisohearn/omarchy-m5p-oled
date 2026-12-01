@@ -85,6 +85,11 @@ ok "undo names the folder of saved originals it keeps" "$(echo "$out" | grep -c 
 ok "undo restores every file r2c left, by content and mode, and removes every file r3 added" "$(snap "$r")" "$before"
 ok "undo: r2c's block is back in pacman.conf with r2c's hold list" "$(grep -c 'written by /usr/local/lib/omarchy-k114s/apply-holds' "$r/etc/pacman.conf") $(sed -n 's/^IgnorePkg = //p' "$r/etc/pacman.conf")" "1 $IMAGE_HELD"
 ok "undo: units disabled" "$(tail -n 2 "$r/systemctl.log" | head -n 1)" "disable --now k114s-holds.path k114s-boot-success.timer"
+# a local override of omarchy-mac-boot's initramfs hook that was there first is kept and put back
+ro=$(mk); printf '[Trigger]\n# local\n' > "$ro/etc/pacman.d/hooks/91-omarchy-mac-boot-initramfs.hook"; mine=$(sum "$ro/etc/pacman.d/hooks/91-omarchy-mac-boot-initramfs.hook")
+out=$(inst "$ro" --no-recovery-set); ok "install replaces a local initramfs hook override with ours" "$? $(cmp -s "$L/91-omarchy-mac-boot-initramfs.hook" "$ro/etc/pacman.d/hooks/91-omarchy-mac-boot-initramfs.hook"; status)" "0 0"
+out=$(inst "$ro" --refresh); ok "refresh keeps the saved local override" "$? $(sum "$(k "$ro")/tooling-r3/hook-91-omarchy-mac-boot-initramfs.hook.orig")" "0 $mine"
+out=$(inst "$ro" --undo); ok "undo puts the local override back" "$? $(sum "$ro/etc/pacman.d/hooks/91-omarchy-mac-boot-initramfs.hook")" "0 $mine"
 ok "undo keeps the recovery set and the saved files" "$(ls -d "$r"/var/lib/omarchy-k114s/recovery/*-install | wc -l | tr -d ' ') $(ls -d "$(k "$r")"/tooling-r3.undone.* | wc -l | tr -d ' ')" "1 1"
 out=$(inst "$r" --undo); ok "a second undo has nothing to do" "$? $(echo "$out" | grep -c 'nothing to undo')" "1 1"
 out=$(inst "$r"); ok "install again after an undo" "$?" 0
