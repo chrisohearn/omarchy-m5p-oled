@@ -322,14 +322,25 @@ ok "recovered: install records the fix again and keeps it" "$rc:$(sumof "$r"):$(
 out=$(inst "$r" "$M" --undo); ok "recovered: undo gives the shipped files" "$?:$(sumof "$r")" "0:$ORIG"
 
 # Durability: staged files reach the disk before a rename publishes them, applied files and
-# their record before the record does, and each folder after its renames.
+# their record before the record is renamed into place, and each folder after its renames.
+# sync and mv log to one file, so the order is checked as well as the calls.
 synclog=$BASE/sync.log; spy=$BASE/sync-spy; mkdir -p "$spy"
-printf '#!/bin/bash\nprintf "%%s\\n" "$@" >> %s\nexec %s "$@"\n' "$synclog" "$(command -v sync)" > "$spy/sync"; chmod 755 "$spy/sync"
+printf '#!/bin/bash\nfor a; do printf "sync %%s\\n" "$a"; done >> %s\nexec %s "$@"\n' "$synclog" "$(command -v sync)" > "$spy/sync"
+printf '#!/bin/bash\nprintf "mv %%s\\n" "${@: -2:1}" >> %s\nexec %s "$@"\n' "$synclog" "$(command -v mv)" > "$spy/mv"
+chmod 755 "$spy/sync" "$spy/mv"
+first() { grep -n -m1 -E "$1" "$synclog" | cut -d: -f1; }
+after() { grep -n -E "$1" "$synclog" | cut -d: -f1 | awk -v n="$2" '$1 > n { print; exit }'; }
 r=$(mk); : > "$synclog"; out=$(PATH=$spy:$PATH inst "$r" "$M"); rc=$?
-ok "durable install: staged patch and base copy flushed" \
-  "$rc:$(grep -c '/\.refresh\.[^/]*/0001-test\.patch$' "$synclog"):$(grep -c '/\.refresh\.[^/]*/0001-test\.base/bin/omarchy-a$' "$synclog")" "0:1:1"
-ok "durable install: applied files, record and folders flushed" \
-  "$(grep -cx -e "$r/usr/bin/omarchy-a" -e "$r/usr/bin/omarchy-b" "$synclog"):$(grep -c '/0001-test\.record\.' "$synclog"):$(grep -cx "$r/$D" "$synclog" | awk '{print ($1 >= 1)}'):$(grep -cx "$r/etc/pacman.d/hooks" "$synclog")" "2:1:1:1"
+s_patch=$(first '^sync .*/\.refresh\.[^/]*/0001-test\.patch$'); m_patch=$(first '^mv .*/\.refresh\.[^/]*/0001-test\.patch$')
+s_base=$(first '^sync .*/\.refresh\.[^/]*/0001-test\.base/bin/omarchy-a$'); m_base=$(first '^mv .*/\.refresh\.[^/]*/0001-test\.base$')
+ok "durable install: staged patch and base copy flushed before their renames" \
+  "$rc:$( [[ -n $s_patch && -n $m_patch && -n $s_base && -n $m_base ]] && (( s_patch < m_patch && s_base < m_base )) && echo ordered)" "0:ordered"
+m_hook=$(first '^mv .*/03-k114s-omarchy-patches\.hook$')
+ok "durable install: the patch folder and hooks folder flushed after the renames" \
+  "$( [[ -n $m_patch && -n $m_hook && -n $(after "^sync $r/$D\$" "$m_patch") && -n $(after "^sync $r/etc/pacman.d/hooks\$" "$m_hook") ]] && echo ordered)" ordered
+s_a=$(first "^sync $r/usr/bin/omarchy-a\$"); s_rec=$(first '^sync .*/0001-test\.record\.'); m_rec=$(first '^mv .*/0001-test\.record\.')
+ok "durable apply: applied file and record flushed before the record's rename, folder after" \
+  "$( [[ -n $s_a && -n $s_rec && -n $m_rec ]] && (( s_a < m_rec && s_rec < m_rec )) && [[ -n $(after "^sync $r/$D\$" "$m_rec") ]] && echo ordered)" ordered
 
 # Retiring: a refresh without the patch takes it out first. The last one is retired with --undo.
 r=$(mk); inst "$r" >/dev/null; empty=$BASE/empty; mkdir -p "$empty"
