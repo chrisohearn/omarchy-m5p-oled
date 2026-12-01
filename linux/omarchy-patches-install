@@ -68,6 +68,12 @@ for recovery in "$DEST"/*.undo-recovery "$DEST"/*.write-recovery; do
   die "incomplete patch write. Copies of the originals are in $rescue/. Reinstall the Omarchy package to restore its files."
 done
 
+# Neither a refresh nor --undo can take out a patch whose installed copy or record is empty.
+damaged=$(damaged_state "$DEST") || die "could not check the installed state in $DEST; nothing changed"
+[[ -z $damaged ]] || die "the installed state in $DEST is damaged: these files are empty, as a power loss during an earlier install can leave them:
+$damaged
+Nothing changed, and the fixed files in /usr are as they were. Restore them as \"Damaged install state\" in docs/omarchy-patches.md describes, then run this again."
+
 if [[ ${1:-} == --undo ]]; then
   [[ -d $DEST || -e $HOOK || -e $APPLY ]] || die "nothing to undo"
   # Older installers kept rescue copies without recording which operation failed.
@@ -168,6 +174,11 @@ if "$needs_boot_guard"; then
     die "could not stage the Limine pre-build guard"
 fi
 
+# Every staged file and folder reaches the disk before a rename publishes it.
+staged=("$patch_stage" "$lib_stage" "$hook_stage")
+[[ -z $guard_stage ]] || staged+=("$guard_stage")
+find "${staged[@]}" -exec sync -- {} + || die "could not write the staged files to disk; nothing changed"
+
 migrate "$DEST"
 mkdir -p "$DEST"
 : > "$DEST/.records"
@@ -221,5 +232,8 @@ if "$needs_boot_guard"; then
 else
   retire_boot_guard
 fi
+published=("$DEST" "$LIB" "${HOOK%/*}")
+! "$needs_boot_guard" || published+=("${BOOT_GUARD%/*}")
+flush "${published[@]}" || die "could not write the installed files' folders to disk; run the install again"
 say "installed ${#wanted[@]} patch(es) and $HOOK"
 K114S_ROOT=$ROOT "$APPLY"

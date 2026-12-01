@@ -3,6 +3,23 @@
 
 have_patch() { command -v patch >/dev/null 2>&1; }
 
+# Flush files, or directories' entries, to disk. A power loss after a rename reached the disk but
+# before the renamed file's data did leaves an empty file in its place (#453). So a file is
+# flushed before a rename publishes it, and its directory after.
+flush() { (( $# == 0 )) || sync -- "$@"; }
+
+# The empty files a power loss during an install can leave: an installed patch, its applied
+# record, or a file in its base folder. None is ever empty when intact (.records is, by design).
+damaged_state() (
+  dir=$1
+  [[ -d $dir ]] || exit 0
+  shopt -s nullglob globstar dotglob
+  for f in "$dir"/*.patch "$dir"/*.applied "$dir"/*.base/**; do
+    [[ -f $f && ! -L $f && ! -s $f ]] && printf '%s\n' "$f"
+  done
+  exit 0
+)
+
 # Patch paths are relative to /usr: a/bin/omarchy-... for Omarchy's bin/, and
 # a/share/omarchy/shell/... for its shell/, which installs as /usr/share/omarchy/shell.
 # Whole patch or nothing, no fuzz, no .orig or .rej files.
@@ -55,7 +72,17 @@ baselines() {
     printf '%s %s\n' "$f" "${s:--}" || return 1
   done <<< "$1"
 }
-record_applied() { baselines "$2" > "$(marker "$1")"; }
+record_applied() {
+  local m tmp
+  m=$(marker "$1")
+  tmp=$(mktemp -- "${1%.patch}.record.XXXXXX") || return 1
+  if baselines "$2" > "$tmp" && flush "$tmp" && mv -fT -- "$tmp" "$m"; then
+    flush "${m%/*}" || true
+    return 0
+  fi
+  rm -f -- "$tmp"
+  return 1
+}
 applied_here() {
   local record actual expected
   record=$(marker "$1")
@@ -143,7 +170,7 @@ migrate() {
   local dest=$1 p
   [[ -d $dest && ! -e $dest/.records ]] || return 0
   for p in "$dest"/*.patch; do [[ ! -f $p ]] || adopt "$p" || return 1; done
-  : > "$dest/.records"
+  : > "$dest/.records" && flush "$dest"
 }
 
 # A patch's NAME.base/, when it has one, must hold every file the patch changes, and the patch
@@ -239,8 +266,12 @@ write_overlay() {
     written+=("$f")
     cat "$w/out/$f" > "$ROOT/usr/$f" || { state=failed; break; }
   done
+  # The new bytes and their record reach the disk before the record says the change is in place.
+  if [[ $state == clean ]] && ! flush "${written[@]/#/$ROOT/usr/}" ${record:+"$record"}; then state=failed; fi
   if [[ -n $record ]]; then
-    if [[ $state == clean ]] && ! mv -fT -- "$record" "$(marker "$p")"; then state=failed; fi
+    if [[ $state == clean ]]; then
+      if mv -fT -- "$record" "$(marker "$p")"; then flush "${p%/*}" || true; else state=failed; fi
+    fi
     rm -f -- "$record"
   fi
   if [[ $state == failed ]]; then
