@@ -83,6 +83,36 @@ if [[ $status != 0 ]] ||
   fail 'expected code and data differences and four equivalent modules'
 fi
 
+assemble_relocations() {
+  local output=$1 relocation
+  shift
+  {
+    printf '.data\n.space 16\n'
+    for relocation in "$@"; do
+      printf '.reloc %s\n' "$relocation"
+    done
+  } | llvm-mc -triple=aarch64-linux-gnu -filetype=obj -o "$output"
+}
+
+# The write at offset 4 overlaps both 8-byte writes. The writes at 0 and 8
+# can trade places with one another, but neither can cross the write at 4.
+low='0, R_AARCH64_ABS64, low_target'
+high='8, R_AARCH64_ABS64, high_target'
+middle='4, R_AARCH64_ABS64, middle_target'
+for module in reordered overlap; do
+  assemble_relocations "$obj/$module.ko" "$low" "$high" "$middle"
+done
+assemble_relocations "$installed/kernel/reordered.ko" "$high" "$low" "$middle"
+assemble_relocations "$installed/kernel/overlap.ko" "$low" "$middle" "$high"
+
+run_compare
+if [[ $status != 0 ]] ||
+   grep -Fq ' reordered.ko' "$fixture/stdout" ||
+   ! grep -Fxq 'DIFF(.data) overlap.ko' "$fixture/stdout" ||
+   ! grep -Eq '(^| )SAME=5( |$)' "$fixture/stdout"; then
+  fail 'expected only the reordered overlapping writes to differ'
+fi
+
 expect_error() {
   local reason=$1 diagnostic=$2
   if [[ $status == 0 ]] || ! grep -Fq "$diagnostic" "$fixture/stderr" ||
