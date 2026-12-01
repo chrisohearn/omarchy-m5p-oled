@@ -20,6 +20,11 @@ BOOT_GUARD=$ROOT/etc/boot/hooks/pre.d/00-k114s-boot-rebuild-guard
 BOOT_SCREEN_PATCH=0006-boot-screen-rebuilds-only-k114s-images.patch
 INITCPIO_PATCH=0007-initcpio-sync-rebuilds-only-k114s-images.patch
 DEFAULT_REBUILD_PATCH=0009-default-boot-rebuild-only-k114s-images.patch
+# With 0007, omarchy-mac-boot's initramfs hook is replaced by one that hands over to the patched sync
+# (it rebuilt only the unbooted linux-aurora preset, on every Omarchy update). It goes with 0007.
+MAC_BOOT_HOOK=$ROOT/etc/pacman.d/hooks/91-omarchy-mac-boot-initramfs.hook
+MAC_BOOT_ACTION=$LIB/k114s-mac-boot-initramfs
+MARK='# K114s (omarchy-m5p-oled)'
 die() { echo "omarchy-patches-install: $*" >&2; exit 1; }
 say() { echo "omarchy-patches-install: $*"; }
 
@@ -35,6 +40,15 @@ retire_boot_guard() {
     fi
   done
   rm -f "$BOOT_GUARD"
+}
+
+# Only a hook this installer wrote is removed; a local file of that name is never ours to delete.
+retire_mac_boot_hook() {
+  if [[ -e $MAC_BOOT_HOOK || -L $MAC_BOOT_HOOK ]]; then
+    grep -Fq -- "$MARK" "$MAC_BOOT_HOOK" 2>/dev/null || return 0
+    rm -f -- "$MAC_BOOT_HOOK"
+  fi
+  rm -f -- "$MAC_BOOT_ACTION"
 }
 
 [[ $(id -u) == 0 || -n $ROOT ]] || die "run with sudo"
@@ -83,6 +97,7 @@ if [[ ${1:-} == --undo ]]; then
   done
   rm -rf "$DEST"
   rm -f "$APPLY" "$SHARED"
+  retire_mac_boot_hook
   retire_boot_guard
   [[ -z $saved_hook ]] || rm -f -- "$saved_hook"
   say "undone"
@@ -91,6 +106,14 @@ fi
 wanted=("$SRC"/*.patch)
 (( ${#wanted[@]} )) || die "no patches in $SRC. To retire the last one, run: sudo bash $HERE/omarchy-patches-install --undo"
 needs_boot_guard=false
+needs_mac_boot_hook=false
+if [[ -f $SRC/$INITCPIO_PATCH ]]; then
+  needs_mac_boot_hook=true
+  [[ -f $HERE/${MAC_BOOT_HOOK##*/} && -f $HERE/${MAC_BOOT_ACTION##*/} ]] || die "the omarchy-mac-boot initramfs hook is missing; nothing changed"
+  if [[ -e $MAC_BOOT_HOOK || -L $MAC_BOOT_HOOK ]] && ! grep -Fq -- "$MARK" "$MAC_BOOT_HOOK" 2>/dev/null; then
+    die "$MAC_BOOT_HOOK is a local file this installer did not write; move it aside first. Nothing changed."
+  fi
+fi
 if [[ -f $SRC/$BOOT_SCREEN_PATCH || -f $SRC/$INITCPIO_PATCH || -f $SRC/$DEFAULT_REBUILD_PATCH ]]; then
   needs_boot_guard=true
   [[ -f $HERE/${BOOT_GUARD##*/} ]] || die "the Limine pre-build guard is missing; nothing changed"
@@ -133,6 +156,12 @@ install -m 644 -- "$HERE/omarchy-patches-lib.sh" "$lib_stage/${SHARED##*/}" || d
 install -m 755 -- "$HERE/omarchy-patches-apply" "$lib_stage/${APPLY##*/}" || die "could not stage the patch applier"
 hook_stage=$(stage_dir "${HOOK%/*}") || die "could not prepare pacman hook staging"
 install -m 644 -- "$HERE/${HOOK##*/}" "$hook_stage/${HOOK##*/}" || die "could not stage the pacman hook"
+if "$needs_mac_boot_hook"; then
+  install -m 644 -- "$HERE/${MAC_BOOT_HOOK##*/}" "$hook_stage/${MAC_BOOT_HOOK##*/}" ||
+    die "could not stage the omarchy-mac-boot initramfs hook"
+  install -m 755 -- "$HERE/${MAC_BOOT_ACTION##*/}" "$lib_stage/${MAC_BOOT_ACTION##*/}" ||
+    die "could not stage the omarchy-mac-boot initramfs action"
+fi
 if "$needs_boot_guard"; then
   guard_stage=$(stage_dir "${BOOT_GUARD%/*}") || die "could not prepare Limine pre-build guard staging"
   install -m 755 -- "$HERE/${BOOT_GUARD##*/}" "$guard_stage/${BOOT_GUARD##*/}" ||
@@ -181,6 +210,12 @@ done
 mv -fT -- "$lib_stage/${SHARED##*/}" "$SHARED"
 mv -fT -- "$lib_stage/${APPLY##*/}" "$APPLY"
 mv -fT -- "$hook_stage/${HOOK##*/}" "$HOOK"
+if "$needs_mac_boot_hook"; then
+  mv -fT -- "$lib_stage/${MAC_BOOT_ACTION##*/}" "$MAC_BOOT_ACTION"
+  mv -fT -- "$hook_stage/${MAC_BOOT_HOOK##*/}" "$MAC_BOOT_HOOK"
+else
+  retire_mac_boot_hook
+fi
 if "$needs_boot_guard"; then
   mv -fT -- "$guard_stage/${BOOT_GUARD##*/}" "$BOOT_GUARD"
 else

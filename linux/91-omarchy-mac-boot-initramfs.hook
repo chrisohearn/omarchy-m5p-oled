@@ -6,7 +6,8 @@
 # not presets, so the original never rebuilt them when the omarchy-mac initcpio settings changed.
 # This version (k114s-mac-boot-initramfs) runs Omarchy's input check instead: it rebuilds only the
 # installed K114s images, and only when a hashed input really changed, or always when a changed path
-# is outside that hash. Removing this file restores the original.
+# is outside that hash. Installed with Omarchy patch 0007 by omarchy-patches-install, which removes it
+# with that patch and so restores the original.
 [Trigger]
 Type = Path
 Operation = Install

@@ -9,6 +9,11 @@
 set -u
 SYNC=${K114S_INITCPIO_SYNC:-/usr/bin/omarchy-boot-sync-initcpio}
 STATE=${OMARCHY_INITCPIO_STATE:-${K114S_ROOT:-}/var/lib/omarchy/initcpio.sha256}
+# Only the sync with the K114s branch (Omarchy patch 0007) rebuilds the K114s images alone.
+if ! grep -q 'rebuild_k114s' "$SYNC" 2>/dev/null; then
+  echo "k114s-mac-boot-initramfs: $SYNC lacks the K114s rebuild (Omarchy patch 0007); nothing was rebuilt. Reinstall the K114s Omarchy patches." >&2
+  exit 1
+fi
 force=0
 while IFS= read -r target; do
   case $target in

@@ -19,7 +19,7 @@ done
 for f in $(sed -n '/^TOOLS=(/,/)/p; /^BIN=(/,/)/p; /^DATA=(/,/)/p; /^NEW_HOOKS=(/,/)/p; /^UNIT_FILES=(/,/)/p; /^OTHER=(/,/)/p' "$L/k114s-tooling-install" | tr -d '()' | sed 's/^[A-Z_]*=//' | tr -s ' \n' '\n\n' | grep . | grep -v '[$=]'); do
   ok "installer names a file that exists: $f" "$(test -f "$L/$f"; echo $?)" 0
 done
-ok "every k114s-* tool in the repository is installed by the installer" "$(for f in "$L"/k114s-*; do b=${f##*/}; case $b in k114s-tooling-install | *.service | *.timer | *.path) continue ;; esac; grep -v '^[[:space:]]*#' "$L/k114s-tooling-install" | grep -q -E -- "(^|[^A-Za-z0-9_-])$b([^A-Za-z0-9_-]|\$)" || echo "$b"; done)" ""
+ok "every k114s-* tool in the repository is installed by the installer" "$(for f in "$L"/k114s-*; do b=${f##*/}; case $b in k114s-tooling-install | k114s-mac-boot-initramfs | *.service | *.timer | *.path) continue ;; esac; grep -v '^[[:space:]]*#' "$L/k114s-tooling-install" | grep -q -E -- "(^|[^A-Za-z0-9_-])$b([^A-Za-z0-9_-]|\$)" || echo "$b"; done)" ""
 ok "every data file a tool reads is installed" "$(for d in $(grep -h -o -E '(data_file |\$LIB/|\$lib/)[a-z0-9.-]+\.(list|conf|required|default)' "$L"/k114s-* | sed -E 's/^(data_file |\$LIB\/|\$lib\/)//' | sort -u); do case $d in holds.list | released.list | release.conf) continue ;; esac; grep -q -w -- "$d" "$L/k114s-tooling-install" || echo "$d"; done)" ""
 # list files: one valid name (or the documented shape) per line
 for f in holds.default protected.list; do ok "$f: package names only" "$(grep -v -E '^[[:space:]]*(#|$)' "$L/$f" | grep -c -v -E '^[A-Za-z0-9@._+-]+$')" 0; done
