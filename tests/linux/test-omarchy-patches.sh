@@ -381,6 +381,21 @@ out=$(inst "$r"); rc=$?
 ok "0007: retiring the patch removes the guard and restores the shipped script" \
   "$rc:$(test ! -e "$guard" && cmp -s "$r/usr/bin/omarchy-boot-sync-initcpio" "${initcpio_patch%.patch}.base/bin/omarchy-boot-sync-initcpio" && echo yes)" "0:yes"
 
+mbh=$r/etc/pacman.d/hooks/91-omarchy-mac-boot-initramfs.hook mba=$r/usr/local/lib/omarchy-k114s/k114s-mac-boot-initramfs
+out=$(inst "$r" "$initcpio_src"); rc=$?
+ok "0007: installs the omarchy-mac-boot initramfs hook and its executable action" \
+  "$rc:$(cmp -s "$mbh" "$L/${mbh##*/}" && test -x "$mba" && cmp -s "$mba" "$L/${mba##*/}" && echo yes)" "0:yes"
+out=$(inst "$r"); rc=$?
+ok "0007 retired: the hook and its action go with it" "$rc:$(test ! -e "$mbh" && test ! -e "$mba" && echo yes)" "0:yes"
+out=$(inst "$r" "$initcpio_src") && out=$(inst "$r" "$initcpio_src" --undo); rc=$?
+ok "0007: undo removes the hook and its action" "$rc:$(test ! -e "$mbh" && test ! -e "$mba" && echo yes)" "0:yes"
+mkdir -p "${mbh%/*}"; printf '[Trigger]\n# local\n' > "$mbh"; local_sum=$(sha256sum < "$mbh")
+out=$(inst "$r" "$initcpio_src"); rc=$?
+ok "0007: a local hook of that name is refused, kept, and nothing changes" \
+  "$rc:$(grep -c 'local file this installer did not write' <<<"$out"):$(sha256sum < "$mbh" | cut -c1-16):$(test ! -e "$mba" && echo none)" "1:1:${local_sum:0:16}:none"
+out=$(inst "$r" "$initcpio_src" --undo 2>&1); ok "0007: undo never deletes a local hook of that name" "$(sha256sum < "$mbh" | cut -c1-16)" "${local_sum:0:16}"
+rm -f -- "$mbh"
+
 r=$(mk); rebuild_src=$BASE/rebuild-src; mkdir "$rebuild_src"
 rebuild_patch=$(printf '%s\n' "$P"/0009-*.patch)
 cp "$rebuild_patch" "$rebuild_src/"

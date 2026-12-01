@@ -8,7 +8,8 @@ set -u
 d=$BASE/mbi; mkdir -p "$d"
 cat > "$d/sync" <<'S'
 #!/bin/bash
-printf '%s state=%s\n' "$*" "$([ -e "$OMARCHY_INITCPIO_STATE" ] && echo kept || echo dropped)"
+# stand-in for the patched sync: rebuild_k114s
+printf "%s state=%s\n" "$*" "$([ -e "$OMARCHY_INITCPIO_STATE" ] && echo kept || echo dropped)"
 S
 chmod +x "$d/sync"
 run() { echo x > "$d/state"; printf '%s\n' "$@" | K114S_INITCPIO_SYNC=$d/sync OMARCHY_INITCPIO_STATE=$d/state bash "$L/k114s-mac-boot-initramfs"; }
@@ -23,6 +24,9 @@ if [ -e "$d/locked/state" ] && ! rm -f "$d/locked/state" 2>/dev/null; then
   ok "a state file that cannot be dropped stops the hook before the sync" "$got" "code=1"
 fi
 chmod 755 "$d/locked"
+grep -v rebuild_k114s "$d/sync" > "$d/stock"; chmod +x "$d/stock"
+got=$(echo etc/initcpio/install/omarchy-kms | K114S_INITCPIO_SYNC=$d/stock OMARCHY_INITCPIO_STATE=$d/state bash "$L/k114s-mac-boot-initramfs" 2>/dev/null; echo "code=$?")
+ok "a sync without the K114s rebuild (patch 0007 missing) is refused" "$got" "code=1"
 h=$L/91-omarchy-mac-boot-initramfs.hook
 ok "the hook keeps every trigger of the original" "$(grep -c '^Target = ' "$h")" 12
 ok "the hook runs the K114s action with the targets" "$(grep -c -x -E 'Exec = /usr/local/lib/omarchy-k114s/k114s-mac-boot-initramfs|NeedsTargets|When = PostTransaction' "$h")" 3

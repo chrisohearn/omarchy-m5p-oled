@@ -32,6 +32,7 @@ It installs:
 | `/usr/local/lib/omarchy-k114s/omarchy-patches-lib.sh` | `linux/omarchy-patches-lib.sh` |
 | `/etc/pacman.d/hooks/03-k114s-omarchy-patches.hook` | `linux/03-k114s-omarchy-patches.hook` |
 | `/etc/boot/hooks/pre.d/00-k114s-boot-rebuild-guard` (with patch 0006, 0007 or 0009) | `linux/00-k114s-boot-rebuild-guard` |
+| `/etc/pacman.d/hooks/91-omarchy-mac-boot-initramfs.hook` and `/usr/local/lib/omarchy-k114s/k114s-mac-boot-initramfs` (with patch 0007) | `linux/91-omarchy-mac-boot-initramfs.hook`, `linux/k114s-mac-boot-initramfs` |
 
 It is independent of the repair bundles. It touches no boot file, package hold or EFI partition,
 and `linux-persist.sh --undo` leaves it alone. It needs GNU `patch` (`sudo pacman -S patch`), which
@@ -165,6 +166,17 @@ retrying. The installer keeps its Limine guard if an installed rebuild script st
 Tests: `node tests/linux/test-agents-panel.mjs` exercises the display rules in the patched panel.
 `tests/test-platform-data.sh` runs 0003 and 0004 through the installer in a fake root and checks the K114s names against them (docs/platform-data.md).
 `tests/linux/test-factory-reset-gate.sh` runs 0005 against the installed command. `tests/linux/test-boot-screen-rebuild.sh` runs 0006's rebuild block and Limine pre-build hook with stub commands and a temporary lockfile.
+With 0007 the installer also replaces omarchy-mac-boot's `91-omarchy-mac-boot-initramfs.hook`. The replacement has the same triggers and same name, in `/etc/pacman.d/hooks`.
+
+**Why.** Every omarchy-settings channel build ships `etc/initcpio/install/*`, which fired the original. The original rebuilds every mkinitcpio preset. On the K114s the only preset is the unbooted `linux-aurora`, so every update rebuilt a 25 MB initramfs and printed its warnings, and it never rebuilt the K114s images.
+
+**What the replacement runs.** Its action, `k114s-mac-boot-initramfs`:
+- hands over to the patched `omarchy-boot-sync-initcpio`;
+- refuses when the sync lacks 0007's K114s branch;
+- drops the saved hash first when a changed path is outside the sync's hash (omarchy-mac-boot's `usr/lib/omarchy/initcpio/*`, for example), so the K114s images are rebuilt.
+
+**Removal.** Retiring 0007 or `--undo` removes both files. A local file of that name is refused and never deleted. `tests/linux/test-mac-boot-initramfs.sh` covers the action.
+
 `tests/linux/test-initcpio-sync-rebuild.sh` runs 0007 with stub commands and checks partial ownership queries, retries, and when the hook writes its hash.
 `tests/linux/test-default-boot-rebuild.sh` runs 0009 with stub commands and checks kernel selection, the locked space guard, failure handling and argument passthrough.
 `tests/linux/test-omarchy-patches.sh linux [OMARCHY_SRC]` runs the mechanism in a fake

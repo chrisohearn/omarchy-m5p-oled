@@ -27,7 +27,7 @@ All under `linux/`, installed to `/usr/local/lib/omarchy-k114s` by `k114s-toolin
 | File | Role |
 | --- | --- |
 | `k114s-guard` + `00-k114s-guard-install.hook`, `00-k114s-guard-remove.hook`, `01-k114s-guard-esp.hook` | pacman pre-transaction guards: held packages, their rivals, removals, the channel, room on the EFI partition |
-| `k114s-mac-boot-initramfs` + `91-omarchy-mac-boot-initramfs.hook` | replaces omarchy-mac-boot's hook of that name (same triggers). The original rebuilt every mkinitcpio preset, which here is only the unbooted `linux-aurora`, on every omarchy-settings channel build, and never the K114s images. This one runs `omarchy-boot-sync-initcpio`: the K114s images are rebuilt when a hashed input changed, or always when a changed path is outside that hash. `01-k114s-guard-esp.hook` also names `omarchy-settings` and `omarchy-settings-dev`, the package triggers of Omarchy's `91-omarchy-initcpio-rebuild.hook`, so `k114s-guard audit` passes again |
+| `01-k114s-guard-esp.hook` package triggers | also names `omarchy-settings` and `omarchy-settings-dev`, the package triggers of Omarchy's `91-omarchy-initcpio-rebuild.hook`, so `k114s-guard audit` passes. The replacement for omarchy-mac-boot's initramfs hook is installed with Omarchy patch 0007 (`docs/omarchy-patches.md`), not by this installer |
 | `k114s-holds` + `k114s-holds.path`, `k114s-holds.service` | the managed block in `/etc/pacman.conf` (`IgnorePkg`, `NoUpgrade`, `NoExtract`), written back whenever the file changes |
 | `k114s-repackage` | rebuild an installed package into a pacman archive from the files on disk and the local database |
 | `k114s-recovery-set` | archives of every held package, `/boot`, the ESP boot files, hashes, from one moment |
