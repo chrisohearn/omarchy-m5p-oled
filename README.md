@@ -8,8 +8,8 @@ has for this model and its siblings, adds the few K114s-specific pieces, and tur
 versioned bundles that are applied in place to an existing install. Scope is the whole machine:
 boot, input, radios, display, graphics, media, sound, power, updates.
 
-**Current boot pair.** Main is r3g and Backup is r3f. The November 27 ordinary reboot
-passed the boot checks and restored remote access automatically. See the
+**Current boot pair.** Main is r3h and Backup is r3g.pr3461. The November 30 promotion
+passed every boot check, including Bluetooth headset audio, Tailscale and the speakers-off gate. See the
 [subsystem matrix](docs/matrix.md) for the current configuration and evidence.
 
 ## Initial bring-up status (2026-11-15)

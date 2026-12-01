@@ -42,6 +42,12 @@ Bluetooth SCO/headset support) and `linux-k114s 7.3.0.r3g-1` is Backup; r3f is r
 `~/.local/state/k114s-recovery/owner-session-pr3461-promotion` keeps the previous slot pair and P9 for rollback. When
 #3458 and #3461 merge upstream, the next kernel takes them from main instead of as carried patches.
 
+Since 2026-11-30 (evening): `linux-k114s-r3b 7.3.0.r3h-1` is Main (aurora-silicon/linux `main` `f3fd30f44208`, which
+contains #3458 and #3461, plus `patches/linux/r3h.series`; [r3h-kernel.md](r3h-kernel.md)) and `linux-k114s
+7.3.0.r3g.pr3461-1` is Backup; r3g is retired. The one-shot Backup trial and the promotion each passed all 26 probes
+against the r3g.pr3461 baseline. P9 pins both slots. The kits `~/.local/state/k114s-recovery/owner-session-r3h` and
+`owner-session-r3h-promotion` keep the previous slot pair and P9 for rollback.
+
 **Gate for every kernel candidate after r3g.pr3461** (r3h and later): do not trial or promote a candidate unless its
 tree contains aurora-silicon/linux #3458 and #3461, either as carried patches or because its `main` base already has
 them. Without them the AirPods (HFP) microphone is lost. r3h (`docs/r3h-kernel.md`) now carries #3458 and #3461: it
@@ -103,7 +109,10 @@ print the unfiltered output, which includes the controller address (see docs/r3-
    test file with the pinned tree and the configured trailer, and check that the same recipe rebuilds the configured
    file byte for byte.
 6. **Kits.** Copy the newest kits in `~/.local/state/k114s-recovery/`:
-   - `owner-session-r3e1` for a kernel (stage, arm, gate, check, promote), with the slots swapped for the new Backup;
+   - `owner-session-r3h` (one-shot Backup trial: stage, gate, check, return, restore) and `owner-session-r3h-promotion`
+     (slot move, P9 by atomic rename, postboot comparison) for a kernel. They carry the hardening from the 2026-11-30
+     reviews: update locks before any reboot or transaction, exact menu acceptance (only the rebuilt entry's `path:` hash
+     and `Kernel version:` comment may change), an atomic check receipt, and space guards on every restore path;
    - `owner-session-mesa2` for packages;
    - `owner-session-camera` for a Stage 2 (arm, gate, check, promote).
 

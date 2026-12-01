@@ -12,9 +12,10 @@ The base carries aurora-silicon/linux [#3458](https://github.com/aurora-silicon/
 [nightly-rollout.md](nightly-rollout.md): it carries #3458 and #3461 and keeps the AirPods (HFP) microphone.
 The `PKGBUILD` checks both by commit ancestry.
 
-This candidate is for the Backup slot, `linux-k114s 7.3.0.r3h-1`. It replaces r3g
-(`linux-k114s 7.3.0.r3g-1`) there. The current Main remains r3g.pr3461 as
-`linux-k114s-r3b 7.3.0.r3g.pr3461-1`. r3h has not been installed or booted on the K114s.
+**Main since 2026-11-30.** r3h was trialed in the Backup slot (`linux-k114s 7.3.0.r3h-1`, one-shot boot: all 26
+probes passed against the r3g.pr3461 baseline, including Wi-Fi, Bluetooth with SCO wideband, 120 Hz panel, Touch ID,
+the speakers-off gate, QSPI read-only and Tailscale 443) and then promoted: Main is `linux-k114s-r3b 7.3.0.r3h-1`,
+Backup is `linux-k114s 7.3.0.r3g.pr3461-1`. The first promoted boot passed the same comparison and P9.
 
 An earlier r3h build on base `e070a17ceb8d` (34 patches, tree `9e74dda851ec`) predated #3458 and #3461.
 That build is superseded and must not be trialed.
@@ -115,7 +116,9 @@ build with the native K114s toolchain.
 The `linux-k114s` `PKGBUILD` pins the base, the source tree, both PRs and the release string. To
 package the finished build, run `K114S_CAND=r3h makepkg -f --nodeps --skipinteg` with
 `K114S_SRC="$src"` and `K114S_OUT="$out"`. Run `check-package.sh` once against `linux-aurora` and once
-against `linux-k114s-r3b`.
+against the installed slot whose release differs from r3h: before the promotion that was `linux-k114s-r3b`
+(r3g.pr3461); now that r3h is Main, use `linux-k114s` (r3g.pr3461), because the checker refuses a comparison
+package with the same release.
 
 ## Build checks
 
@@ -151,6 +154,5 @@ Build environment: Clang 23.1.3 and Rust 1.98.1. The package is
 | Config SHA-256 | `93a8ef057f2875f3a36d4b56b21ce8512aa024661499d5f67e421511ff9c1056` |
 | Packaged K114s DTB SHA-256 | `626ebcab3ccbd346f60e137e8b090a7e1620d3f945c1db0d748e6fbff8a2cbf8` |
 
-The candidate has build evidence only. Its attended Backup-slot trial, hardware comparisons, P9 check,
-and promotion remain pending under [`nightly-rollout.md`](nightly-rollout.md). Do not reboot while the
-owner is active or the adoption unit is running.
+The Backup-slot trial, the hardware comparisons, P9 and the promotion are done (2026-11-30, see the top of this
+page). Rollback copies of the previous slot pair and P9 stay in `owner-session-r3h-promotion`.
