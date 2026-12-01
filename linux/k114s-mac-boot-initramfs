@@ -1,29 +1,11 @@
 #!/bin/bash
 # K114s (omarchy-m5p-oled): the action of 91-omarchy-mac-boot-initramfs.hook on a K114s.
-# Reads the changed paths pacman passes (NeedsTargets). When every one of them is an input that
-# omarchy-boot-sync-initcpio hashes (Omarchy's initcpio hooks, /etc/mkinitcpio.conf.d/*.conf), its
-# check decides: a rebuild of the installed K114s images only when the hash changed, silent when not.
-# Any other path (omarchy-mac-boot's own initramfs scripts under usr/lib/omarchy/initcpio, a
-# non-Omarchy install hook, the keyboard backlight rule) is not in that hash, so the recorded hash is
-# dropped first and the same check rebuilds the K114s images through its guarded path.
+# Both hooks use the same hash of the installed initramfs inputs. The sync
+# records it only after the guarded rebuild of all installed K114s images.
 set -u
 SYNC=${K114S_INITCPIO_SYNC:-/usr/bin/omarchy-boot-sync-initcpio}
-STATE=${OMARCHY_INITCPIO_STATE:-${K114S_ROOT:-}/var/lib/omarchy/initcpio.sha256}
-# Only the sync with the K114s branch (Omarchy patch 0007) rebuilds the K114s images alone.
-if ! grep -q 'rebuild_k114s' "$SYNC" 2>/dev/null; then
-  echo "k114s-mac-boot-initramfs: $SYNC lacks the K114s rebuild (Omarchy patch 0007); nothing was rebuilt. Reinstall the K114s Omarchy patches." >&2
-  exit 1
-fi
-force=0
-while IFS= read -r target; do
-  case $target in
-    '') ;;
-    etc/initcpio/install/omarchy-* | usr/lib/initcpio/install/omarchy-* | etc/mkinitcpio.conf.d/*.conf) ;;
-    *) force=1 ;;
-  esac
-done
-if ((force)) && ! rm -f -- "$STATE"; then
-  echo "k114s-mac-boot-initramfs: could not drop $STATE, so the K114s boot images were not rebuilt; run: sudo rm -f $STATE && sudo omarchy-boot-sync-initcpio --pacman-hook" >&2
+if ! grep -Fq '# K114s local change: both initramfs hooks share this hash.' "$SYNC" 2>/dev/null; then
+  echo "k114s-mac-boot-initramfs: $SYNC lacks the shared K114s input hash in patch 0007. Reinstall the K114s Omarchy patches." >&2
   exit 1
 fi
 exec "$SYNC" --pacman-hook

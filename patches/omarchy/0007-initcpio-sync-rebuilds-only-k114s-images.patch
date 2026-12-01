@@ -10,16 +10,55 @@ Follow 0006's rebuild rules on apple,k114s: require Limine alone, require the
 K114s pre-build hook, and rebuild the installed linux-k114s kernels one at a
 time. Pass the space guard's minimum plus the boot theme's size to the hook,
 which checks under Limine's lock. Require a complete package ownership query
-before rebuilding and save the hash only after every rebuild succeeds. Other
-machines keep the upstream behavior.
+before rebuilding and save the hash only after every rebuild succeeds. Both
+K114s hooks hash the same installed inputs. Other machines keep the
+upstream behavior.
 
 Based on omarchy-dev 4.0.0.r8421.ga43cedd-1. Paths are relative to /usr.
 
 diff --git a/bin/omarchy-boot-sync-initcpio b/bin/omarchy-boot-sync-initcpio
-index 270f8c5..01106ea 100644
+index 270f8c5..714f794 100644
 --- a/bin/omarchy-boot-sync-initcpio
 +++ b/bin/omarchy-boot-sync-initcpio
-@@ -87,6 +87,44 @@ has_installed_kernels() {
+@@ -20,4 +20,8 @@
+ STATE=${OMARCHY_INITCPIO_STATE:-$ROOT/var/lib/omarchy/initcpio.sha256}
+ BACKEND_CMD=${OMARCHY_INITCPIO_BACKEND_CMD:-omarchy-boot-backend}
++k114s=false
++if grep -qx 'apple,k114s' < <(tr '\0' '\n' 2>/dev/null <"${K114S_DT_COMPATIBLE:-/proc/device-tree/compatible}"); then
++  k114s=true
++fi
+ REBUILD_CMD=${OMARCHY_INITCPIO_REBUILD_CMD:-omarchy-boot-rebuild}
+ 
+@@ -34,5 +38,21 @@
+   shopt -s nullglob
+ 
++  local -a mac_boot_paths=()
++  # K114s local change: both initramfs hooks share this hash.
++  if "$k114s"; then
++    local mac_boot_glob_settings
++    mac_boot_glob_settings=$(shopt -p dotglob globstar || true)
++    shopt -s dotglob globstar
++    mac_boot_paths=(
++      "$ROOT/etc/initcpio/install/"**/*
++      "$ROOT/usr/lib/initcpio/install/"**/*
++      "$ROOT/usr/lib/omarchy/initcpio/"**/*
++      "$ROOT/usr/lib/udev/rules.d/90-omarchy-mac-kbd-backlight.rules"
++    )
++    eval "$mac_boot_glob_settings"
++  fi
++
+   for pattern in \
++    "${mac_boot_paths[@]}" \
+     "$ROOT/etc/initcpio/hooks/omarchy-"* \
+     "$ROOT/etc/initcpio/install/omarchy-"* \
+@@ -65,5 +85,5 @@
+         fi
+         printf '%s  %s\n' "${digest%% *}" "$rel"
+-      done < <(printf '%s\0' "${paths[@]}" | LC_ALL=C sort -z)
++      done < <(printf '%s\0' "${paths[@]}" | LC_ALL=C sort -zu)
+     fi
+   } | sha256sum | awk '{print $1}'
+@@ -87,6 +107,44 @@ has_installed_kernels() {
    return 1
  }
  
@@ -64,20 +103,14 @@ index 270f8c5..01106ea 100644
  write_state() {
    local hash=$1 dir tmp
    dir=$(dirname "$STATE")
-@@ -108,7 +146,10 @@ case ${1:-} in
-   write_state "$(compute_hash)"
+@@ -109,5 +167,5 @@
    ;;
  --pacman-hook | "")
 -  if ! has_managed_backend || ! has_installed_kernels; then
-+  k114s=false
-+  if grep -qx 'apple,k114s' < <(tr '\0' '\n' 2>/dev/null <"${K114S_DT_COMPATIBLE:-/proc/device-tree/compatible}"); then
-+    k114s=true
-+  elif ! has_managed_backend || ! has_installed_kernels; then
++  if ! "$k114s" && { ! has_managed_backend || ! has_installed_kernels; }; then
      exit 0
    fi
- 
-@@ -123,7 +164,11 @@ case ${1:-} in
-   fi
+@@ -124,5 +182,9 @@
  
    echo "Omarchy initramfs inputs changed; rebuilding boot images..."
 -  "$REBUILD_CMD"
@@ -88,4 +121,3 @@ index 270f8c5..01106ea 100644
 +  fi
    write_state "$current_hash"
    ;;
- *)

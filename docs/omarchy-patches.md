@@ -170,10 +170,11 @@ With 0007 the installer also replaces omarchy-mac-boot's `91-omarchy-mac-boot-in
 
 **Why.** Every omarchy-settings channel build ships `etc/initcpio/install/*`, which fired the original. The original rebuilds every mkinitcpio preset. On the K114s the only preset is the unbooted `linux-aurora`, so every update rebuilt a 25 MB initramfs and printed its warnings, and it never rebuilt the K114s images.
 
-**What the replacement runs.** Its action, `k114s-mac-boot-initramfs`:
-- hands over to the patched `omarchy-boot-sync-initcpio`;
-- refuses when the sync lacks 0007's K114s branch;
-- drops the saved hash first when a changed path is outside the sync's hash (omarchy-mac-boot's `usr/lib/omarchy/initcpio/*`, for example), so the K114s images are rebuilt.
+**What the replacement runs.** `k114s-mac-boot-initramfs` calls the patched `omarchy-boot-sync-initcpio`.
+On K114s, the sync hashes the files covered by both hooks, including the install hooks, the Mac boot scripts
+under `usr/lib/omarchy/initcpio/`, and the keyboard backlight rule. The first hook to finish a rebuild saves
+the hash so the second hook can skip those same inputs. A failed rebuild keeps the previous hash for retry.
+The replacement refuses to run if the sync lacks patch 0007's shared input hash.
 
 **Removal.** Retiring 0007 or `--undo` removes both files. A local file of that name is refused and never deleted. `tests/linux/test-mac-boot-initramfs.sh` covers the action.
 
