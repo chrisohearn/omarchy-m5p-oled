@@ -103,6 +103,37 @@ The notification is best effort and never fails the hook.
 The hook runs after the transaction and can never stop an update. It leaves no `.orig` or `.rej`
 files. `pacman -Qkk omarchy-dev` lists the patched files as modified, which is expected.
 
+## Damaged install state
+
+The installer flushes each file to disk before a rename publishes it, and each folder after its
+renames. The hook does the same for the files it writes and their `.applied` records. Without
+this, a power loss soon after an install can leave the installed files empty. On 2026-12-01 four
+forced power-offs within 18 minutes of an install emptied every `.patch`, `.base/` copy and
+`.applied` record, while the patched files in `/usr` survived (#453).
+
+An installed patch, a `.applied` record or a file in a `.base/` folder is never empty when intact.
+(`.records` is empty by design.) When any of them is, the hook lists the empty files and checks or
+writes nothing, because the patches stack. It raises one desktop notification, so Omarchy's own
+behaviour comes back with the next update. The installer and `--undo` refuse with the same list
+and change nothing. Recover from the checkout the fixes were last installed from:
+
+```bash
+d=/usr/local/lib/omarchy-k114s/omarchy-patches
+for p in "$d"/*.patch; do
+  n=${p##*/}
+  sudo cp "patches/omarchy/$n" "$d/$n"
+  if [[ -d patches/omarchy/${n%.patch}.base ]]; then
+    sudo rm -r "$d/${n%.patch}.base"
+    sudo cp -r "patches/omarchy/${n%.patch}.base" "$d/"
+  fi
+done
+sudo find "$d" -maxdepth 1 \( -name '*.applied' -o -name .records \) -empty -delete
+sudo bash linux/omarchy-patches-install
+```
+
+With no `.records` file, the install first records each patch that is still in the files as
+applied here, then refreshes and applies the set as usual.
+
 ## Refreshing without asking (owner's standing rule)
 
 This Mac follows Omarchy's Edge channel on purpose (`omarchy-channel-current` prints `edge`), to get

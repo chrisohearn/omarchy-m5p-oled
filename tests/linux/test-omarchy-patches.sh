@@ -295,6 +295,42 @@ r=$(legacy); out=$(inst "$r" "$SRC" --undo); ok "first version, straight to undo
 # A refused install on a first-version install leaves it unmigrated, so it is adopted later.
 r=$(legacy); out=$(inst "$r" "$newf"); ok "refused refresh: first version left unmigrated" "$(markers "$r"):$(test -e "$r/usr/local/lib/omarchy-k114s/omarchy-patches/.records" && echo marked || echo unmarked)" ":unmarked"
 
+# A power loss during an install left every installed patch, base copy and record empty (#453).
+# The hook and the installer refuse that state, and the documented recovery restores it.
+D=usr/local/lib/omarchy-k114s/omarchy-patches
+truncated() {
+  local r f; r=$(mk); inst "$r" "$M" >/dev/null
+  for f in "$r/$D"/*.patch "$r/$D"/*.applied "$r/$D"/.records "$r/$D"/*.base/bin/*; do : > "$f"; done
+  echo "$r"
+}
+r=$(truncated)
+out=$(applyn "$r"); rc=$?
+ok "truncated state: hook exits 0, writes nothing and says why" \
+  "$rc:$(sumof "$r"):$(grep -c 'installed state .* is damaged' <<<"$out"):$(grep -c 'cannot read patch targets' <<<"$out")" "0:$FIXED:1:0"
+ok "truncated state: hook lists each empty file (patch, record, two base copies)" "$(grep -c "^  $r/$D/" <<<"$out")" 4
+nok "truncated state: one notification" "$(wc -l < "$NOTES" | tr -d ' ')" 1
+out=$(inst "$r" "$M"); rc=$?
+ok "truncated state: refresh refused, nothing changed" \
+  "$rc:$(sumof "$r"):$(grep -c 'is damaged' <<<"$out"):$(stat -c %s "$r/$D/0001-test.patch")" "1:$FIXED:1:0"
+out=$(inst "$r" "$M" --undo); rc=$?
+ok "truncated state: undo refused, nothing changed" "$rc:$(sumof "$r"):$(grep -c 'is damaged' <<<"$out")" "1:$FIXED:1"
+# The recovery in docs/omarchy-patches.md: restore the patches and bases, drop the empty records.
+cp "$M/0001-test.patch" "$r/$D/"; rm -r "$r/$D/0001-test.base"; cp -r "$M/0001-test.base" "$r/$D/"
+rm "$r/$D/0001-test.applied" "$r/$D/.records"
+out=$(inst "$r" "$M"); rc=$?
+ok "recovered: install records the fix again and keeps it" "$rc:$(sumof "$r"):$(markers "$r")" "0:$FIXED:0001-test.applied "
+out=$(inst "$r" "$M" --undo); ok "recovered: undo gives the shipped files" "$?:$(sumof "$r")" "0:$ORIG"
+
+# Durability: staged files reach the disk before a rename publishes them, applied files and
+# their record before the record does, and each folder after its renames.
+synclog=$BASE/sync.log; spy=$BASE/sync-spy; mkdir -p "$spy"
+printf '#!/bin/bash\nprintf "%%s\\n" "$@" >> %s\nexec %s "$@"\n' "$synclog" "$(command -v sync)" > "$spy/sync"; chmod 755 "$spy/sync"
+r=$(mk); : > "$synclog"; out=$(PATH=$spy:$PATH inst "$r" "$M"); rc=$?
+ok "durable install: staged patch and base copy flushed" \
+  "$rc:$(grep -c '/\.refresh\.[^/]*/0001-test\.patch$' "$synclog"):$(grep -c '/\.refresh\.[^/]*/0001-test\.base/bin/omarchy-a$' "$synclog")" "0:1:1"
+ok "durable install: applied files, record and folders flushed" \
+  "$(grep -cx -e "$r/usr/bin/omarchy-a" -e "$r/usr/bin/omarchy-b" "$synclog"):$(grep -c '/0001-test\.record\.' "$synclog"):$(grep -cx "$r/$D" "$synclog" | awk '{print ($1 >= 1)}'):$(grep -cx "$r/etc/pacman.d/hooks" "$synclog")" "2:1:1:1"
+
 # Retiring: a refresh without the patch takes it out first. The last one is retired with --undo.
 r=$(mk); inst "$r" >/dev/null; empty=$BASE/empty; mkdir -p "$empty"
 out=$(inst "$r" "$empty"); rc=$?
@@ -581,7 +617,7 @@ ok "no patch tool: installer refuses" "$rc:$(grep -c 'GNU patch is not installed
 # A real 0007 merge whose exact reversal does not fit must keep everything needed to retry.
 nogit=$BASE/no-git
 cp -a "$nopatch" "$nogit"
-for t in patch cp mktemp mv rmdir ln grep; do ln -s "$(command -v "$t")" "$nogit/$t"; done
+for t in patch cp mktemp mv rmdir ln grep sync; do ln -s "$(command -v "$t")" "$nogit/$t"; done
 merge_src=$BASE/initcpio-merge; mkdir "$merge_src"
 cp "$initcpio_patch" "$merge_src/"
 cp -r "${initcpio_patch%.patch}.base" "$merge_src/"

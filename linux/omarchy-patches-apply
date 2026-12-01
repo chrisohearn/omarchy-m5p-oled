@@ -55,6 +55,15 @@ have_patch || { say "GNU patch is not installed (sudo pacman -S patch); nothing 
 shopt -s nullglob
 patches=("$DIR"/*.patch)
 if (( ${#patches[@]} == 0 )); then say "none installed in $DIR"; exit 0; fi
+# Patches stack, so with any of them or their records damaged, none is checked or written.
+if damaged=$(damaged_state "$DIR") && [[ -n $damaged ]]; then
+  say "the installed state in $DIR is damaged: these files are empty, as a power loss during an install can leave them:"
+  while IFS= read -r f; do echo "  $f"; done <<< "$damaged"
+  say "nothing checked or written. Reinstall the fixes as \"Damaged install state\" in docs/omarchy-patches.md describes."
+  skipped+=("All: the installed state is damaged (empty files in $DIR). Reinstall the fixes (docs/omarchy-patches.md, Damaged install state).")
+  notify_skipped
+  exit 0
+fi
 
 for p in "${patches[@]}"; do
   name=$(basename "$p" .patch)
