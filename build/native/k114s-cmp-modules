@@ -81,7 +81,7 @@ def read_sections(path, optional=False):
 
     symtabs = [section["Index"] for section in sections
                if section["Type"]["Name"] == "SHT_SYMTAB"]
-    relocations = defaultdict(list)
+    relocations = defaultdict(lambda: defaultdict(list))
     for section in sections:
         entries = section["Relocations"]
         if not entries:
@@ -107,10 +107,13 @@ def read_sections(path, optional=False):
             shndx = symbol["Section"]
             # Symbol and section indices can change when debug information is stripped.
             definition = section_ids.get(shndx["Value"], shndx["Name"])
-            relocations[target].append((
+            record = (
                 offset, rel["Type"]["Value"], rel.get("Addend"),
                 symbol["Name"]["Name"], symbol["Binding"]["Value"], definition, symbol["Value"],
-            ))
+            )
+            # Only writes to a shared byte constrain their relative order.
+            for byte in range(offset, offset + width):
+                relocations[target][byte].append(record)
 
     compared = defaultdict(list)
     for section in sections:

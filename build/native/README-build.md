@@ -154,6 +154,8 @@ Checks before you report a build:
   module tree. The command lists `NEW`, `GONE`, and the first differing section for each
   changed module. It compares bytes and ELF relocations in `.text`, `.init.text`, `.exit.text`,
   `.rodata`, and `.data`, including each relocation's type, offset, addend, and target.
+  It ignores ordering between relocations that write to disjoint bytes and preserves the
+  order of writes that overlap.
   Unrelated debug information, BTF, and compiler identification are ignored.
   An unreadable or invalid input or an LLVM inspection diagnostic makes the command exit nonzero
   without totals. `SAME` covers the listed sections. Changes to built-in code still require
