@@ -1,19 +1,23 @@
 # Package batch 2026-11-24: Mesa at aurora-wip head, omarchy-mac at omarchy-mac-pkgs head
 
-Status 2026-11-24: **installed and promoted** after one guarded test boot (18:19Z) passed. Mesa has since moved on twice
-by the same kit: `886a773`, then `89472d5` (aurora-wip head, `meson test` 252/0), whose guarded test boot (23:48Z)
-passed and is installed. This is the package part of the
-owner's request to "get this device on the latest known code and fixes" (intake 2026-11-24; owner's answer for this
-batch: "All, same rules", with test boots under the standing "Reboot when ready, tell me"). The speakers stay off.
-Evidence labels: **agent-run** (on this Mac), **source-read**.
+On 2026-11-24, the first package batch passed its guarded test boot at 18:19 UTC and was promoted.
+Two more Mesa builds followed through the same kit. The last, `89472d5e832`, passed 252 Meson tests and
+a guarded boot at 23:48 UTC, including the speaker gate. The table records that day's installs.
 
-## What was installed
+On 2026-11-26, the r3g rollout installed Mesa and Vulkan at aurora-wip `822cf58723a` with Edge `omarchy-dev`
+at r8431. The live Zink, Vulkan, off-screen readback, and hardware H.264 checks passed.
+[R3g rollout record](https://github.com/chrisohearn/omarchy-m5p-oled/pull/291)
 
-| Package | Was | Now | Why |
+The 2026-11-30 nightly update installed Edge `omarchy-dev` and `omarchy-settings-dev` at r8655.
+[Nightly rollout](nightly-rollout.md)
+
+## Packages installed on 2026-11-24
+
+| Package | Previous version | Installed version | Why |
 | --- | --- | --- | --- |
 | `mesa-aurora`, `vulkan-aurora` | `1:26.3.0_devel.20261122.232644.e705eca833f-1` (Omarchy's build of omacom/mesa `carry/aurora-7.3`) | `1:26.3.0_devel.20261124.233153.e775d773684-1`, built here | aurora-silicon/mesa `aurora-wip` moved 518 commits past the pin, including the merged M5/G17 fixes (#642, #698, #731, #819, #820 and the borealis M5 work) |
 | `mesa-aurora`, `vulkan-aurora` (second batch) | `1:26.3.0_devel.20261124.233153.e775d773684-1` | `1:26.3.0_devel.20261124.233241.886a7732455-1`, built here | aurora-wip head later the same day; installed by the same guarded kit |
-| `mesa-aurora`, `vulkan-aurora` (third batch) | `1:26.3.0_devel.20261124.233241.886a7732455-1` | `1:26.3.0_devel.20261124.233311.89472d5e832-1`, built here | aurora-wip head (merge of #726); `meson test` 252 ok, 0 fail; the guarded test boot at 23:48Z passed (panel at 120 Hz, zink on the M5 Pro, Vulkan, microphone, speaker gate) and it stays installed |
+| `mesa-aurora`, `vulkan-aurora` (third batch) | `1:26.3.0_devel.20261124.233241.886a7732455-1` | `1:26.3.0_devel.20261124.233311.89472d5e832-1`, built here | aurora-wip head (merge of #726); `meson test` 252 ok, 0 fail; the guarded test boot at 23:48Z passed (panel at 120 Hz, zink on the M5 Pro, Vulkan, microphone, speaker gate) |
 | `omarchy-mac` | `0.2.7-2` (omarchy-mac-pkgs `35dc7ed`) | `0.2.7-3`, built here at omarchy-mac-pkgs `0750b74` | the microphone mapper stays quiet while the lid is closed (5 commits on `omarchy-audio-asahi-mic-map`), which matters now that lid sleep is on |
 
 Both builds use Omarchy's own PKGBUILDs (omacom/omarchy-pkgs `pkgbuilds/`), changed only in the source pin and version:
