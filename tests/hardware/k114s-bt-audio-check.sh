@@ -1,5 +1,5 @@
 #!/bin/bash
-# Bluetooth audio check for the K114s on the r3a, r3b, r3c and r3c-upstream kernels (issue #41). READ-ONLY: it pairs nothing, changes no
+# Bluetooth audio check for the K114s on the r3 kernels (r3a onward, including PR builds such as r3g.pr3461; issue #41). READ-ONLY: it pairs nothing, changes no
 # setting, plays nothing, needs no root and never touches the speakers or the jack card, so it also works on
 # the GPU-tree Stage 2 where the sound tree is absent (k114s-r3a-audio-check.sh stops there on its speaker
 # tripwires and so never reaches its attended Bluetooth part).
@@ -30,8 +30,8 @@ cards() { pactl list cards 2>/dev/null | awk '/^Card/ {c=0} /bluez/ {c=1} c && /
 echo "== K114s Bluetooth audio check, $(date -u +%Y-%m-%dT%H:%M:%SZ)"
 rel=$(uname -r)
 case $rel in
-  *k114s-r3[abc]-ARCH|*k114s-r3c-upstream-ARCH) ok "running kernel $rel" ;;
-  *) bad "kernel is $rel (expected K114s r3a, r3b, r3c or r3c-upstream with RFCOMM support)" ;;
+  *k114s-r3[a-z]-ARCH|*k114s-r3[a-z][0-9a-z-]*-ARCH) ok "running kernel $rel" ;;   # r3a onward: r3e1, r3b-t1, r3c-upstream, r3g-pr3461
+  *) bad "kernel is $rel (expected a K114s r3 kernel with RFCOMM support: r3a onward, including suffixed builds such as r3e1 or r3g.pr3461)" ;;
 esac
 [ -d /sys/class/bluetooth/hci0 ] && ok "hci0 present" || bad "no hci0"
 drv=$(basename "$(readlink /sys/class/bluetooth/hci0/device/driver 2>/dev/null)" 2>/dev/null)
@@ -67,7 +67,11 @@ if [ $listen = 1 ]; then
   ask "Play music over Bluetooth (A2DP) for 60 s. Any dropouts, stutter or crackle?"
   gw=$(ip route show default 2>/dev/null | awk '/default/ {print $3; exit}')
   [ -n "$gw" ] && { pause "A 20 s ping to the router runs now; run a download too and listen for dropouts."; ping -c 20 -i 1 "$gw" 2>&1 | tail -2 | sed 's/^/info    ping: /'; }
-  ask "Hands-free: run pactl set-card-profile <card> headset-head-unit, then record or call. Does the headset microphone work? Is the profile listed at all?"
+  # headset audio over SCO arrived with aurora-silicon/linux #3461: r3g.pr3461 carries it, and later candidates must
+  # (docs/nightly-rollout.md); earlier r3 kernels have no SCO path, so there the microphone is expected to fail
+  case $rel in *k114s-r3[a-f]*-ARCH|*k114s-r3g-ARCH) mic="is expected to FAIL on this kernel (no SCO before aurora-silicon/linux #3461)" ;;
+    *) mic="is expected to work (SCO, aurora-silicon/linux #3461)" ;; esac
+  ask "Hands-free: run pactl set-card-profile <card> headset-head-unit, then record or call. The headset microphone $mic: what happened, and is the audio clean?"
 fi
 echo "== done: $nbad BAD line(s). Paste this into issue #41; answer the ASK lines as owner-observed."
 [ "$nbad" = 0 ]
