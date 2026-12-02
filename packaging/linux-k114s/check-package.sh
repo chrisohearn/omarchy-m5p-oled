@@ -18,10 +18,15 @@
 #   - r3g/r3h/r3i satisfy both K114s config fragments, keep deep sleep off and supply the K114 macaudio alias
 # usage: check-package.sh PACKAGE [OTHER-KERNEL-PACKAGE=linux-aurora] [Module.symvers]
 # Run it once per other kernel (linux-aurora, and linux-k114s for an r3b package): each must be installed.
-# The symbol check needs the build's Module.symvers (default $K114S_BUILD_ROOT/build/${K114S_CAND:-r3a}/Module.symvers); without it only plain depmod -a runs.
+# The symbol check needs the build's Module.symvers (default under the canonical candidate's build directory); without it only plain depmod -a runs.
 set -u
 pkg=${1:?usage: check-package.sh PACKAGE [other kernel package] [Module.symvers]}; other=${2:-linux-aurora}
-symvers=${3:-${K114S_BUILD_ROOT:-$HOME/k114s-build}/build/${K114S_CAND:-r3a}/Module.symvers}
+cand=${K114S_CAND:-r3a}
+case $cand in
+  r3f-backup) cand=r3f ;;
+  r3g-main|r3g.pr3461-main) cand=${cand%-main} ;;
+esac
+symvers=${3:-${K114S_BUILD_ROOT:-$HOME/k114s-build}/build/$cand/Module.symvers}
 here=$(cd "$(dirname "$0")" && pwd); w=$(mktemp -d); trap 'rm -r -- "$w" </dev/null' EXIT
 fail=0; skipped=0; ok() { echo "ok   $*"; }; no() { echo "FAIL $*"; fail=1; }
 bsdtar -xf "$pkg" -C "$w" || { echo "cannot unpack $pkg"; exit 2; }
