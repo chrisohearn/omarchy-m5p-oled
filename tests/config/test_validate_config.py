@@ -81,6 +81,25 @@ class Checker(unittest.TestCase):
         self.assertEqual(report['checked'], 2)
         self.assertEqual(report['failures'][0]['option'], 'CONFIG_B')
 
+    def test_embedded_image_config(self):
+        config = self.write('config', '# CONFIG_APPLE_SOC_SLEEP is not set\n')
+        fragment = self.write('required.config', config.read_text())
+        image = self.tmp / 'Image'
+        packed = gzip.compress(config.read_bytes())
+        cases = (
+            ('matching', b'IKCFG_ST' + packed + b'IKCFG_ED', 0, ''),
+            ('conflicting', b'IKCFG_ST' + gzip.compress(b'CONFIG_APPLE_SOC_SLEEP=y\n') + b'IKCFG_ED',
+             1, 'embedded configuration differs'),
+            ('missing', b'plain kernel data', 2, 'no embedded kernel configuration'),
+            ('incomplete', b'IKCFG_ST' + packed[:-4] + b'IKCFG_ED', 2, 'embedded kernel configuration'),
+        )
+        for case, payload, expected, message in cases:
+            with self.subTest(case=case):
+                image.write_bytes(b'kernel prefix' + payload + b'kernel suffix')
+                code, _, err = run('--image', image, config, fragment)
+                self.assertEqual(code, expected, err)
+                self.assertIn(message, err)
+
     def test_input_errors(self):
         config = self.write('.config', 'CONFIG_A=y\n')
         one = self.write('one.config', 'CONFIG_A=y\n')

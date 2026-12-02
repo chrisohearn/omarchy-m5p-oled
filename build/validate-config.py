@@ -25,6 +25,8 @@ How a fragment line is judged:
 Any other line starting with '#' is a comment. A symbol requested with two different
 values (in one fragment or across fragments) is an error in the fragments themselves.
 
+With --image, also require the raw kernel Image to embed the same configuration.
+
 Exit status: 0 all requirements hold, 1 at least one does not, 2 usage or input error.
 """
 import argparse
@@ -32,6 +34,7 @@ import gzip
 import json
 import re
 import sys
+import zlib
 from pathlib import Path
 
 ASSIGN = re.compile(r'^(CONFIG_[A-Za-z0-9_]+)=(.*)$')
@@ -42,11 +45,11 @@ class InputError(Exception):
     """A file could not be read as a kernel configuration or fragment."""
 
 
-def read_text(path):
+def read_config(path):
     data = Path(path).read_bytes()
     if data[:2] == b'\x1f\x8b':
         data = gzip.decompress(data)
-    return data.decode('utf-8', errors='replace')
+    return data
 
 
 def parse(path, fragment=False):
@@ -57,7 +60,7 @@ def parse(path, fragment=False):
     """
     values = {}
     try:
-        text = read_text(path)
+        text = read_config(path).decode('utf-8', errors='replace')
     except OSError as error:
         raise InputError(f'{path}: {error.strerror}') from error
     for number, raw in enumerate(text.splitlines(), 1):
@@ -111,12 +114,37 @@ def judge(wanted, actual, exact=False):
     return failures, promoted
 
 
+def embedded_config_matches(image, config):
+    start = b'IKCFG_ST'
+    try:
+        data = Path(image).read_bytes()
+        expected = read_config(config)
+    except (OSError, EOFError, zlib.error) as error:
+        raise InputError(str(error)) from error
+
+    offset = data.find(start + b'\x1f\x8b\x08')
+    if offset == -1:
+        raise InputError(f'{image}: no embedded kernel configuration found')
+
+    decoder = zlib.decompressobj(wbits=31)
+    try:
+        actual = decoder.decompress(memoryview(data)[offset + len(start):], len(expected) + 1)
+    except zlib.error as error:
+        raise InputError(f'{image}: unreadable embedded kernel configuration') from error
+    if len(actual) > len(expected):
+        return False
+    if not decoder.eof or not decoder.unused_data.startswith(b'IKCFG_ED'):
+        raise InputError(f'{image}: incomplete embedded kernel configuration')
+    return actual == expected
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(
         description='Check a resolved kernel .config against requirement fragments.',
         epilog='Exit status: 0 pass, 1 a requirement is not met, 2 usage or input error.')
     parser.add_argument('config', help='resolved configuration (.config, or a .gz such as /proc/config.gz)')
     parser.add_argument('fragments', nargs='+', metavar='fragment', help='requirement fragment(s)')
+    parser.add_argument('--image', help='verify the raw kernel Image embeds this exact configuration')
     parser.add_argument('--exact', action='store_true',
                         help='refuse y where a fragment asks for m')
     parser.add_argument('--json', action='store_true', help='print the result as JSON')
@@ -128,6 +156,10 @@ def main(argv=None):
     try:
         actual = parse(args.config)
         wanted, conflicts = merge_fragments(args.fragments)
+        if args.image and not embedded_config_matches(args.image, args.config):
+            print(f'validate-config: {args.image}: embedded configuration differs from {args.config}',
+                  file=sys.stderr)
+            return 1
     except InputError as error:
         print(f'validate-config: {error}', file=sys.stderr)
         return 2

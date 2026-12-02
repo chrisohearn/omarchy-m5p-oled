@@ -189,9 +189,9 @@ esac
 if [[ $rel == *-k114s-r3g-ARCH || $rel == *-k114s-r3h-ARCH || $rel == *-k114s-r3i-ARCH ]]; then
   config="$w/usr/share/$name/config-$rel"
   if grep -Fxq '# CONFIG_APPLE_SOC_SLEEP is not set' "$config" &&
-     python3 "$here/../../build/validate-config.py" "$config" \
+     python3 "$here/../../build/validate-config.py" --image "$m/vmlinuz" "$config" \
        "$here/../../patches/linux/config/k114s-required.config" "$here/../../patches/linux/config/k114s-r3.config"; then
-    ok "$ver satisfies the K114s config requirements with Apple SoC sleep disabled"
+    ok "$ver embeds the packaged K114s config with Apple SoC sleep disabled"
   else
     no "$ver config requirements or Apple SoC sleep exclusion"
   fi
