@@ -130,6 +130,10 @@ K114S_CAND=r3g K114S_SRC="$src" K114S_OUT="$out" \
     BUILDDIR="$dest/makepkg" PKGDEST="$dest" makepkg --nodeps --skipinteg
 ```
 
+For the 2026-11-26 promoted pair, use `K114S_CAND=r3g-main` with the same r3g
+build and `K114S_CAND=r3f-backup` with the [r3f build](r3f-kernel.md).
+The original `r3g` and `r3f` selections still produce their trial package names.
+
 ## Offline checks
 
 - The complete series replayed from the pinned base and produced the tree

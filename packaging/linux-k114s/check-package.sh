@@ -40,6 +40,7 @@ else
 fi
 [ -f "$m/vmlinuz" ] && ok "vmlinuz $(stat -c %s "$m/vmlinuz") bytes" || no "no vmlinuz"
 info() { sed -n "s/^$1 = //p" "$w/.PKGINFO"; }
+alternate=
 case $rel in
   *-k114s-r3b-t1-ARCH) want=linux-k114s-r3b-t1 ;;
   *-k114s-r3b-ARCH) want=linux-k114s-r3b ;;
@@ -48,8 +49,8 @@ case $rel in
   *-k114s-r3d-ARCH) want=linux-k114s ;;   # r3d replaces r3c in that slot (docs/r3d-kernel.md)
   *-k114s-r3e-ARCH) want=linux-k114s-r3b ;;   # r3e takes the r3b slot, the Backup beside r3d (docs/r3e-kernel.md)
   *-k114s-r3e1-ARCH) want=linux-k114s ;;   # r3e1 takes the linux-k114s slot, the Backup beside r3e (docs/r3e-kernel.md)
-  *-k114s-r3f-ARCH) want=linux-k114s-r3b ;;   # r3f takes the linux-k114s-r3b slot, the Backup beside r3e1 (docs/r3f-kernel.md)
-  *-k114s-r3g-ARCH) want=linux-k114s ;;   # r3g trial in the r3e1 Backup slot
+  *-k114s-r3f-ARCH) want=linux-k114s-r3b; alternate=linux-k114s ;;
+  *-k114s-r3g-ARCH|*-k114s-r3g-pr3461-ARCH) want=linux-k114s; alternate=linux-k114s-r3b ;;
   *-k114s-r3h-ARCH) want=linux-k114s ;;   # r3h replaces r3g in the Backup slot while r3g.pr3461 remains Main
   *-k114s-r3i-ARCH) want=linux-k114s ;;   # r3i is a candidate for the Backup slot beside r3h
   *-k114s-pr3104-ARCH) want=linux-k114s ;; # temporary #3104 trial in the r3e1 Backup slot
@@ -57,7 +58,11 @@ case $rel in
   *) want= ;;
 esac
 name=$(info pkgname); base=$(info pkgbase)
-[ -n "$want" ] && [ "$name" = "$want" ] && ok "package name $name fits release $rel" || no "package name '$name' for release $rel (want '${want:-a k114s r3a, r3b, r3b-t1, r3c, r3d, r3e, r3e1, r3f, r3g, r3h, r3i, pr3104 or pr3105 release}')"
+if [[ -n $name && ( $name == "$want" || $name == "$alternate" ) ]]; then
+  ok "package name $name fits release $rel"
+else
+  no "package name '$name' for release $rel (want ${want:-a recognized k114s release}${alternate:+ or $alternate})"
+fi
 [ "$base" = "$name" ] && ok "pkgbase $base equals the package name" || no "pkgbase '$base' is not the package name '$name'"
 [ "$(cat "$m/pkgbase" 2>/dev/null)" = "$name" ] && ok "module directory pkgbase file is $name" || no "module directory pkgbase file is '$(cat "$m/pkgbase" 2>/dev/null)', not '$name'"
 [ -f "$w/usr/share/$name/config-$rel" ] && [ "$(ls "$w/usr/share")" = "$name" ] && ok "config at usr/share/$name/config-$rel" || no "config not (only) at usr/share/$name/config-$rel"
@@ -186,7 +191,7 @@ case $ver in
     if [ -n "$a" ] && strings -a "$a" | grep -q 'sensor blob'; then ok "version $ver: aop carries the 193-byte calibration message (r3c 0004)"
     else no "version $ver: aop lacks the 193-byte calibration message (r3c 0004)"; fi ;;
 esac
-if [[ $rel == *-k114s-r3g-ARCH || $rel == *-k114s-r3h-ARCH || $rel == *-k114s-r3i-ARCH ]]; then
+if [[ $rel == *-k114s-r3g-ARCH || $rel == *-k114s-r3g-pr3461-ARCH || $rel == *-k114s-r3h-ARCH || $rel == *-k114s-r3i-ARCH ]]; then
   config="$w/usr/share/$name/config-$rel"
   if grep -Fxq '# CONFIG_APPLE_SOC_SLEEP is not set' "$config" &&
      python3 "$here/../../build/validate-config.py" --image "$m/vmlinuz" "$config" \
