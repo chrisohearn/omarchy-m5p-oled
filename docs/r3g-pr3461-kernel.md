@@ -50,6 +50,7 @@ printf -- '-17.v272-18-k114s-r3g-pr3461\n' >"$src/localversion.10-pkgrel"
 mkdir -p "$out"
 cp "$B/out/r3g/.config" "$out/.config"
 cd "$src"
+export K114S_LABEL=K114S-R3G-PR3461
 kmake O="$out" olddefconfig
 kmake O="$out" Image modules dtbs
 
