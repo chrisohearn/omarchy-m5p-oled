@@ -27,3 +27,39 @@ payload, and archives the current two packages, UKIs, menu and boot guards.
 Promoted on 2026-11-30 (owner's go). The first ordinary Main boot passed every comparison against r3g (Wi-Fi,
 Bluetooth, compositor, GPU, 120 Hz panel, camera, ALS, SEP, Touch ID, trackpad, QSPI read-only, speaker gate,
 Tailscale; no new failed units, GPU events or kernel errors) and P9 with the new pins.
+
+## Reproduce either package slot
+
+Set `repo` to this repository's checkout. Start with the pinned r3g base and
+apply the r3g series followed by the same Centauri mbox used for r3i.
+The resulting source tree is `5e6583b9a1e8dd6e044d507b7e6ebda323164279`.
+
+```bash
+source "$HOME/k114s-build/env.sh"
+src="$B/src/r3g.pr3461"
+out="$B/out/r3g.pr3461"
+base=2094ccb2a03610eec4362ee3a47f8cf0aeba58e1
+git -C "$B/src/linux.git" worktree add --detach "$src" "$base"
+mapfile -t series < <(sed '/^#/d; /^$/d' "$repo/patches/linux/r3g.series")
+for index in "${!series[@]}"; do
+    series[$index]="$repo/patches/linux/${series[index]}"
+done
+git -C "$src" am "${series[@]}" \
+    "$repo/patches/linux/r3i/0032-apple-centauri-wifi-and-headset-audio.patch"
+printf -- '-17.v272-18-k114s-r3g-pr3461\n' >"$src/localversion.10-pkgrel"
+mkdir -p "$out"
+cp "$B/out/r3g/.config" "$out/.config"
+cd "$src"
+kmake O="$out" olddefconfig
+kmake O="$out" Image modules dtbs
+
+cd "$repo/packaging/linux-k114s"
+K114S_CAND=r3g.pr3461 K114S_SRC="$src" K114S_OUT="$out" makepkg --nodeps --skipinteg
+K114S_CAND=r3g.pr3461-main K114S_SRC="$src" K114S_OUT="$out" makepkg --nodeps --skipinteg
+```
+
+`r3g.pr3461` produces `linux-k114s 7.3.0.r3g.pr3461-1`.
+`r3g.pr3461-main` produces `linux-k114s-r3b 7.3.0.r3g.pr3461-1`.
+Run `check-package.sh` for each archive with `"$out/Module.symvers"`
+and an installed companion kernel with a different release. See the [subsystem
+matrix](matrix.md) for the current boot pair.
