@@ -157,8 +157,14 @@ def main(argv=None):
         actual = parse(args.config)
         wanted, conflicts = merge_fragments(args.fragments)
         if args.image and not embedded_config_matches(args.image, args.config):
-            print(f'validate-config: {args.image}: embedded configuration differs from {args.config}',
-                  file=sys.stderr)
+            message = f'{args.image}: embedded configuration differs from {args.config}'
+            if args.json:
+                print(json.dumps({'config': args.config, 'fragments': args.fragments,
+                                  'checked': 0, 'failures': [],
+                                  'built_in_where_module_requested': [],
+                                  'image_error': message, 'pass': False}, indent=2))
+            else:
+                print(f'validate-config: {message}', file=sys.stderr)
             return 1
     except InputError as error:
         print(f'validate-config: {error}', file=sys.stderr)

@@ -100,6 +100,21 @@ class Checker(unittest.TestCase):
                 self.assertEqual(code, expected, err)
                 self.assertIn(message, err)
 
+    def test_embedded_image_mismatch_json(self):
+        config = self.write('config', 'CONFIG_A=y\n')
+        fragment = self.write('required.config', config.read_text())
+        image = self.tmp / 'Image'
+        image.write_bytes(b'IKCFG_ST' + gzip.compress(b'CONFIG_A=m\n') + b'IKCFG_ED')
+
+        code, out, err = run('--image', image, '--json', config, fragment)
+
+        self.assertEqual(code, 1)
+        self.assertEqual(err, '')
+        report = json.loads(out)
+        self.assertFalse(report['pass'])
+        self.assertEqual(report['checked'], 0)
+        self.assertIn('embedded configuration differs', report['image_error'])
+
     def test_input_errors(self):
         config = self.write('.config', 'CONFIG_A=y\n')
         one = self.write('one.config', 'CONFIG_A=y\n')
