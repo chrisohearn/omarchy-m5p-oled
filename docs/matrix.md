@@ -89,6 +89,8 @@ The peer on the tailnet observed the remote T3 link return unaided in under a mi
 | Steam, FEX, muvm (issue #29) | omarchy-mac Steam FEX launcher | Prerequisites present (16K pages, `/dev/kvm`, packages) | **unsupported** until an owner trial shows a muvm guest boot and native-context GPU access on the aurora render node ([docs/steam-fex-muvm.md](steam-fex-muvm.md), PR #111) | Owner trial |
 | HDMI and DisplayPort audio (issue #42) | the merged T602x pattern | `dp-audio0..4` and the display ADMACs are in the ADT ([platform-data.md](platform-data.md)); no T6050 `dpaudio` or per-display ADMAC driver exists | **evaluated**: blocked on an external display ([docs/r3-display-gpu.md](r3-display-gpu.md)) and on that driver; ADT compared with the merged T602x pattern ([docs/r3-audio-dp.md](r3-audio-dp.md), PR #108) | Track upstream |
 
+The December 2 package adoption replaced the local desktop and graphics builds with signed Edge packages and qualified the omarchy-mac-boot, Aura, U-Boot and Limine updates. See the [package versions and hardware checks](edge-update-path.md#december-2-2026-adoption).
+
 ## Display and GPU rollout
 
 The r3 work brought up the display coprocessor and accelerated desktop. The

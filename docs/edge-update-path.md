@@ -3,6 +3,74 @@
 What keeps the K114s boot chain intact through package updates, and how that was tested.
 Written 2026-11-14 for bundle r2.
 
+## December 2, 2026 adoption
+
+The held package set can be updated selectively. Each transaction uses the signed
+repository archives and retains the prior packages for rollback. The package
+holds remained in place after this batch.
+
+| Package | Result on K114s |
+| --- | --- |
+| `omarchy-mac 0.2.13-1` | Installed. The built-in panel ran at 3024 × 1986 and 120 Hz with Quickshell running and Hyprland reporting no configuration errors. mpv used `gpu-next` and Apple Video Decoder hardware decoding for ordinary H.264 and High 10. fprintd listed the existing enrollment. The speaker-safety service stayed inactive and the speaker readiness check found no output path. |
+| `mesa-aurora` and `vulkan-aurora` 20261201 (`a47a8a6766b`) | Installed together. Zink rendered on the Apple M5 Pro and returned the expected pixel, and Vulkan passed an upload and download. |
+| `omarchy-steam-fex 1.0.0-5` | Installed with `fex-emu-steam`, `aurora-userpages`, and the matching guest Mesa package. The guest Mesa overlay mounted, and both a native subprocess and a FEX guest reported 4096-byte pages. |
+| `aurora-scripts 20261023-5` | Installed. The signed archive changed `asahi-fwupdate` and left the installed initramfs inputs byte-identical. A scoped transaction avoided rebuilding the UKIs from the same inputs. P9 and the boot-file hashes matched before and after. |
+| `libva-v4l2_request-avd 1.3.r11.r169.gc653eaa-2` | The isolated package transaction hit a file ownership conflict. The held firmware package owns `aurora_drv_video.so`. The local `-2.2` remains installed and supplies the automatic High 10 compatibility setting for FFmpeg clients. |
+| `asahi-fwextract` | Skipped. The newer `aurora-fwextract 0.9.2-2` already replaces it. |
+
+Omarchy Mac’s approved migration retired the Asahi Alarm repository and its
+signing key. The old repository configuration, keyring package and public key
+were saved for rollback. A forced database refresh passed. The other repository
+entries and trusted keys matched the prior state.
+
+The official VA-API archive hardware-decoded H.264 High 10 in mpv when
+`LIBVA_V4L2_H264_HIGH10=ffmpeg` was explicitly set. The setting may replace the
+local autodetection patch once the alias ownership conflict is resolved. The
+[upstream VA-API repo](https://github.com/omacom/libva-v4l2_request) documents
+that compatibility mode.
+
+The `omarchy-mac-boot 20261202-1` Backup trial booted successfully and
+returned automatically to Main. An unrelated package transaction ran during
+the trial, which invalidated the promotion window. The rollback verified the
+previous `20261129-3` package and both original UKIs. The retry on Edge
+r8805 passed its Backup trial and subsequent ordinary Main boot, and the
+system kept the signed `20261202-1` package.
+
+Aura `1.0.0b17.r20261202-2` passed a one-shot Stage 2 test and the ordinary
+Main boot after promotion. The signed package was installed with the existing
+K114s camera row in the local Stage 2 override.
+
+U-Boot `2026.07.aurora12-1` booted successfully as the one-shot Stage 2
+trailer while `aurora9-1` remained installed. The first ordinary return
+boot still ran `aurora9` and reported a Plymouth core dump. Its failure
+record was retained. One independently reviewed ordinary recheck passed,
+and the promotion consumed its scoped package permit once. The installed
+archive and promoted Stage 2 passed the next ordinary boot.
+
+Limine `12.11.3-1` passed a chainload trial after a fresh measurement
+confirmed that aurora12 and the previous loader durably consume the
+one-shot request. The trial returned to the original loader. The temporary
+entry, alternate loader and temporary P9 menu variant were removed and
+verified before deployment. The signed upgrade then passed its ordinary
+Main boot, and the previous signed loader was retained for recovery.
+
+The installed Omarchy signing keyring matched the official signed archive.
+The notch overlay was retired after verifying the stock eDP bar at
+3024 × 1986 and 120 Hz. Two inactive SDDM files, one retired environment
+file and five disabled trial units were archived and removed. Greetd
+remained active.
+
+The EDR cap trial aborted before its brightness probe when the early
+service ran twice during the same boot. Recovery verified the exact
+1200-nit configuration file and removed the trial units. The display
+remained in SDR Display P3 at 120 Hz, with no new DCP or appledrm error
+fingerprints. The read-only module parameter had already loaded at 0
+on that boot. The restored file applies when the module next loads.
+
+The macboot trial kit review tracks reboot acknowledgement binding in
+[#465](https://github.com/chrisohearn/omarchy-m5p-oled/issues/465) and the
+remaining observations in [#466](https://github.com/chrisohearn/omarchy-m5p-oled/issues/466).
+
 ## The situation
 
 The installed image (betizzel/omarchy-m5 release 3) already uses Omarchy's Edge repositories. It
