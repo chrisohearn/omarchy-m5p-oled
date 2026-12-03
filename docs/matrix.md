@@ -8,7 +8,9 @@ repository's sources) → `built/tested` (builds, passes the software tests name
 apply-ready bundle) → `applied` (written to the Mac) → `hardware-verified` (seen working on a
 K114s). A software test is never recorded as hardware proof.
 
-**Base in use** (2026-11-30). Kernel r3h, `linux-k114s-r3b` 7.3.0.r3h-1
+**Base in use** (updated 2026-12-03). The December 2 and 3 adoption moved the desktop, graphics, boot-chain and firmware packages to signed Omarchy builds ([package versions and hardware checks](edge-update-path.md#december-2-2026-adoption)). The kernel below is unchanged. The loader and Stage 2 details that follow are historical, from 2026-11-30 to 2026-12-01.
+
+**Kernel** (2026-11-30). Kernel r3h, `linux-k114s-r3b` 7.3.0.r3h-1
 (running `7.3.0-17.v272-19-k114s-r3h-ARCH`): aurora-silicon/linux `main` `f3fd30f44208`, which contains #3458 and
 #3461 (N1 Bluetooth headset audio), plus `patches/linux/r3h.series` ([docs/r3h-kernel.md](r3h-kernel.md)), as Main
 since the 2026-11-30 evening promotion (the one-shot trial and the first promoted boot passed all 26 probes against
@@ -88,8 +90,6 @@ The peer on the tailnet observed the remote T3 link return unaided in under a mi
 | Lid close locks (issue #51) | linux #1688, draft (K114c: built-in panel as eDP so lid close suspends) | The panel is `eDP-1` through the display coprocessor, so Omarchy counts it as internal. Since 2026-11-24 `k114s-lid-sleep` makes logind lock on external power and suspend on battery ([docs/r3-lid-sleep-battery.md](r3-lid-sleep-battery.md)) | **built/tested** (headless Omarchy script test 7/7, agent-run; [docs/r3-lid-lock.md](r3-lid-lock.md)); owner lid-close observation pending | Owner closes the lid on external power and sees the lock; the suspend part (on battery) passed, see the sleep row |
 | Steam, FEX, muvm (issue #29) | omarchy-mac Steam FEX launcher | Prerequisites present (16K pages, `/dev/kvm`, packages) | **unsupported** until an owner trial shows a muvm guest boot and native-context GPU access on the aurora render node ([docs/steam-fex-muvm.md](steam-fex-muvm.md), PR #111) | Owner trial |
 | HDMI and DisplayPort audio (issue #42) | the merged T602x pattern | `dp-audio0..4` and the display ADMACs are in the ADT ([platform-data.md](platform-data.md)); no T6050 `dpaudio` or per-display ADMAC driver exists | **evaluated**: blocked on an external display ([docs/r3-display-gpu.md](r3-display-gpu.md)) and on that driver; ADT compared with the merged T602x pattern ([docs/r3-audio-dp.md](r3-audio-dp.md), PR #108) | Track upstream |
-
-The December 2 package adoption replaced the local desktop and graphics builds with signed Edge packages and qualified the omarchy-mac-boot, Aura, U-Boot and Limine updates. See the [package versions and hardware checks](edge-update-path.md#december-2-2026-adoption).
 
 ## Display and GPU rollout
 

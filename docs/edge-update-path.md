@@ -15,7 +15,7 @@ holds remained in place after this batch.
 | `mesa-aurora` and `vulkan-aurora` 20261201 (`a47a8a6766b`) | Installed together. Zink rendered on the Apple M5 Pro and returned the expected pixel, and Vulkan passed an upload and download. |
 | `omarchy-steam-fex 1.0.0-5` | Installed with `fex-emu-steam`, `aurora-userpages`, and the matching guest Mesa package. The guest Mesa overlay mounted, and both a native subprocess and a FEX guest reported 4096-byte pages. |
 | `aurora-scripts 20261023-5` | Installed. The signed archive changed `asahi-fwupdate` and left the installed initramfs inputs byte-identical. A scoped transaction avoided rebuilding the UKIs from the same inputs. P9 and the boot-file hashes matched before and after. |
-| `libva-v4l2_request-avd 1.3.r11.r169.gc653eaa-2` | The isolated package transaction hit a file ownership conflict. The held firmware package owns `aurora_drv_video.so`. The local `-2.2` remains installed and supplies the automatic High 10 compatibility setting for FFmpeg clients. |
+| `libva-v4l2_request-avd 1.3.r11.r169.gc653eaa-2` | Deferred from the first batch by a file ownership conflict with the held firmware package. Installed on December 3 with the official firmware packages (below). |
 | `asahi-fwextract` | Skipped. The newer `aurora-fwextract 0.9.2-2` already replaces it. |
 
 Omarchy Mac’s approved migration retired the Asahi Alarm repository and its
@@ -55,7 +55,7 @@ verified before deployment. The signed upgrade then passed its ordinary
 Main boot, and the previous signed loader was retained for recovery.
 
 The installed Omarchy signing keyring matched the official signed archive.
-The notch overlay was retired after verifying the stock eDP bar at
+After the notch overlay was retired, the stock eDP bar was verified at
 3024 × 1986 and 120 Hz. Two inactive SDDM files, one retired environment
 file and five disabled trial units were archived and removed. Greetd
 remained active.
@@ -71,6 +71,50 @@ The macboot trial kit review tracks reboot acknowledgement binding in
 [#465](https://github.com/chrisohearn/omarchy-m5p-oled/issues/465) and the
 remaining observations in [#466](https://github.com/chrisohearn/omarchy-m5p-oled/issues/466).
 
+### Official firmware packages (December 3)
+
+The local firmware build `omarchy-aurora-firmware 20261014.j714s14-1` and the
+local AVD driver `-2.2` were replaced by five signed Omarchy packages:
+
+| Package | Version |
+| --- | --- |
+| `omarchy-aurora-firmware` | `20261014-8` |
+| `avd-fw` | `0.2.aurora4-1` |
+| `libva-v4l2_request-avd` | `1.3.r11.r169.gc653eaa-2` |
+| `aurora-audio` | `4.1.aurora4-1` |
+| `alsa-ucm-conf-aurora` | `10.aurora4-1` |
+
+The package names did not change, so the existing holds stayed byte-identical.
+Before installation, a Backup one-shot trial booted a Btrfs copy of the root with
+the new packages. The trial and the promoted Main boot each passed the following
+checks:
+
+- Both early firmware services finished before the switch to the real root.
+- Wi-Fi associated and AOP loaded.
+- H.264 8-bit and High 10 decoded through VA-API against the earlier baseline.
+- The microphone sources and fingerprint enrollment matched the earlier baseline.
+- P9 passed, the speakers stayed disabled, and QSPI stayed read-only.
+
+The trial took three attempts. Two were stopped by their own checks:
+
+1. **Build stage.** The trial image was built inside a container. Omarchy's platform
+   detector therefore reported generic `aarch64`, so the initramfs left out the early
+   firmware hooks. The fix is the detector's image-target manifest, which declares
+   `aarch64-apple` in the copied root only.
+2. **Trial boot.** Limine passes an entry's `cmdline` to the UKI, and that overrode
+   the UKI's embedded root selector, so the trial booted the ordinary root. The fix
+   was two-part. The trial menu now gives the Backup entry the same root selector as
+   the UKI. A check in the trial initramfs also refuses any other root before the
+   switch.
+
+The package-log guard now records a persistent filesystem and subvolume identity,
+because the runtime Btrfs device number changes on every reboot.
+
+High 10 decoding through FFmpeg still needs `LIBVA_V4L2_H264_HIGH10=ffmpeg`.
+The setting is kept as an `environment.d` drop-in until the packaged driver
+detects the FFmpeg convention itself
+([omacom/libva-v4l2_request#25](https://github.com/omacom/libva-v4l2_request/issues/25)).
+
 ## The situation
 
 The installed image (betizzel/omarchy-m5 release 3) already uses Omarchy's Edge repositories. It
@@ -82,8 +126,8 @@ IgnorePkg = aurora-sep aurora-speaker-upgrade hyprland-m5 libfprint-aurora linux
             speakerguardd-v2 uboot-aurora vulkan-aurora
 ```
 
-Edge's packages of those names are older or generic builds with no M5 Pro support. Read from the
-image on 2026-11-14, Edge offers `linux-aurora 7.2.11.aurora16-1` against the installed
+As of the 2026-11-14 baseline, Edge's packages of those names were older or generic builds with no M5 Pro
+support. Read from the image on that date, Edge offers `linux-aurora 7.2.11.aurora16-1` against the installed
 `7.3.0.aurora17.v272-4`, and likewise older `m1n1-aurora`, `uboot-aurora`, Mesa, firmware and
 Omarchy builds. Without the pins a downgrade-capable upgrade installs them.
 
