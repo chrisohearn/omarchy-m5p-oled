@@ -205,7 +205,7 @@ def remove(esp, rel):
     free += released
 def stage(esp, rel, data, **options):
     global free
-    temporary = esp.path(rel) + ".k114s-new"
+    temporary = esp.path(rel) + options.get("suffix", r.STAGED)
     staged = allocated(os.path.getsize(temporary)) if os.path.isfile(temporary) else 0
     need = max(0, allocated(len(data)) - staged)
     if need > free:
@@ -226,7 +226,7 @@ if os.environ.get("FAIL_MENU_SYNC_WITH_IMAGE"):
     sync = os.fsync
     def fail_sync(fd):
         esp = sys.argv[-1]
-        menu = os.path.join(esp, r.LIMINE + ".k114s-new")
+        menu = os.path.join(esp, r.LIMINE + r.RESTORE_STAGED)
         image = os.path.join(esp, r.REPAIR_UKI)
         if os.path.isfile(image) and os.path.isfile(menu) and os.path.samestat(os.fstat(fd), os.stat(menu)):
             raise OSError(5, "simulated menu sync failure after image placement")
@@ -346,14 +346,14 @@ done
 mkesp before; rm -- "$repair" </dev/null
 out=$(INTERRUPT_MENU_START=1 RF "$((REPAIR_RESERVE + 8192))" restore-repair --esp-dir "$E" 2>&1)
 ok "interruption before staging the menu leaves the repair image absent" \
-  "$? $(test -e "$repair"; echo $?) $(test -e "$E/limine.conf.k114s-new"; echo $?) $(def)" "86 1 0 Omarchy/linux-k114s"
+  "$? $(test -e "$repair"; echo $?) $(test -e "$E/limine.conf.k114s-restore"; echo $?) $(def)" "86 1 0 Omarchy/linux-k114s"
 out=$(RF "$((REPAIR_RESERVE + 8192))" restore-repair --esp-dir "$E" 2>&1)
 ok "restore can retry an empty earlier staging file" "$? $(def)" "0 1"
 
 mkesp before; rm -- "$repair" </dev/null
 out=$(INTERRUPT_MENU=1 RF "$((REPAIR_RESERVE + 8192))" restore-repair --esp-dir "$E" 2>&1)
 ok "interrupting stale restore preserves a verified image and staged menu" \
-  "$? $(cmp -s "$rimg" "$repair"; echo $?) $(test -s "$E/limine.conf.k114s-new"; echo $?) $(def)" "86 0 0 Omarchy/linux-k114s"
+  "$? $(cmp -s "$rimg" "$repair"; echo $?) $(test -s "$E/limine.conf.k114s-restore"; echo $?) $(def)" "86 0 0 Omarchy/linux-k114s"
 before=$(sum "$E")
 out=$(RF 0 restore-repair --check --esp-dir "$E" 2>&1)
 ok "stale recovery check evaluates the staged plan without writing" \
@@ -363,7 +363,7 @@ ok "a staged menu sync failure during retry leaves the previous menu and the dra
   "$? $(sum "$E")" "1 $before"
 out=$(RF 0 restore-repair --esp-dir "$E" 2>&1)
 ok "stale restore finishes the staged menu with no free clusters" \
-  "$? $(def) $(test -e "$E/limine.conf.k114s-new"; echo $?)" "0 1 1"
+  "$? $(def) $(test -e "$E/limine.conf.k114s-restore"; echo $?)" "0 1 1"
 
 mkesp before; rm -- "$repair" </dev/null
 out=$(FAIL_MENU_SYNC_WITH_IMAGE=1 RF "$((REPAIR_RESERVE + 8192))" restore-repair --esp-dir "$E" 2>&1)
@@ -372,7 +372,7 @@ ok "stale restore publishes its verified draft without a second menu sync" "$? $
 mkesp before; rm -- "$repair" </dev/null
 out=$(INTERRUPT_MENU=eio RF "$((REPAIR_RESERVE + 8192))" restore-repair --esp-dir "$E" 2>&1)
 ok "menu rename failure keeps the staged menu and verified image" \
-  "$? $(cmp -s "$rimg" "$repair"; echo $?) $(test -s "$E/limine.conf.k114s-new"; echo $?) $(def)" "1 0 0 Omarchy/linux-k114s"
+  "$? $(cmp -s "$rimg" "$repair"; echo $?) $(test -s "$E/limine.conf.k114s-restore"; echo $?) $(def)" "1 0 0 Omarchy/linux-k114s"
 out=$(RF 0 restore-repair --esp-dir "$E" 2>&1)
 ok "stale restore can retry an earlier rename error without free space" "$? $(def)" "0 1"
 
@@ -380,10 +380,47 @@ mkesp before; rm -- "$repair" </dev/null
 python3 -c 'import sys; open(sys.argv[1], "a").write("#" + "x" * 5000 + "\n")' "$E/limine.conf"
 out=$(INTERRUPT_MENU=1 RF "$((REPAIR_RESERVE + 12288))" restore-repair --esp-dir "$E" 2>&1)
 ok "interrupted stale restore staged a menu longer than one cluster" \
-  "$? $(test "$(wc -c < "$E/limine.conf.k114s-new")" -gt 4096; echo $?)" "86 0"
-truncate -s 4096 "$E/limine.conf.k114s-new"
+  "$? $(test "$(wc -c < "$E/limine.conf.k114s-restore")" -gt 4096; echo $?)" "86 0"
+truncate -s 4096 "$E/limine.conf.k114s-restore"
+before=$(sum "$E")
 out=$(RF 4096 restore-repair --esp-dir "$E" 2>&1)
-ok "stale restore can finish a partial staged menu" "$? $(def) $(test -e "$E/limine.conf.k114s-new"; echo $?)" "0 1 1"
+ok "a partial restore draft cannot change an intact repair menu" "$? $(sum "$E")" "1 $before"
+has "and points to default repair instead" "$out" "use  default repair"
+out=$($R default repair --esp-dir "$E" 2>&1)
+ok "default repair then selects the verified repair entry" "$? $(def)" "0 1"
+
+# Another menu writer's draft is not a pending restore: the intact pre-promotion default stays.
+for draft in "" partial; do
+  mkesp before
+  # The full draft is byte-for-byte the menu restore would write, under the shared name.
+  if [ -n "$draft" ]; then head -c 8 "$E/limine.conf" > "$E/limine.conf.k114s-new"
+  else sed 's/^default_entry: .*/default_entry: 1/' "$E/limine.conf" > "$E/limine.conf.k114s-new"; fi
+  before=$(sum "$E")
+  for mode in "--check" ""; do
+    out=$($R restore-repair $mode --esp-dir "$E" 2>&1)
+    ok "another writer's ${draft:-full} draft leaves the intact menu ($mode)" "$(sum "$E") $(def)" "$before Omarchy/linux-k114s"
+  done
+  has "and restore treats it as no pending write (${draft:-full})" "$out" "use  default repair"
+done
+
+# Limine reads every line up to the next title as part of the entry, so a directive after the saved block stops
+# restore before anything moves (a comment line in between does not hide it).
+for mode in "" "--check"; do
+  mkesp before; rm -- "$repair" </dev/null
+  sed -i '/^### .*added from macOS/i\/Previous\n  protocol: efi\n  path: boot():/EFI/Linux/previous.efi' "$E/limine.conf"
+  sed -i '/^\/+Omarchy/i\### separator\n  path: boot():/EFI/Linux/other.efi' "$E/limine.conf"
+  before=$(sum "$E")
+  out=$($R restore-repair $mode --esp-dir "$E" 2>&1)
+  ok "restore refuses a saved block followed by another directive ($mode)" "$? $(sum "$E")" "1 $before"
+  has "and names the mismatch ($mode)" "$out" "is not the saved block"
+done
+mkesp before; rm -- "$repair" </dev/null
+sed -i '/^### .*added from macOS/i\/Previous\n  protocol: efi\n  path: boot():/EFI/Linux/previous.efi' "$E/limine.conf"
+sed -i '/^\/+Omarchy/i\### separator\n\n# note' "$E/limine.conf"
+out=$($R restore-repair --esp-dir "$E" 2>&1)
+ok "blank and comment lines after a later saved block still let restore move it" "$? $(def)" "0 1"
+ok "and /Previous keeps exactly one path" \
+  "$(awk '/^\/Previous/{p=1;next} /^\//{p=0} p&&/path:/' "$E/limine.conf" | wc -l)" 1
 
 
 # the promoted ESP: the block cut the way P5a cuts it (k114s-lib.sh), then the hook's linux-aurora entry in front (P5b)
@@ -465,28 +502,28 @@ cp -- "$rimg" "$repair"
 original=$(sha256sum < "$E/limine.conf")
 out=$(INTERRUPT_MENU=1 RF 4096 restore-repair --esp-dir "$E" 2>&1)
 ok "an interruption before menu rename leaves a complete draft and the previous menu" \
-  "$? $(test -s "$E/limine.conf.k114s-new"; echo $?) $(sha256sum < "$E/limine.conf")" "86 0 $original"
+  "$? $(test -s "$E/limine.conf.k114s-restore"; echo $?) $(sha256sum < "$E/limine.conf")" "86 0 $original"
 before=$(sum "$E")
 out=$(RF 0 restore-repair --check --esp-dir "$E" 2>&1)
 ok "restore check can verify the staged menu with zero free clusters" "$?" 0
 ok "that restore check writes nothing" "$(sum "$E")" "$before"
 out=$(RF 0 restore-repair --esp-dir "$E" 2>&1)
 ok "restore retry finishes the staged menu rename with zero free clusters" \
-  "$? $(def) $(test -e "$E/limine.conf.k114s-new"; echo $?)" "0 1 1"
+  "$? $(def) $(test -e "$E/limine.conf.k114s-restore"; echo $?)" "0 1 1"
 
 # A partial temporary file also contributes space when the writer truncates it.
 mkesp after
 cp -- "$rimg" "$repair"
 python3 -c 'import sys; open(sys.argv[1], "a").write("#" + "x" * 5000 + "\n")' "$E/limine.conf"
 out=$(INTERRUPT_MENU=1 RF 8192 restore-repair --esp-dir "$E" 2>&1)
-ok "the larger staged menu occupied two clusters" "$? $(test "$(wc -c < "$E/limine.conf.k114s-new")" -gt 4096; echo $?)" "86 0"
-truncate -s 4096 "$E/limine.conf.k114s-new"
+ok "the larger staged menu occupied two clusters" "$? $(test "$(wc -c < "$E/limine.conf.k114s-restore")" -gt 4096; echo $?)" "86 0"
+truncate -s 4096 "$E/limine.conf.k114s-restore"
 before=$(sum "$E")
 out=$(RF 4096 restore-repair --check --esp-dir "$E" 2>&1)
 ok "restore check credits the partial staged menu before any write" "$? $(sum "$E")" "0 $before"
 out=$(RF 4096 restore-repair --esp-dir "$E" 2>&1)
 ok "restore retry rewrites the staged menu using its already allocated cluster" \
-  "$? $(def) $(test -e "$E/limine.conf.k114s-new"; echo $?)" "0 1 1"
+  "$? $(def) $(test -e "$E/limine.conf.k114s-restore"; echo $?)" "0 1 1"
 
 
 mkesp aurora; rm "$E/EFI/Linux/omarchy_linux-aurora.efi"; out=$($R restore-repair --esp-dir "$E" 2>&1)

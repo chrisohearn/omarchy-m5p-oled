@@ -195,6 +195,13 @@ def is_omarchy_esp(mount, stage2_recovery=False):
                             and has_verified_stage2_backup(mount))
 
 
+# A replacement is written beside its target under this suffix, read back, then renamed over it.
+STAGED = ".k114s-new"
+# restore-repair stages its menu under its own name: no other writer creates this file, so a copy of it that
+# matches the menu restore would write is evidence of restore's own interrupted run, not another operation's.
+RESTORE_STAGED = ".k114s-restore"
+
+
 class Esp:
     """The one EFI system partition that holds the Omarchy boot files, found by content."""
 
@@ -304,31 +311,31 @@ class Esp:
     def has(self, rel):
         return os.path.isfile(self.path(rel))
 
-    def write_space(self, rel, size, cluster):
+    def write_space(self, rel, size, cluster, suffix=STAGED):
         """Additional space needed when put() replaces its existing staged file."""
-        temporary = self.path(rel) + ".k114s-new"
+        temporary = self.path(rel) + suffix
         staged_size = (os.path.getsize(temporary)
                        if not os.path.islink(temporary) and os.path.isfile(temporary) else 0)
         return max(0, clusters(size, cluster) - clusters(staged_size, cluster))
 
-    def read_staged(self, rel):
-        temporary = self.path(rel) + ".k114s-new"
+    def read_staged(self, rel, suffix=STAGED):
+        temporary = self.path(rel) + suffix
         if not os.path.islink(temporary) and os.path.isfile(temporary):
             return read(temporary)
         return None
 
-    def matches_staged(self, rel, data):
-        return self.read_staged(rel) == data
+    def matches_staged(self, rel, data, suffix=STAGED):
+        return self.read_staged(rel, suffix) == data
 
-    def stage(self, rel, data, *, reuse_staged=False):
+    def stage(self, rel, data, *, reuse_staged=False, suffix=STAGED):
         """Write and verify a replacement beside its target."""
         if not self.writable:
             raise Stop("internal: ESP is not mounted writable")
         target = self.path(rel)
-        temporary = target + ".k114s-new"
+        temporary = target + suffix
         try:
             self.makedirs(os.path.dirname(target))
-            if reuse_staged and self.matches_staged(rel, data):
+            if reuse_staged and self.matches_staged(rel, data, suffix):
                 with open(temporary, "r+b") as stream:
                     os.fsync(stream.fileno())
             else:
@@ -1128,10 +1135,13 @@ def restore_repair(esp, m, image_path, check_only):
         block_to_insert = block
         if present:
             prefix, match, suffix = text.partition(block)
-            next_title = next((line for line in suffix.splitlines() if line.lstrip().startswith("/")), "")
-            # Require the saved bytes to cover the entire flat entry.
+            # Require the saved bytes to cover the entire flat entry: Limine reads every line up to the next title as
+            # part of it, so anything there other than a blank or comment line would stay behind under another entry.
+            rest = [line.lstrip(" \t") for line in suffix.split("\n")]
+            end = next((i for i, line in enumerate(rest) if line.startswith("/")), len(rest))
             if (not match or (prefix and not prefix.endswith("\n"))
-                    or (suffix and not suffix.startswith(("###", "/"))) or next_title.lstrip().startswith("//")
+                    or any(line.rstrip() and not line.startswith("#") for line in rest[:end])
+                    or (end < len(rest) and rest[end].startswith("//"))
                     or text.count(tool.LIMINE_MARKER) != 1 or text.count(REPAIR_UKI) != 1):
                 raise Stop("limine.conf has a repair entry that is not the saved block: the saved copy is not the one "
                            "that boots. Make the saved copy again (docs/r3a-promotion.md, P0e); nothing written")
@@ -1149,8 +1159,9 @@ def restore_repair(esp, m, image_path, check_only):
         have_aurora = esp.has(UKI)
         menu_base = text if have_aurora else drop_sub_entry(text, "linux-aurora")
         new = with_repair_block(menu_base, block_to_insert).encode("utf-8")
-        staged_menu = esp.read_staged(LIMINE) if present and have_image else None
-        resume_menu = bool(staged_menu) and new.startswith(staged_menu)
+        # A pending restore is identified only by its own staging file holding exactly this menu. Another writer's
+        # .k114s-new draft, or a partial copy of anything, is not evidence, so an intact menu is left alone.
+        resume_menu = present and have_image and esp.read_staged(LIMINE, RESTORE_STAGED) == new
         if present and have_image and not resume_menu:
             if not check_only:
                 raise Stop("limine.conf already has a repair entry: use  default repair  instead; nothing written")
@@ -1163,12 +1174,12 @@ def restore_repair(esp, m, image_path, check_only):
         reclaim = clusters(os.path.getsize(esp.path(REPAIR_UKI)), cluster) if replace_repair else 0
         # Keep the reserve when writing the UKI. A retry with the verified UKI only writes the menu.
         image_need = 0 if have_image else esp.write_space(REPAIR_UKI, size, cluster) + RESERVE
-        need = image_need + esp.write_space(LIMINE, len(new), cluster)
+        need = image_need + esp.write_space(LIMINE, len(new), cluster, RESTORE_STAGED)
         remove_aurora = not have_image and have_aurora and free + reclaim < need
         if remove_aurora:
             reclaim += clusters(os.path.getsize(esp.path(UKI)), cluster)
             new = with_repair_block(drop_sub_entry(text, "linux-aurora"), block_to_insert).encode("utf-8")
-            need = image_need + esp.write_space(LIMINE, len(new), cluster)
+            need = image_need + esp.write_space(LIMINE, len(new), cluster, RESTORE_STAGED)
         # put() writes the whole replacement menu beside the old one, so none of the old menu is reclaimable here.
         if free + reclaim < need:
             if have_image:
@@ -1205,7 +1216,7 @@ def restore_repair(esp, m, image_path, check_only):
             esp.remove(REPAIR_UKI)   # no live menu entry names this image
         # Keep the active menu until the image has passed readback. The staged
         # menu identifies the pending restore as soon as the verified image lands.
-        temporary = esp.stage(LIMINE, new, reuse_staged=True)
+        temporary = esp.stage(LIMINE, new, reuse_staged=True, suffix=RESTORE_STAGED)
         if not have_image:
             esp.put(REPAIR_UKI, image, reuse_staged=True)
             if sha(esp.get(REPAIR_UKI)) != digest:
