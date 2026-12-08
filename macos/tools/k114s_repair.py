@@ -53,6 +53,7 @@ import json
 import os
 import plistlib
 import shutil
+import struct
 import subprocess
 import sys
 import tarfile
@@ -479,7 +480,7 @@ def live_state(esp, m):
             uki = tool.Uki(esp.get(UKI))
             state["uki_uname"] = uki.content(".uname").rstrip(b"\0").decode()
             state["uki_linux_sha256"] = sha(uki.content(".linux"))
-        except SystemExit:   # status must not die on the way back: report it, the commands that need it check "kernel"
+        except (SystemExit, struct.error, ValueError):   # status must not die on the way back: report it, the commands that need it check "kernel"
             state["uki_uname"], state["uki_linux_sha256"] = None, None
         state["kernel"] = {m["original_kernel_sha256"]: "original v272-4"}.get(state["uki_linux_sha256"], "unknown")
     else:
@@ -586,7 +587,7 @@ def repair_variant(esp, m):
         return None
     try:
         digest = sha(tool.Uki(esp.get(REPAIR_UKI)).content(".linux"))
-    except SystemExit:
+    except (SystemExit, struct.error, ValueError):   # not a PE, or one cut short in its header
         return None
     for ident, item in VARIANTS.items():
         if m["payload"][item[0]] == digest:
@@ -895,6 +896,16 @@ def switch_stage2(esp, m, choice):
     show(state)
 
 
+def drop_staged(esp, rels):
+    """Remove staged copies an interrupted swap left beside files this run does not write: no command resumes them."""
+    for rel in rels:
+        temporary = esp.path(rel) + STAGED
+        if os.path.lexists(temporary):
+            os.remove(temporary)
+            esp.drop_appledouble(temporary)
+            say("removed the stale staged copy %s%s" % (rel, STAGED))
+
+
 def switch_kernel(esp, m, variant):
     if variant not in VARIANTS:
         raise Stop("kernel must be one of: " + ", ".join(VARIANTS))
@@ -906,9 +917,6 @@ def switch_kernel(esp, m, variant):
         # and APPLIED still say a repair is applied, so this finishes the swap (issue #473).
         if (current is None and esp.has(REPAIR_UKI)) or REPAIR_UKI not in text or not esp.has(APPLIED):
             raise Stop("apply the repair first (no repair kernel of this bundle on the ESP)")
-        if not esp.has(UKI):
-            raise Stop("the repair kernel is built from the original kernel image, which is not on the ESP. Nothing written")
-        uki, record = build_repair_uki(esp.get(UKI), variant, m)
         lines = text.split("\n")
         at = next((i for i, line in enumerate(lines) if line in REPAIR_TITLES), -1)
         tool_menu = 0 <= at < len(lines) - 1 and lines[at + 1].startswith("  comment: ")
@@ -916,21 +924,39 @@ def switch_kernel(esp, m, variant):
             lines[at] = "/" + VARIANTS[variant][2]
             lines[at + 1] = "  comment: " + VARIANTS[variant][3] + " The original entry is below, unchanged."
         menu = "\n".join(lines).encode("utf-8")
-        linux = linux_files(m, variant, record)
-        old_modules = [rel for rel in (LINUX_DIR + "/hid-magicmouse-%s.ko" % v for v in VARIANTS if v != variant) if esp.has(rel)]
+        module = LINUX_DIR + "/" + VARIANTS[variant][1]
+        old_modules = [rel for rel in (LINUX_DIR + "/" + v[1] for k, v in VARIANTS.items() if k != variant) if esp.has(rel)]
         applied = json.loads(esp.get(APPLIED).decode())
+        # Every file a swap writes, to any variant: a swap stopped part way leaves staged copies beside them.
+        names = set(m.get("linux", {})) | {v[1] for v in VARIANTS.values()} | {UKI_RECORD, "SHA256SUMS"}
+        swap_files = [LINUX_DIR + "/" + name for name in sorted(names)] + [LIMINE, APPLIED, REPAIR_UKI]
         if current == variant:
-            # The image already carries VARIANT. A swap stopped after writing it (issue #473) is finished, but only
-            # over this tool's exact build; when every piece already matches, nothing is written.
-            finished = (menu == esp.get(LIMINE) and not old_modules and applied.get("variant") == variant
-                        and all(esp.has(LINUX_DIR + "/" + n) and esp.get(LINUX_DIR + "/" + n) == d for n, d in linux.items()))
+            # The image already carries VARIANT. When the record, the menu, APPLIED and the modules all say so too,
+            # there is nothing to do, whatever the original image or the bundle's Linux-side files are now. A swap
+            # stopped after writing the image (issue #473) is finished below, but only over this tool's exact build.
+            rel = LINUX_DIR + "/" + UKI_RECORD
+            said = esp.get(rel).decode("utf-8", "replace").split("\n") if esp.has(rel) else []
+            finished = ("variant " + variant in said and menu == esp.get(LIMINE) and applied.get("variant") == variant
+                        and esp.has(module) and not old_modules)
             if not tool_menu or finished:
+                drop_staged(esp, swap_files)
                 raise Stop("the repair kernel is already %s" % variant)
-            if esp.get(REPAIR_UKI) != uki:
-                raise Stop("the repair kernel is already %s, but %s is not this bundle's build of it, so the swap is not "
-                           "finished over it; nothing written" % (variant, REPAIR_UKI))
         if not tool_menu:
             raise Stop("limine.conf's repair entry is not as this tool wrote it; not changing it")
+        if not esp.has(UKI):
+            raise Stop("the repair kernel is built from the original kernel image, which is not on the ESP. Nothing written")
+        # The same checks as apply (issue #480): a rebuilt original image would give a repair kernel for another kernel.
+        state = live_state(esp, m)
+        if state["uki_uname"] != KVER:
+            raise Stop("the installed kernel is %s, not %s: this repair is built for that exact kernel; nothing written"
+                       % (state["uki_uname"], KVER))
+        if state["kernel"] != "original v272-4":
+            raise Stop("the installed UKI does not carry the original v272-4 kernel image; nothing written")
+        uki, record = build_repair_uki(esp.get(UKI), variant, m)
+        linux = linux_files(m, variant, record)
+        if current == variant and esp.get(REPAIR_UKI) != uki:
+            raise Stop("the repair kernel is already %s, but %s is not this bundle's build of it, so the swap is not "
+                       "finished over it; nothing written" % (variant, REPAIR_UKI))
         # Everything but the image is staged beside its target first, the record leading, so after the image only
         # renames remain. Until the record is renamed, default repair accepts the new image as this tool's build.
         writes = [(LINUX_DIR + "/" + name, linux[name]) for name in sorted(linux, key=lambda n: n != UKI_RECORD)]
@@ -956,8 +982,9 @@ def switch_kernel(esp, m, variant):
                 raise Stop("the new repair kernel did not verify after writing: run  rollback all")
         for rel, temporary in temporaries:
             esp.publish_staged(rel, temporary)
-        for module in old_modules:
-            esp.remove(module)
+        for rel in old_modules:
+            esp.remove(rel)
+        drop_staged(esp, swap_files)
         state = live_state(esp, m)
     finally:
         esp.close()
@@ -988,23 +1015,26 @@ def first_repair_target(text):
 def check_repair_default(esp, text, m):
     _, separator, digest = first_repair_target(text).partition("#")
     if not esp.has(REPAIR_UKI):
-        raise Stop("%s is not on the ESP, so the repair entry cannot start. Use  restore-repair  instead; nothing written"
-                   % REPAIR_UKI)
+        raise Stop("%s is not on the ESP, so the repair entry cannot start. Run  kernel <variant>  again if a swap "
+                   "was interrupted, or use  restore-repair ; nothing written" % REPAIR_UKI)
     image = esp.get(REPAIR_UKI)
     # Existing menus can select a repair image without an apply record.
     record = repair_record(esp, required=False)
+    reason = ""
     if image and record is not None and (len(image), sha(image)) != record:
         # A kernel swap stopped before it rewrote the record (issue #473) leaves this tool's exact build of the
         # variant the image carries, made from the original image on the ESP.
         try:
             variant = repair_variant(esp, m)
             known = variant is not None and esp.has(UKI) and build_repair_uki(esp.get(UKI), variant, m)[0] == image
-        except (Stop, SystemExit, OSError, KeyError, ValueError):   # a bad bundle payload or original image
+        except Stop as error:   # a bad bundle payload: name it, as it is not the image's fault
+            known, reason = False, " (no build of this bundle to check it against: %s)" % error
+        except (SystemExit, OSError, KeyError, ValueError, struct.error):   # a bad original image
             known = False
         if not known:
             image = None
     if not image:
-        raise Stop("%s is empty or does not match the ESP's record; nothing written" % REPAIR_UKI)
+        raise Stop("%s is empty or does not match the ESP's record%s; nothing written" % (REPAIR_UKI, reason))
     if separator and hashlib.blake2b(image).hexdigest() != digest:
         raise Stop("%s does not match its hash in limine.conf; nothing written" % REPAIR_UKI)
 
@@ -1163,8 +1193,8 @@ def restore_repair(esp, m, image_path, check_only):
     try:
         size, digest = repair_record(esp)
         if not image or (len(image), sha(image)) != (size, digest):
-            raise Stop("%s is not the repair image the ESP's record names (%d bytes, sha256 %s...); nothing written"
-                       % (image_path, size, digest[:16]))
+            raise Stop("%s is not the repair image the ESP's record names (%d bytes, sha256 %s...); nothing written. "
+                       "If a  kernel <variant>  swap was interrupted, run it again instead" % (image_path, size, digest[:16]))
         block, sources = saved_repair_block(esp)
         text = esp.get(LIMINE).decode("utf-8")
         present = tool.LIMINE_MARKER in text or REPAIR_UKI in text
