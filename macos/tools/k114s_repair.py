@@ -500,6 +500,7 @@ def live_state(esp, m):
     state["promoted_uki"] = next((path for path in PROMOTED_UKIS if esp.has(path)), None)
     state["backup_present"] = esp.has(BACKUP_DIR + "/backup.json")
     state["linux_revisions"] = [r for r in ("r1", "r2", "r2c") if esp.has(REPAIR_DIR + "/" + r + "/SHA256SUMS")]
+    state["restore_staged"] = esp.read_staged(LIMINE, RESTORE_STAGED) is not None
     state["free_bytes"] = esp.free()
     state["cluster_bytes"] = esp.cluster()
     return state
@@ -569,6 +570,9 @@ def show(state):
         state["repair_variant"] or ("other" if state["new_uki_present"] else "no"),
         "yes" if state["limine_has_repair_entry"] else "no"))
     say("  Limine default entry:  %s" % state["limine_default"])
+    if state.get("restore_staged"):
+        say("  staged restore menu:   %s%s is left from an interrupted restore-repair (limine.conf is what boots); "
+            "restore-repair --check says whether it can finish" % (LIMINE, RESTORE_STAGED))
     say("  Linux-side files:      %s" % (", ".join(state["linux_revisions"]) or "none"))
     say("  backup on ESP:         %s; free space %.0f MB" % (
         "yes" if state["backup_present"] else "no", state["free_bytes"] / 1e6))
@@ -962,7 +966,8 @@ def switch_kernel(esp, m, variant):
 
 
 def first_repair_target(text):
-    lines = [line.lstrip() for line in text.splitlines()]
+    # Split only at "\n" as Limine and limine_entries do: splitlines() also breaks at \x0c, \u2028 and others.
+    lines = [line.lstrip() for line in text.split("\n")]
     entries = [index for index, line in enumerate(lines) if line.startswith("/")]
     if default_value(text) != "1" or not entries or lines[entries[0]] not in REPAIR_TITLES:
         raise Stop("the default does not resolve to the first repair entry; nothing written")
@@ -1166,6 +1171,7 @@ def restore_repair(esp, m, image_path, check_only):
         repair_present = esp.has(REPAIR_UKI)
         have_image = repair_present and sha(esp.get(REPAIR_UKI)) == digest
         block_to_insert = block
+        moved = False   # the exact saved block sits after another entry and goes back to entry 1
         if present:
             prefix, match, suffix = text.partition(block)
             # Require the saved bytes to cover the entire flat entry: Limine reads every line up to the next title as
@@ -1182,6 +1188,7 @@ def restore_repair(esp, m, image_path, check_only):
                 raise Stop("%s is already named in limine.conf and does not match the ESP's record; nothing written"
                            % REPAIR_UKI)
             if limine_entries(prefix):
+                moved = True
                 text = prefix + suffix
             else:
                 block_to_insert = ""
@@ -1194,8 +1201,17 @@ def restore_repair(esp, m, image_path, check_only):
         new = with_repair_block(menu_base, block_to_insert).encode("utf-8")
         # A pending restore is identified only by its own staging file holding exactly this menu. Another writer's
         # .k114s-new draft, or a partial copy of anything, is not evidence, so an intact menu is left alone.
-        resume_menu = present and have_image and esp.read_staged(LIMINE, RESTORE_STAGED) == new
-        if present and have_image and not resume_menu:
+        staged = esp.read_staged(LIMINE, RESTORE_STAGED)
+        resume_menu = present and have_image and staged == new
+        # A draft that is not this menu, or a prefix of it (this menu's own interrupted staging, which stage() rewrites in
+        # place), was staged for a menu that has changed since: remove it. Only that file; limine.conf is not touched.
+        if staged is not None and not new.startswith(staged):
+            if check_only:
+                say("  staged menu:    %s%s is stale (another menu); restore-repair would remove it" % (LIMINE, RESTORE_STAGED))
+            else:
+                esp.remove(LIMINE + RESTORE_STAGED)
+                say("removed the stale staged restore menu %s%s (limine.conf is unchanged)" % (LIMINE, RESTORE_STAGED))
+        if present and have_image and not resume_menu and not moved:
             if not check_only:
                 raise Stop("limine.conf already has a repair entry: use  default repair  instead; nothing written")
             say("  limine.conf:    the repair entry is in it now and is exactly the saved block (verification only)")
@@ -1226,6 +1242,9 @@ def restore_repair(esp, m, image_path, check_only):
         if check_only:
             if resume_menu:
                 say("  limine.conf:    the interrupted staged menu write can finish")
+            elif present and have_image:
+                say("  limine.conf:    the exact saved block is a later entry; restore-repair would make it entry 1, "
+                    "with default_entry: 1")
             elif present:
                 say("  limine.conf:    the exact saved block is already present; restore-repair would restore its missing image")
             else:
