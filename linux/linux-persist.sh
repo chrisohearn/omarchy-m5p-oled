@@ -106,7 +106,7 @@ done
 # The repair kernel image on the ESP must be exactly the one the record describes.
 [[ -f $RECORD ]] || die "$RECORD is missing"
 field() { awk -v k="$1" '$1 == k { $1 = ""; sub(/^ /, ""); print; exit }' "$RECORD"; }
-[[ $(field variant) == "$variant" ]] || die "the running repair kernel is $variant, but the ESP's repair kernel image is $(field variant); boot the repair entry again"
+[[ $(field variant) == "$variant" ]] || die "the running repair kernel is $variant, but the ESP's repair kernel image is $(field variant); boot the repair entry again, or, after an interrupted kernel swap from macOS, run the macOS repair tool's 'kernel $variant' again (or restore-repair or rollback)"
 read -r uki_rel uki_bytes uki_sum <<<"$(field uki)"
 UKI_FILE=$ROOT/boot/efi/$uki_rel
 [[ -f $UKI_FILE && $(stat -c %s "$UKI_FILE") == "$uki_bytes" && $(sum "$UKI_FILE") == "$uki_sum" ]] ||

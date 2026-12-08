@@ -256,6 +256,13 @@ if os.environ.get("INTERRUPT_KERNEL_RECORD"):
             raise SystemExit(86)
         return publish_kernel(esp, rel, temporary, **options)
     r.Esp.publish_staged = interrupt_record
+if os.environ.get("INTERRUPT_KERNEL_PUBLISH"):   # stop before the swap renames this basename into place
+    publish_named = r.Esp.publish_staged
+    def interrupt_named(esp, rel, temporary, **options):
+        if os.path.basename(rel) == os.environ["INTERRUPT_KERNEL_PUBLISH"]:
+            raise SystemExit(86)
+        return publish_named(esp, rel, temporary, **options)
+    r.Esp.publish_staged = interrupt_named
 try: sys.exit(r.main(["k114s-repair"] + sys.argv[3:]))
 except r.Stop as stop: print("k114s-repair: STOPPED: %s" % stop); sys.exit(1)' "$B/tools" "$f" "$@"; }
 rimg=$B/promotion/omarchy_linux-aurora-k114s.efi
@@ -822,7 +829,7 @@ for v in r.VARIANTS:
     w(B + "/payload/" + r.VARIANTS[v][0], b"MZ" + bytes(0x36) + b"ARMd" + b"kernel " + v.encode())
     w(B + "/payload/" + r.VARIANTS[v][1], b"module " + v.encode())
 w(B + "/payload/k114s-ftab.bin", b"ftab")
-m = json.load(open(B + "/manifest.json")); m["linux"] = {}
+m = json.load(open(B + "/manifest.json")); m["linux"] = {}; m["original_kernel_sha256"] = h(b"the original kernel")
 m["payload"] = {n: h(open(B + "/payload/" + n, "rb").read()) for n in os.listdir(B + "/payload")}
 json.dump(m, open(B + "/manifest.json", "w"))
 image, record = r.build_repair_uki(open(E + "/" + r.UKI, "rb").read(), "r1", m)
@@ -876,8 +883,119 @@ for bad in "printf x >> $B/payload/k114s-ftab.bin" "printf 'not a PE' > $E/EFI/L
   mkswap; out=$(INTERRUPT_KERNEL_RECORD=1 RF 1000000000 kernel r1a --esp-dir "$E" 2>&1); eval "$bad"; before=$(sum "$E")
   out=$($R default repair --esp-dir "$E" 2>&1)
   ok "default repair refuses with the record message when no known build can be made ($bad)" \
-    "$(grep -c "does not match the ESP's record; nothing written" <<< "$out") $(grep -c Traceback <<< "$out") $(sum "$E")" "1 0 $before"
+    "$(grep -c "does not match the ESP's record.*; nothing written" <<< "$out") $(grep -c Traceback <<< "$out") $(sum "$E")" "1 0 $before"
+  [[ $bad != *ftab* ]] || has "the refusal over a bad bundle payload names it" "$out" "does not match the ESP's record (no build of this bundle to check it against: bundle file payload/k114s-ftab.bin does not match manifest.json); nothing written"
 done
+
+# --- kernel V on a tight ESP (issue #478): the threshold computed as the tool does, from its own helpers -------------
+# swapfree V: "threshold staged image old" for  kernel V  on $E in 4 KiB clusters, as RF fakes them. The tool refuses
+# below the threshold; at it, RF's replica (which refuses any write it has no room for) must let the whole swap through.
+swapfree() { python3 -I - "$B" "$E" "$1" <<'PY'
+import json, sys, time
+B, E, v = sys.argv[1:4]; sys.path.insert(0, B + "/tools"); import k114s_repair as r
+esp, m, C = r.Esp(E).open(), r.manifest(), 4096
+uki, record = r.build_repair_uki(esp.get(r.UKI), v, m)
+writes = [(r.LINUX_DIR + "/" + n, len(d)) for n, d in r.linux_files(m, v, record).items()]
+lines = esp.get(r.LIMINE).decode().split("\n"); at = next(i for i, l in enumerate(lines) if l in r.REPAIR_TITLES)
+lines[at:at + 2] = ["/" + r.VARIANTS[v][2], "  comment: " + r.VARIANTS[v][3] + " The original entry is below, unchanged."]
+writes.append((r.LIMINE, len("\n".join(lines).encode())))
+applied = json.loads(esp.get(r.APPLIED))
+if applied.get("variant") != v:
+    applied["variant"] = v; applied.setdefault("history", []).append({"kernel": v, "at": time.strftime("%Y-%m-%dT%H:%M:%S%z")})
+    writes.append((r.APPLIED, len(json.dumps(applied, indent=1).encode())))
+staged = sum(esp.write_space(rel, size, C) for rel, size in writes)
+old = r.clusters(len(esp.get(r.REPAIR_UKI)), C) if esp.has(r.REPAIR_UKI) else 0
+image = esp.write_space(r.REPAIR_UKI, len(uki), C) if r.repair_variant(esp, m) != v else 0
+print(max(staged, staged + image - old) + r.RESERVE, staged, image, old)
+PY
+}
+NOSPACE='not enough free space on the ESP to swap the repair kernel; nothing written'
+staged_left() { find "$E" -name '*.k114s-new' | wc -l | tr -d ' '; }
+variant_applied() { python3 -I -c 'import json, sys; print(json.load(open(sys.argv[1]))["variant"])' "$E/k114s-repair/applied-r2c.json"; }
+linux_side() { echo "$(LC_ALL=C ls "$E/k114s-repair/r2c" | tr '\n' ' ')$(cd "$E/k114s-repair/r2c" && sha256sum -c --quiet SHA256SUMS; echo $?)"; }
+tight() { # $1: label. Below the threshold refuses with nothing written; at it, the swap completes with nothing staged left
+  local before; before=$(sum "$E")
+  out=$(RF "$((T - 4096))" kernel r1a --esp-dir "$E" 2>&1)
+  ok "$1: one cluster below the threshold kernel r1a refuses and writes nothing" "$(grep -c "$NOSPACE" <<< "$out") $(sum "$E")" "1 $before"
+  out=$(RF "$T" kernel r1a --esp-dir "$E" 2>&1)
+  ok "$1: at the threshold kernel r1a completes, nothing staged left" "$(grep -c 'Repair kernel is now: r1a' <<< "$out") $(staged_left)" "1 0"
+}
+mkswap; read -r T staged image old <<< "$(swapfree r1a)"
+ok "tight ESP, fresh swap: five files to stage, one cluster each" "$staged" 20480
+tight "tight ESP, fresh swap"
+mkswap; out=$(INTERRUPT_KERNEL_RECORD=1 RF 1000000000 kernel r1a --esp-dir "$E" 2>&1); read -r T staged image old <<< "$(swapfree r1a)"
+ok "tight ESP, rerun after a stop before the record: the five stale copies cover every file, and the image is written" \
+  "$(staged_left) $staged $image $T" "5 0 0 $REPAIR_RESERVE"
+tight "tight ESP, rerun after a stop before the record"
+mkswap; out=$(INTERRUPT_KERNEL_IMAGE=1 RF 1000000000 kernel r1a --esp-dir "$E" 2>&1); read -r T staged image old <<< "$(swapfree r1a)"
+ok "tight ESP, rerun after a stop with no image: only the new image needs room, and no old one is reclaimed" \
+  "$(staged_left) $staged $old $((T - image))" "5 0 0 $REPAIR_RESERVE"
+tight "tight ESP, rerun after a stop with no image"
+
+# --- kernel V refuses an original image that is not the one the repair is built from (issue #480) ---------------------
+other_original() { # $1 $2: text in the original image and its replacement (no longer); $3: the refusal
+  local before
+  mkswap; rm "$repair"
+  python3 -I -c 'import sys; path, old, new = sys.argv[1:4]; d = open(path, "rb").read(); assert d.count(old.encode()) == 1 and len(new) <= len(old)
+open(path, "wb").write(d.replace(old.encode(), new.encode().ljust(len(old), b"\0")))' "$E/EFI/Linux/omarchy_linux-aurora.efi" "$1" "$2"
+  before=$(sum "$E"); out=$($R kernel r1a --esp-dir "$E" 2>&1)
+  ok "with no repair image and another original image ($2), kernel r1a refuses and writes nothing" \
+    "$(grep -c "$3; nothing written" <<< "$out") $(sum "$E")" "1 $before"
+}
+other_original 7.3.0-17.v272-4-ARCH 7.9.9-99-NEWER "the installed kernel is 7.9.9-99-NEWER, not 7.3.0-17.v272-4-ARCH: this repair is built for that exact kernel"
+other_original "the original kernel" "a rebuilt kernel!" "the installed UKI does not carry the original v272-4 kernel image"
+mkswap; python3 -I -c 'import sys; p = sys.argv[1]; d = open(p, "rb").read(); open(p, "wb").write(d.replace(b"7.3.0-17.v272-4-ARCH", b"7.9.9-99-NEWER".ljust(20, b"\0")))' "$E/EFI/Linux/omarchy_linux-aurora.efi"
+before=$(sum "$E"); out=$($R kernel r1a --esp-dir "$E" 2>&1)
+ok "with the r1 image in place, a swap over a NEWER original image refuses too" "$(grep -c 'is 7.9.9-99-NEWER, not .*; nothing written' <<< "$out") $(sum "$E")" "1 $before"
+out=$($R kernel r1 --esp-dir "$E" 2>&1)
+ok "but kernel r1 on that consistent r1 ESP still says already and writes nothing" "$(grep -c 'already r1$' <<< "$out") $(sum "$E")" "1 $before"
+
+# --- same-variant kernel V: already on a consistent ESP whatever the bundle's Linux-side files are now -----------------
+mkswap; before=$(sum "$E"); mkdir -p "$B/linux"; printf 'a later bundle file' > "$B/linux/extra.txt"
+python3 -I -c 'import hashlib, json, sys; p = sys.argv[1]; m = json.load(open(p)); m["linux"] = {"extra.txt": hashlib.sha256(b"a later bundle file").hexdigest()}; json.dump(m, open(p, "w"))' "$B/manifest.json"
+printf 'stale' > "$E/k114s-repair/r2c/hid-magicmouse-r1a.ko.k114s-new"; printf 'stale' > "$E/k114s-repair/applied-r2c.json.k114s-new"
+out=$($R kernel r1 --esp-dir "$E" 2>&1)
+ok "kernel r1 on a consistent r1 ESP says already though the bundle has another Linux-side file" "$(grep -c 'already r1$' <<< "$out")" 1
+ok "and removes the stale staged copies an interrupted swap left, nothing else" \
+  "$(staged_left) $(grep -c 'removed the stale staged copy' <<< "$out") $(sum "$E")" "0 2 $before"
+rm -r "$B/linux"
+
+# --- back to the old variant after a stopped swap, and stops after the record is published (issue #478) --------------
+for stop in INTERRUPT_KERNEL_RECORD INTERRUPT_KERNEL_IMAGE; do
+  mkswap; out=$(export "$stop=1"; RF 1000000000 kernel r1a --esp-dir "$E" 2>&1)
+  out=$($R kernel r1 --esp-dir "$E" 2>&1)
+  ok "kernel r1 after a stopped r1a swap ($stop): r1 everywhere, no staged copy left, the sums match" \
+    "$(grep -c 'repair UKI on ESP:     r1; Limine repair entry: yes' <<< "$out") $(grep -c '^variant r1$' "$rec") $(grep -c 'trackpad fix B' "$E/limine.conf") $(variant_applied) $(staged_left) $(linux_side)" \
+    "1 1 1 r1 0 SHA256SUMS hid-magicmouse-r1.ko repair-uki.txt 0"
+done
+for name in hid-magicmouse-r1a.ko limine.conf applied-r2c.json; do
+  mkswap; out=$(INTERRUPT_KERNEL_PUBLISH=$name RF 1000000000 kernel r1a --esp-dir "$E" 2>&1)
+  ok "kernel r1a stopped after the record, before $name: the record names r1a" "$? $(grep -c '^variant r1a$' "$rec")" "86 1"
+  out=$($R default repair --esp-dir "$E" 2>&1); has "there default repair accepts the image by the record (before $name)" "$out" "Default boot entry changed"
+  out=$($R kernel r1a --esp-dir "$E" 2>&1)
+  ok "and kernel r1a finishes the swap (before $name), not 'already'" \
+    "$(grep -c 'Repair kernel is now: r1a' <<< "$out") $(grep -c 'trackpad fix B' "$E/limine.conf") $(variant_applied) $(staged_left) $(linux_side)" \
+    "1 0 r1a 0 SHA256SUMS hid-magicmouse-r1a.ko repair-uki.txt 0"
+done
+
+# --- a repair image cut short in its PE header, with a stale record: clean refusals, no traceback ---------------------
+mkswap; out=$(INTERRUPT_KERNEL_RECORD=1 RF 1000000000 kernel r1a --esp-dir "$E" 2>&1)
+python3 -I -c 'import sys; open(sys.argv[1], "r+b").truncate(48)' "$repair"; before=$(sum "$E")
+out=$($R default repair --esp-dir "$E" 2>&1)
+ok "default repair refuses a truncated repair image by the record, writing nothing" \
+  "$(grep -c "does not match the ESP's record; nothing written" <<< "$out") $(grep -c Traceback <<< "$out") $(sum "$E")" "1 0 $before"
+for c in status "kernel r1a"; do
+  out=$($R $c --esp-dir "$E" 2>&1); ok "'$c' over the truncated image: no traceback, nothing written" "$(grep -c Traceback <<< "$out") $(sum "$E")" "0 $before"
+done
+
+# --- the refusals a stopped swap can meet name  kernel <variant>  ----------------------------------------------------
+mkswap; out=$(INTERRUPT_KERNEL_IMAGE=1 RF 1000000000 kernel r1a --esp-dir "$E" 2>&1)
+out=$($R default repair --esp-dir "$E" 2>&1)
+has "default repair over the missing image names kernel <variant>" "$out" "Run  kernel <variant>  again if a swap was interrupted, or use  restore-repair"
+mkswap; out=$(INTERRUPT_KERNEL_PUBLISH=hid-magicmouse-r1a.ko RF 1000000000 kernel r1a --esp-dir "$E" 2>&1); before=$(sum "$E")
+out=$($R restore-repair --esp-dir "$E" 2>&1)
+ok "restore-repair with a bundle image the r1a record does not name says to rerun kernel <variant>, writing nothing" \
+  "$(grep -c "is not the repair image the ESP's record names.*If a  kernel <variant>  swap was interrupted, run it again instead" <<< "$out") $(sum "$E")" "1 $before"
 
 # --- the tool the Mac has before this change (911d43e9, commit 364598e) does not find the promoted ESP ----------------
 if O=$(git -C "$H" show 364598e:macos/tools/k114s_repair.py 2>/dev/null); then
