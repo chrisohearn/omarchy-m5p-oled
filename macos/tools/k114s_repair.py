@@ -898,39 +898,62 @@ def switch_kernel(esp, m, variant):
     try:
         current = repair_variant(esp, m)
         text = esp.get(LIMINE).decode("utf-8")
-        if current is None or REPAIR_UKI not in text or not esp.has(APPLIED):
+        # A swap stopped between removing the old image and writing the new one leaves no image; its menu entry
+        # and APPLIED still say a repair is applied, so this finishes the swap (issue #473).
+        if (current is None and esp.has(REPAIR_UKI)) or REPAIR_UKI not in text or not esp.has(APPLIED):
             raise Stop("apply the repair first (no repair kernel of this bundle on the ESP)")
         if not esp.has(UKI):
             raise Stop("the repair kernel is built from the original kernel image, which is not on the ESP. Nothing written")
-        if current == variant:
-            raise Stop("the repair kernel is already %s" % variant)
         uki, record = build_repair_uki(esp.get(UKI), variant, m)
-        cluster = esp.cluster()
-        if esp.free() + clusters(len(esp.get(REPAIR_UKI)), cluster) < clusters(len(uki), cluster) + RESERVE:
-            raise Stop("not enough free space on the ESP to swap the repair kernel; nothing written")
-        title_old, title_new = "/" + VARIANTS[current][2], "/" + VARIANTS[variant][2]
         lines = text.split("\n")
-        at = lines.index(title_old) if title_old in lines else -1
-        if at < 0 or not lines[at + 1].startswith("  comment: "):
-            raise Stop("limine.conf's repair entry is not as this tool wrote it; not changing it")
-        lines[at], lines[at + 1] = title_new, "  comment: " + VARIANTS[variant][3] + " The original entry is below, unchanged."
+        at = next((i for i, line in enumerate(lines) if line in REPAIR_TITLES), -1)
+        tool_menu = 0 <= at < len(lines) - 1 and lines[at + 1].startswith("  comment: ")
+        if tool_menu:
+            lines[at] = "/" + VARIANTS[variant][2]
+            lines[at + 1] = "  comment: " + VARIANTS[variant][3] + " The original entry is below, unchanged."
+        menu = "\n".join(lines).encode("utf-8")
         linux = linux_files(m, variant, record)
-        # The old image goes first: there is no room for both. Until the new one is written the
-        # repair entry has no file to start; the original entry is not affected.
-        esp.remove(REPAIR_UKI)
-        esp.put(REPAIR_UKI, uki)
-        if sha(esp.get(REPAIR_UKI)) != sha(uki):
-            raise Stop("the new repair kernel did not verify after writing: run  rollback all")
-        esp.put(LIMINE, "\n".join(lines).encode("utf-8"))
-        old_module = LINUX_DIR + "/hid-magicmouse-%s.ko" % current
-        for name, data in linux.items():
-            esp.put(LINUX_DIR + "/" + name, data)
-        if esp.has(old_module):
-            esp.remove(old_module)
+        old_modules = [rel for rel in (LINUX_DIR + "/hid-magicmouse-%s.ko" % v for v in VARIANTS if v != variant) if esp.has(rel)]
         applied = json.loads(esp.get(APPLIED).decode())
-        applied["variant"] = variant
-        applied.setdefault("history", []).append({"kernel": variant, "at": time.strftime("%Y-%m-%dT%H:%M:%S%z")})
-        esp.put(APPLIED, json.dumps(applied, indent=1).encode())
+        if current == variant:
+            # The image already carries VARIANT. A swap stopped after writing it (issue #473) is finished, but only
+            # over this tool's exact build; when every piece already matches, nothing is written.
+            finished = (menu == esp.get(LIMINE) and not old_modules and applied.get("variant") == variant
+                        and all(esp.has(LINUX_DIR + "/" + n) and esp.get(LINUX_DIR + "/" + n) == d for n, d in linux.items()))
+            if not tool_menu or finished:
+                raise Stop("the repair kernel is already %s" % variant)
+            if esp.get(REPAIR_UKI) != uki:
+                raise Stop("the repair kernel is already %s, but %s is not this bundle's build of it, so the swap is not "
+                           "finished over it; nothing written" % (variant, REPAIR_UKI))
+        if not tool_menu:
+            raise Stop("limine.conf's repair entry is not as this tool wrote it; not changing it")
+        # Everything but the image is staged beside its target first, the record leading, so after the image only
+        # renames remain. Until the record is renamed, default repair accepts the new image as this tool's build.
+        writes = [(LINUX_DIR + "/" + name, linux[name]) for name in sorted(linux, key=lambda n: n != UKI_RECORD)]
+        writes.append((LIMINE, menu))
+        if applied.get("variant") != variant:
+            applied["variant"] = variant
+            applied.setdefault("history", []).append({"kernel": variant, "at": time.strftime("%Y-%m-%dT%H:%M:%S%z")})
+            writes.append((APPLIED, json.dumps(applied, indent=1).encode()))
+        cluster = esp.cluster()
+        staged = sum(esp.write_space(rel, len(data), cluster) for rel, data in writes)
+        old = clusters(len(esp.get(REPAIR_UKI)), cluster) if esp.has(REPAIR_UKI) else 0
+        image = esp.write_space(REPAIR_UKI, len(uki), cluster) if current != variant else 0
+        if esp.free() < staged + RESERVE or esp.free() + old < staged + image + RESERVE:
+            raise Stop("not enough free space on the ESP to swap the repair kernel; nothing written")
+        temporaries = [(rel, esp.stage(rel, data)) for rel, data in writes]
+        if current != variant:
+            # The old image goes first: there is no room for both. Until the new one is written the
+            # repair entry has no file to start; the original entry is not affected.
+            if esp.has(REPAIR_UKI):
+                esp.remove(REPAIR_UKI)
+            esp.put(REPAIR_UKI, uki)
+            if sha(esp.get(REPAIR_UKI)) != sha(uki):
+                raise Stop("the new repair kernel did not verify after writing: run  rollback all")
+        for rel, temporary in temporaries:
+            esp.publish_staged(rel, temporary)
+        for module in old_modules:
+            esp.remove(module)
         state = live_state(esp, m)
     finally:
         esp.close()
@@ -957,7 +980,7 @@ def first_repair_target(text):
     return target
 
 
-def check_repair_default(esp, text):
+def check_repair_default(esp, text, m):
     _, separator, digest = first_repair_target(text).partition("#")
     if not esp.has(REPAIR_UKI):
         raise Stop("%s is not on the ESP, so the repair entry cannot start. Use  restore-repair  instead; nothing written"
@@ -965,7 +988,17 @@ def check_repair_default(esp, text):
     image = esp.get(REPAIR_UKI)
     # Existing menus can select a repair image without an apply record.
     record = repair_record(esp, required=False)
-    if not image or (record is not None and (len(image), sha(image)) != record):
+    if image and record is not None and (len(image), sha(image)) != record:
+        # A kernel swap stopped before it rewrote the record (issue #473) leaves this tool's exact build of the
+        # variant the image carries, made from the original image on the ESP.
+        try:
+            variant = repair_variant(esp, m)
+            known = variant is not None and esp.has(UKI) and build_repair_uki(esp.get(UKI), variant, m)[0] == image
+        except (Stop, SystemExit, OSError, KeyError, ValueError):   # a bad bundle payload or original image
+            known = False
+        if not known:
+            image = None
+    if not image:
         raise Stop("%s is empty or does not match the ESP's record; nothing written" % REPAIR_UKI)
     if separator and hashlib.blake2b(image).hexdigest() != digest:
         raise Stop("%s does not match its hash in limine.conf; nothing written" % REPAIR_UKI)
@@ -1016,7 +1049,7 @@ def switch_default(esp, m, choice):
                 raise Stop("default must be repair, original, k114s or aurora")
             new = tool.limine_default(text, index)
             if index == 1:
-                check_repair_default(esp, new)
+                check_repair_default(esp, new, m)
             esp.put(LIMINE, new.encode("utf-8"))
         state = live_state(esp, m)
     finally:

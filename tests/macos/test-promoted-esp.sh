@@ -241,6 +241,21 @@ if os.environ.get("INTERRUPT_MENU"):
             raise SystemExit(86)
         return rename(source, target)
     r.os.replace = interrupt
+# kernel V: stop after the old image is removed, before the new one is staged; or after the new image, before the record
+if os.environ.get("INTERRUPT_KERNEL_IMAGE"):
+    stage_kernel = r.Esp.stage
+    def interrupt_image(esp, rel, data, **options):
+        if rel == r.REPAIR_UKI:
+            raise SystemExit(86)
+        return stage_kernel(esp, rel, data, **options)
+    r.Esp.stage = interrupt_image
+if os.environ.get("INTERRUPT_KERNEL_RECORD"):
+    publish_kernel = r.Esp.publish_staged
+    def interrupt_record(esp, rel, temporary, **options):
+        if rel == r.LINUX_DIR + "/" + r.UKI_RECORD:
+            raise SystemExit(86)
+        return publish_kernel(esp, rel, temporary, **options)
+    r.Esp.publish_staged = interrupt_record
 try: sys.exit(r.main(["k114s-repair"] + sys.argv[3:]))
 except r.Stop as stop: print("k114s-repair: STOPPED: %s" % stop); sys.exit(1)' "$B/tools" "$f" "$@"; }
 rimg=$B/promotion/omarchy_linux-aurora-k114s.efi
@@ -717,6 +732,88 @@ d = open(sys.argv[1], "rb").read(); m = r.json.load(open(sys.argv[2]))
 hit = r.split_known(d, m); print(hit[0], len(hit[2]), r.sha(hit[2][0])[:8], r.sha(hit[3])[:8], r.stage2_state(d, m))' "$D5S2" "$H/../../manifests/payload-r1.json")" \
     "pin 1 5b6b83c8 9d8dc11e r3-display (pin loader + brightness tree, not in this bundle)"
 else echo "SKIP the real D9 Stage 2 is not in this build area"; fi
+
+# --- kernel V stopped between the new image and its record (issue #473) -----------------------------------------------
+# mkswap: the before layout with the original image back and a real r1 repair as apply leaves it, built by the tool from
+# a synthetic PE (.uname, .linux, .initrd) and synthetic kernels, modules and firmware in the bundle.
+mkswap() {
+  mkesp before; mkdir -p "$E/k114s-repair/r2c"
+  python3 -I - "$B" "$E" <<'PY'
+import hashlib, json, os, struct, sys
+B, E = sys.argv[1:3]; sys.path.insert(0, B + "/tools"); import k114s_repair as r
+h = lambda b: hashlib.sha256(b).hexdigest(); w = lambda p, d: open(p, "wb").write(d)
+def uki(sections, falign=512, salign=4096):
+    head = bytearray(1024); head[:2] = b"MZ"; struct.pack_into("<I", head, 0x3C, 0x40)
+    struct.pack_into("<4sHH", head, 0x40, b"PE\0\0", 0xAA64, len(sections)); struct.pack_into("<H", head, 0x54, 0xF0)
+    struct.pack_into("<H", head, 0x58, 0x20B); struct.pack_into("<II", head, 0x58 + 32, salign, falign)
+    body, va = b"", salign
+    for i, (name, data) in enumerate(sections):
+        rsize = -(-len(data) // falign) * falign
+        struct.pack_into("<8sIIII", head, 0x58 + 0xF0 + 40 * i, name, len(data), va, rsize, len(head) + len(body))
+        body += data.ljust(rsize, b"\0"); va += -(-len(data) // salign) * salign
+    struct.pack_into("<II", head, 0x58 + 56, va, len(head))
+    return bytes(head) + body
+w(E + "/" + r.UKI, uki([(b".uname", r.KVER.encode() + b"\0"), (b".linux", b"the original kernel"), (b".initrd", b"initrd")]))
+for v in r.VARIANTS:
+    w(B + "/payload/" + r.VARIANTS[v][0], b"MZ" + bytes(0x36) + b"ARMd" + b"kernel " + v.encode())
+    w(B + "/payload/" + r.VARIANTS[v][1], b"module " + v.encode())
+w(B + "/payload/k114s-ftab.bin", b"ftab")
+m = json.load(open(B + "/manifest.json")); m["linux"] = {}
+m["payload"] = {n: h(open(B + "/payload/" + n, "rb").read()) for n in os.listdir(B + "/payload")}
+json.dump(m, open(B + "/manifest.json", "w"))
+image, record = r.build_repair_uki(open(E + "/" + r.UKI, "rb").read(), "r1", m)
+w(E + "/" + r.REPAIR_UKI, image)
+for name, data in r.linux_files(m, "r1", record).items():
+    w(E + "/" + r.LINUX_DIR + "/" + name, data)
+title = "/" + r.VARIANTS["r1"][2]
+menu = open(E + "/" + r.LIMINE).read().replace(title + "\n", title + "\n  comment: " + r.VARIANTS["r1"][3] + " The original entry is below, unchanged.\n")
+w(E + "/" + r.LIMINE, menu.encode()); w(E + "/" + r.APPLIED, json.dumps({"variant": "r1"}).encode())
+PY
+}
+rec=$E/k114s-repair/r2c/repair-uki.txt
+mkswap
+out=$($R status --esp-dir "$E" 2>&1); has "swap fixture: status reads the r1 repair image" "$out" "repair UKI on ESP:     r1; Limine repair entry: yes"
+before=$(sum "$E"); out=$($R kernel r1 --esp-dir "$E" 2>&1)
+ok "swap fixture: kernel r1 over a finished r1 says already and writes nothing" "$(grep -c 'already r1' <<< "$out") $(sum "$E")" "1 $before"
+out=$(INTERRUPT_KERNEL_RECORD=1 RF 1000000000 kernel r1a --esp-dir "$E" 2>&1)
+ok "kernel r1a stopped after the image, before the record: the image is r1a, the record and menu r1" \
+  "$? $(grep -c '^variant r1$' "$rec") $(grep -c 'trackpad fix B' "$E/limine.conf")" "86 1 1"
+out=$($R status --esp-dir "$E" 2>&1); has "the stopped swap's image carries r1a" "$out" "repair UKI on ESP:     r1a"
+out=$($R default repair --esp-dir "$E" 2>&1)
+has "default repair accepts the stopped swap's image as the tool's own r1a build" "$out" "Default boot entry changed"; ok "and makes it the default" "$(def)" 1
+out=$($R kernel r1a --esp-dir "$E" 2>&1); has "kernel r1a again finishes the stopped swap" "$out" "Repair kernel is now: r1a"
+has "status after the finished swap: r1a" "$out" "repair UKI on ESP:     r1a; Limine repair entry: yes"
+ok "the record names r1a and the image as it is" \
+  "$(grep -c '^variant r1a$' "$rec") $(grep -c "^uki EFI/Linux/omarchy_linux-aurora-k114s.efi $(wc -c < "$repair") $(sha256sum "$repair" | cut -d' ' -f1)\$" "$rec")" "1 1"
+ok "the menu names r1a only, and the default stays" \
+  "$(grep -c '^/Omarchy K114s repair r1a (trackpad fix A)$' "$E/limine.conf") $(grep -c 'trackpad fix B' "$E/limine.conf") $(def)" "1 0 1"
+ok "the Linux-side files are r1a's and match SHA256SUMS" \
+  "$(LC_ALL=C ls "$E/k114s-repair/r2c" | tr '\n' ' ')$(cd "$E/k114s-repair/r2c" && sha256sum -c --quiet SHA256SUMS; echo $?)" "SHA256SUMS hid-magicmouse-r1a.ko repair-uki.txt 0"
+ok "APPLIED records r1a once" "$(python3 -c 'import json, sys; a = json.load(open(sys.argv[1])); print(a["variant"], [x["kernel"] for x in a["history"]])' "$E/k114s-repair/applied-r2c.json")" "r1a ['r1a']"
+before=$(sum "$E"); out=$($R kernel r1a --esp-dir "$E" 2>&1)
+ok "once finished, kernel r1a says already and writes nothing" "$(grep -c 'already r1a' <<< "$out") $(sum "$E")" "1 $before"
+out=$($R kernel r1 --esp-dir "$E" 2>&1); has "and kernel r1 swaps back" "$out" "repair UKI on ESP:     r1; Limine repair entry: yes"
+mkswap; out=$(INTERRUPT_KERNEL_IMAGE=1 RF 1000000000 kernel r1a --esp-dir "$E" 2>&1)
+ok "kernel r1a stopped after removing the old image: no image, the menu and record still r1" \
+  "$? $(test -e "$repair"; echo $?) $(grep -c '^variant r1$' "$rec") $(grep -c 'trackpad fix B' "$E/limine.conf")" "86 1 1 1"
+before=$(sum "$E"); out=$($R default repair --esp-dir "$E" 2>&1)
+ok "there default repair refuses the missing image and writes nothing" "$(grep -c 'is not on the ESP, so the repair entry cannot start' <<< "$out") $(sum "$E")" "1 $before"
+out=$($R kernel r1a --esp-dir "$E" 2>&1); has "and kernel r1a finishes the swap" "$out" "repair UKI on ESP:     r1a; Limine repair entry: yes"
+ok "the record, menu and Linux-side files are then r1a's, with no staged copies left" \
+  "$(grep -c '^variant r1a$' "$rec") $(grep -c 'trackpad fix B' "$E/limine.conf") $(find "$E" -name '*.k114s-new' | wc -l) $(cd "$E/k114s-repair/r2c" && sha256sum -c --quiet SHA256SUMS; echo $?)" "1 0 0 0"
+out=$($R default repair --esp-dir "$E" 2>&1); has "and default repair then works" "$out" "Default boot entry changed"
+mkswap; out=$(INTERRUPT_KERNEL_RECORD=1 RF 1000000000 kernel r1a --esp-dir "$E" 2>&1)
+printf 'x' >> "$repair"; before=$(sum "$E")
+out=$($R default repair --esp-dir "$E" 2>&1)
+ok "default repair still refuses a changed image that is no known build" "$(grep -c "does not match the ESP's record" <<< "$out") $(sum "$E")" "1 $before"
+out=$($R kernel r1a --esp-dir "$E" 2>&1)
+ok "kernel r1a does not finish a swap over a changed image, and says why" "$(grep -c "not this bundle's build of it" <<< "$out") $(sum "$E")" "1 $before"
+for bad in "printf x >> $B/payload/k114s-ftab.bin" "printf 'not a PE' > $E/EFI/Linux/omarchy_linux-aurora.efi"; do
+  mkswap; out=$(INTERRUPT_KERNEL_RECORD=1 RF 1000000000 kernel r1a --esp-dir "$E" 2>&1); eval "$bad"; before=$(sum "$E")
+  out=$($R default repair --esp-dir "$E" 2>&1)
+  ok "default repair refuses with the record message when no known build can be made ($bad)" \
+    "$(grep -c "does not match the ESP's record; nothing written" <<< "$out") $(grep -c Traceback <<< "$out") $(sum "$E")" "1 0 $before"
+done
 
 # --- the tool the Mac has before this change (911d43e9, commit 364598e) does not find the promoted ESP ----------------
 if O=$(git -C "$H" show 364598e:macos/tools/k114s_repair.py 2>/dev/null); then
