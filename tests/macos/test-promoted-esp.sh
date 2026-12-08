@@ -437,6 +437,70 @@ ok "blank and comment lines after a later saved block still let restore move it"
 ok "and /Previous keeps exactly one path" \
   "$(awk '/^\/Previous/{p=1;next} /^\//{p=0} p&&/path:/' "$E/limine.conf" | wc -l)" 1
 
+# Issue #474 (1): the exact saved block after another entry, with its verified image: default repair refuses (the repair
+# entry is not first), so restore-repair moves it to entry 1 instead of pointing back at default repair.
+mkesp before
+sed -i '/^### .*added from macOS/i\/Previous\n  protocol: efi\n  path: boot():/EFI/Linux/previous.efi' "$E/limine.conf"
+before=$(sum "$E")
+out=$($R default repair --esp-dir "$E" 2>&1); has "a later verified repair entry: default repair refuses" "$out" "not the first menu entry"
+out=$($R restore-repair --check --esp-dir "$E" 2>&1)
+ok "a later verified repair entry: --check plans the move and writes nothing" \
+  "$? $(grep -c 'would make it entry 1' <<< "$out") $(sum "$E")" "0 1 $before"
+out=$($R restore-repair --esp-dir "$E" 2>&1)
+has "a later verified repair entry: restore-repair makes it entry 1" "$out" "Restored the repair entry as entry 1"
+ok "the repair entry is first, the default is 1 and the image is unchanged" \
+  "$(grep -m1 '^/' "$E/limine.conf")|$(def)|$(cmp -s "$rimg" "$repair"; echo $?)" "/Omarchy K114s repair r1 (trackpad fix B)|1|0"
+ok "the moved menu keeps /Previous with its one path" \
+  "$(awk '/^\/Previous/{p=1;next} /^\//{p=0} p&&/path:/' "$E/limine.conf" | wc -l)" 1
+out=$($R default repair --esp-dir "$E" 2>&1); has "default repair then works" "$out" "Default boot entry changed"
+mkesp before
+sed -i '/^### .*added from macOS/i\/Previous\n  protocol: efi\n  path: boot():/EFI/Linux/previous.efi' "$E/limine.conf"
+printf 'x' | dd of="$repair" conv=notrunc status=none; before=$(sum "$E")
+for mode in "" "--check"; do
+  out=$($R restore-repair $mode --esp-dir "$E" 2>&1)
+  ok "a later repair entry with a mismatched image still refuses and writes nothing ($mode)" \
+    "$? $(grep -c 'already named in limine.conf and does not match' <<< "$out") $(sum "$E")" "1 1 $before"
+done
+
+# Issue #474 (2): a restore interrupted after staging, then a menu edit, leaves limine.conf.k114s-restore for another menu.
+mkesp before; rm -- "$repair" </dev/null
+out=$(INTERRUPT_MENU=1 RF "$((REPAIR_RESERVE + 8192))" restore-repair --esp-dir "$E" 2>&1)
+out=$($R status --esp-dir "$E" 2>&1)
+has "status reports a leftover staged restore menu" "$out" "staged restore menu:   limine.conf.k114s-restore is left"
+out=$(RF 0 restore-repair --esp-dir "$E" 2>&1)
+ok "a matching staged menu is still reused, not removed as stale" \
+  "$? $(grep -c 'stale staged' <<< "$out") $(def) $(test -e "$E/limine.conf.k114s-restore"; echo $?)" "0 0 1 1"
+ok "status is silent once no staged restore menu is left" "$($R status --esp-dir "$E" 2>&1 | grep -c 'staged restore menu')" 0
+mkesp before; rm -- "$repair" </dev/null
+out=$(INTERRUPT_MENU=1 RF "$((REPAIR_RESERVE + 8192))" restore-repair --esp-dir "$E" 2>&1)
+sed -i 's/^timeout: 5$/timeout: 3/' "$E/limine.conf"; live=$(sha256sum < "$E/limine.conf"); before=$(sum "$E")
+out=$($R restore-repair --check --esp-dir "$E" 2>&1)
+ok "--check names the stale staged menu and writes nothing" "$(grep -c 'is stale' <<< "$out") $(sum "$E")" "1 $before"
+out=$($R restore-repair --esp-dir "$E" 2>&1)
+ok "restore-repair removes the stale staged menu and leaves limine.conf alone" \
+  "$(grep -c 'removed the stale staged restore menu' <<< "$out") $(test -e "$E/limine.conf.k114s-restore"; echo $?) $(sha256sum < "$E/limine.conf")" \
+  "1 1 $live"
+has "and still points to default repair for the intact first entry" "$out" "use  default repair"
+ok "status no longer reports it" "$($R status --esp-dir "$E" 2>&1 | grep -c 'staged restore menu')" 0
+mkesp before; printf 'another menu\n' > "$E/limine.conf.k114s-new"; before=$(sum "$E")
+out=$($R restore-repair --esp-dir "$E" 2>&1)
+ok "another writer's draft is never removed as a stale restore menu" "$(sum "$E") $(grep -c 'stale' <<< "$out")" "$before 0"
+
+# Issue #474 (3): lines split only at \n, as Limine and limine_entries split them. \x0c and \u2028 inside the repair entry's
+# comment are not line breaks: no child entry, no second path.
+for inside in '\x0c//child' '\u2028path: boot():/EFI/Linux/other.efi'; do
+  mkesp before
+  python3 -I -c 'import sys; p = sys.argv[1]; t = open(p, encoding="utf-8").read()
+title = "/Omarchy K114s repair r1 (trackpad fix B)\n"
+open(p, "w", encoding="utf-8").write(t.replace(title, title + "  comment: a" + sys.argv[2].encode().decode("unicode_escape") + "\n"))' \
+    "$E/limine.conf" "$inside"
+  has "a repair entry with '$inside' inside a line: status counts entries as before" \
+    "$($R status --esp-dir "$E" 2>&1)" "Omarchy/linux-k114s -> linux-k114s (entry 3)"
+  out=$($R default repair --esp-dir "$E" 2>&1)
+  ok "default repair reads the entry with '$inside' inside a line as limine_entries does" \
+    "$? $(grep -c 'Default boot entry changed' <<< "$out") $(def)" "0 1 1"
+done
+
 
 # the promoted ESP: the block cut the way P5a cuts it (k114s-lib.sh), then the hook's linux-aurora entry in front (P5b)
 bash -c '. "$1/linux/k114s-lib.sh"; limine_remove_entry_block "$2" EFI/Linux/omarchy_linux-aurora-k114s.efi' _ "$H/../.." "$W/conf.p2" > "$W/conf.p5"
