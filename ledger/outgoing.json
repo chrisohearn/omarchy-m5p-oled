@@ -87,8 +87,8 @@
       },
       "not_claimed": "hardware LED",
       "state": "submitted",
-      "read_back": "PR read back: state open, draft True, merged False (2026-11-25)",
-      "follow_up": "head result posted (row aura-515-hwrow-2026-11-25): PASS at fa1f89224cfc; stays draft until #362 and linux #2275 land",
+      "read_back": "PR read back: state open, draft True, merged False (2026-11-25); closed without merge 2026-11-29T23:30:16Z, head fa1f89224cfc (read back 2026-12-09)",
+      "follow_up": "none: PR closed 2026-11-29",
       "acknowledged": null,
       "maintainer_feedback": []
     },
@@ -227,8 +227,8 @@
       },
       "not_claimed": "booted at the PR head; macOS Touch ID after Linux enrolment",
       "state": "submitted",
-      "read_back": "PR read back: state open, draft True, merged False (2026-11-25); time is the force-push/draft event; reworked to DT-only after #2631 merged, force-pushed aee6ef0f9434 (lease on 2f5e9ebc2395), body updated, read back draft True (2026-11-26)",
-      "follow_up": "hardware row at the head: linux-2115-hwrow-2026-11-26; cold boot, enroll/match, deep sleep, macOS and second-Mac rows still open; watch for review",
+      "read_back": "PR read back: state open, draft True, merged False (2026-11-25); reworked to DT-only after #2631 merged, force-pushed aee6ef0f9434 (lease on 2f5e9ebc2395), body updated, read back draft True (2026-11-26); closed without merge 2026-12-05T01:02:19Z (read back 2026-12-09)",
+      "follow_up": "none: PR closed 2026-12-05",
       "acknowledged": null,
       "maintainer_feedback": []
     },
@@ -266,9 +266,9 @@
         "device_tree": "dts/t6050-k114s-r3d-camera.dts (b7efcc0d)"
       },
       "not_claimed": "a write below the floor on hardware; a DT user",
-      "state": "submitted",
-      "read_back": "PR read back: state open, draft True, merged False (2026-11-25); body Tested/Not yet updated after the head row, still draft (a device tree user open) (2026-11-26); body updated to name #3181 as the DT user, marked ready for review after the maintainer sweep, read back draft False (2026-11-26)",
-      "follow_up": "watch for review; #3181 carries the K114s DT user",
+      "state": "merged",
+      "read_back": "PR read back: state open, draft True, merged False (2026-11-25); body updated to name #3181 as the DT user, marked ready (2026-11-26); merged 2026-12-01T08:20:35Z as 21b53114db9f, final head 08ea507eb7a2 (read back 2026-12-09)",
+      "follow_up": "none: PR merged (#3181 carries the K114s DT user)",
       "acknowledged": null,
       "maintainer_feedback": []
     },
@@ -507,8 +507,8 @@
       },
       "not_claimed": "a second K114s; the K114s with #362 and #2275 instead of this row",
       "state": "submitted",
-      "read_back": "comment and PR body read back, author chrisohearn (2026-11-25)",
-      "follow_up": "stays draft until #362 and linux #2275 land",
+      "read_back": "comment and PR body read back, author chrisohearn (2026-11-25); PR closed 2026-11-29T23:30:16Z (read back 2026-12-09)",
+      "follow_up": "none: PR closed 2026-11-29",
       "acknowledged": null,
       "maintainer_feedback": []
     },
@@ -570,8 +570,8 @@
       },
       "not_claimed": "a write of 0; presented luminance below the floor; suspend with the floor; a device tree user upstream; a second K114s",
       "state": "submitted",
-      "read_back": "comment read back, author chrisohearn; PR still draft, head unchanged (2026-11-26)",
-      "follow_up": "stays draft until a device tree user lands",
+      "read_back": "comment read back, author chrisohearn (2026-11-26); PR merged 2026-12-01T08:20:35Z as 21b53114db9f (read back 2026-12-09)",
+      "follow_up": "none: PR merged",
       "acknowledged": null,
       "maintainer_feedback": []
     },
@@ -591,8 +591,8 @@
       },
       "not_claimed": "a boot at this head with the display hand-off; a write of 0; luminance at the floor; suspend",
       "state": "submitted",
-      "read_back": "PR read back: draft True, 4 commits, head 1b7a3bec5ba7, author chrisohearn (2026-11-26)",
-      "follow_up": "rebase when #2009 or #3105 changes; attended boot at the head once the display hand-off is available",
+      "read_back": "PR forward-merged onto aurora-silicon/linux main c5ae4a8583a9 as acd4229d3126132215093901898d26dcc929178b (#issuecomment-7538736852); draft True, MERGEABLE (2026-12-09)",
+      "follow_up": "sole open draft PR; attended boot at acd4229d3126 during an owner-at-Mac window",
       "acknowledged": null,
       "maintainer_feedback": []
     },
@@ -612,8 +612,8 @@
       },
       "not_claimed": "any test of #2009 yet",
       "state": "submitted",
-      "read_back": "comment read back, author chrisohearn (2026-11-26)",
-      "follow_up": "watch for the author's reply; boot #2009's head when asked",
+      "read_back": "comment read back, author chrisohearn (2026-11-26); PR merged 2026-12-05T06:16:14Z as 006af500890e (read back 2026-12-09)",
+      "follow_up": "none: PR merged (#3181 forward-merged onto main)",
       "acknowledged": null,
       "maintainer_feedback": []
     },
@@ -632,8 +632,8 @@
       },
       "not_claimed": "a cold boot; fresh enrollment, match and wrong-finger rejection; deep sleeps; macOS Touch ID and unlock after a Linux enrollment; a second T6050 Mac",
       "state": "submitted",
-      "read_back": "comment read back, author chrisohearn, 1993 chars; PR draft True, head unchanged (2026-11-26)",
-      "follow_up": "watch for review; the trial tree has no Wi-Fi node, so the boot had no network and the owner rebooted it back to Main",
+      "read_back": "comment read back, author chrisohearn, 1993 chars (2026-11-26); PR closed 2026-12-05T01:02:19Z (read back 2026-12-09)",
+      "follow_up": "none: PR closed 2026-12-05",
       "acknowledged": null,
       "maintainer_feedback": []
     }
