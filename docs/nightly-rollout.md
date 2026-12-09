@@ -22,9 +22,8 @@ changes, change this file through a PR.
   night, and say so in the report.
 - **After every boot:** check that `tailscale serve status --json` shows 443 `/` proxying to `http://127.0.0.1:3773`,
   read-only, for the factory coordinator 3. If it doesn't, message that thread and don't fix it.
-- **Review gates are not optional.** Each new or changed kit gets a fresh, independent read-only review (Opus, high).
-  Each PR gets the hosted Codex review, or the fallback reviewer from AGENTS.md. Fix P0 and P1 findings and delta-check
-  them. P2 and P3 findings become issues.
+- **Keep runs fast and lean.** Merge ready repo PRs on green CI alone (no separate AI review gates, no SQLite ledger row,
+  and no Jarvis routing; global rules in `home-repo#499`). Hardware and package safety gates stay strict.
 - Use `mktemp` for temp files. Keep anything needed after a reboot in `~/k114s-build` or `~/.local/state`; the scratchpad
   is wiped on reboot.
 
@@ -45,8 +44,13 @@ Bluetooth SCO/headset support) and `linux-k114s 7.3.0.r3g-1` is Backup; r3f is r
 Since 2026-11-30 (evening): `linux-k114s-r3b 7.3.0.r3h-1` is Main (aurora-silicon/linux `main` `f3fd30f44208`, which
 contains #3458 and #3461, plus `patches/linux/r3h.series`; [r3h-kernel.md](r3h-kernel.md)) and `linux-k114s
 7.3.0.r3g.pr3461-1` is Backup; r3g is retired. The one-shot Backup trial and the promotion each passed all 26 probes
-against the r3g.pr3461 baseline. P9 pins both slots. The kits `~/.local/state/k114s-recovery/owner-session-r3h` and
-`owner-session-r3h-promotion` keep the previous slot pair and P9 for rollback.
+against the r3g.pr3461 baseline. P9 pins both slots. The configured Stage 2 is `m1n1/boot-ctxr.bin` (`f31a9b27`,
+Aura v1.0.0b18). The kits `~/.local/state/k114s-recovery/owner-session-r3h` and `owner-session-r3h-promotion` keep
+the previous slot pair and P9 for rollback.
+
+Next staged candidate (`2026-12-09`): `linux-k114s 7.3.0.r3j-1` (aurora-silicon/linux `main` `c5ae4a8583a9` plus
+`patches/linux/r3j.series`; [r3j-kernel.md](r3j-kernel.md)) is staged unarmed in
+`~/.local/state/k114s-recovery/owner-session-r3j` for the Backup slot beside Main `r3h`.
 
 **Gate for every kernel candidate after r3g.pr3461** (r3h and later): do not trial or promote a candidate unless its
 tree contains aurora-silicon/linux #3458 and #3461, either as carried patches or because its `main` base already has
@@ -78,10 +82,9 @@ print the unfiltered output, which includes the controller address (see docs/r3-
    end of the package step. Then check:
    - Verify that `checkupdates` lists no packages after `omarchy update -y`. Record the UTC timestamp and result. This records the package state at that time.
    - If a later `checkupdates` run lists packages, record its timestamp and list separately. It does not turn the earlier empty result into a failure. Run the package step again in the next nightly window.
-   - count the boots since the local Plymouth went on with no `plymouth-start` core dump, and close #262 at six in a row
-     ([Plymouth on K114s](plymouth-k114s.md#closing-262));
+   - `#262` is closed after passing Plymouth boot checks; still confirm `coredumpctl list | grep -i plymouth` shows no new dumps;
    - run `linux/plymouth-k114s-status` and rebuild the local Plymouth package when Arch Linux ARM ships a newer release, per [Plymouth on K114s](plymouth-k114s.md) (a `plymouth` line in the pre-update `checkupdates` means the update will replace the local build; record it in the report);
-   - `sudo -n /usr/local/lib/omarchy-k114s/omarchy-patches-apply` shows all patches in place, or refresh any that
+   - `sudo -n /usr/local/lib/omarchy-k114s/omarchy-patches-apply` shows active patches in place (or superseded cutouts already skipped by `k114s-edge-update-check`), or refresh any that
      don't fit, as PR #248 did;
    - the speaker gate passes and `systemctl --failed` is empty;
    - `/lib/firmware/apple/isp_2226_02XX.dat` is present. If it is gone, re-carve it as `docs/r3-camera.md` describes.
@@ -101,7 +104,7 @@ print the unfiltered output, which includes the controller address (see docs/r3-
      `linux-k114s-r3b` is not Main);
    - add the PKGBUILD and `check-package.sh` cases, then run `validate-config.py`, the QEMU smoke test and
      `check-package.sh` against both other kernels;
-   - open a PR, and merge it after the hosted review.
+   - open a PR, and merge it on green CI alone.
 4. **Mesa** (when relevant). Build `mesa-aurora` and `vulkan-aurora` at the new `aurora-wip`, as the
    `~/k114s-build/build/mesa-*` builds did. `meson test` must show 0 failures.
 5. **Loader** (when Aura has relevant changes and `main` builds as an ESP Stage 2; aura#509 and #511). Build Aura `main`
@@ -118,7 +121,8 @@ print the unfiltered output, which includes the controller address (see docs/r3-
    - `owner-session-macboot-adopt` and `owner-session-aura-b17-adopt` for promoting an `omarchy-mac-boot` or Stage 2
      update from an earlier trial's evidence (re-evaluated, then promoted with automatic rollback).
 
-   Update every hash, version and slot name. Each kit gets a fresh independent review before use.
+   Update every hash, version and slot name. Verify every kit offline (`sha256sum -c`, `pacman-key --verify` where
+   signed, `check-package.sh`, `validate-config.py`, and QEMU smoke for kernels) before staging or arming.
 7. **Trials, one at a time.** After each boot, run the kit's check. Promote only on PASS. Record any failing
    gates, file an issue, and leave the promoted state as it was.
    The panel mode (height, notch shown or hidden) follows upstream's default and is recorded as INFO only: it never
@@ -129,13 +133,13 @@ print the unfiltered output, which includes the controller address (see docs/r3-
       the next start. The K114s trial watchdog did not arm in the observed test, so the owner may have to hold
       the power button and start again. [Observed Stage 2 trial](r3d-stage2.md)
 8. **One upstream PR head per night** (owner's decision, 2026-11-25: "Fold into nightly"). Our draft upstream PRs need a
-   hardware result from a boot of their exact head before they leave draft. They are the `ledger/outgoing.json` rows
-   with these ids, while no `kind: "hardware result (PR head)"` row for that PR's current head is recorded (a posted
-   report stays `submitted`; a new head needs a new row): `linux-k114s-nvram-2026-11-25` (#3103),
-   `linux-k114-macaudio-jack-2026-11-25` (#3104), `linux-k114s-brightness-floor-2026-11-25` (#3105),
-   `linux-2115-sep-dt-rework-2026-11-25` (#2115), `aura-k114s-camera-row-2026-11-25` (aura#515) and
-   `linux-k114s-min-brightness-2026-11-26` (#3181, stacked on #2009 and #3105: it waits until a display hand-off lets
-   its exact head drive the panel, and is rebased when #2009 or #3105 changes).
+   hardware result from a boot of their exact head before they leave draft. As of 2026-12-09: `linux-k114s-nvram-2026-11-25`
+   (#3103), `linux-k114-macaudio-jack-2026-11-25` (#3104), `linux-k114s-brightness-floor-2026-11-25` (#3105, merged
+   2026-12-01), #2009 (merged 2026-12-05), and #2285 (merged 2026-12-07) are merged; `linux-2115-sep-dt-rework-2026-11-25`
+   (#2115, closed 2026-12-05) and `aura-k114s-camera-row-2026-11-25` (aura#515, closed 2026-11-29) are closed. The sole
+   remaining open draft PR awaiting an attended hardware result is `linux-k114s-min-brightness-2026-11-26`
+   ([aurora-silicon/linux#3181](https://github.com/aurora-silicon/linux/pull/3181), forward-merged onto `main` at
+   `acd4229d3126`).
 
    **The nightly run prepares; the boot is attended.** A PR head that hangs before userspace is not recovered by the
    Limine one-shot or `aura-try` alone: someone has to hold the power button (the loader's trial watchdog does not arm
@@ -162,17 +166,17 @@ print the unfiltered output, which includes the controller address (see docs/r3-
      Backup pin before any other boot. A PR-head build never stays installed past its window.
    - run the checks that PR's text says are open (its "Not yet" list) and the kit's usual gates;
    - post the result on the PR as a hardware row for that head SHA, following the destination's rules (no AI
-     attribution in aurora-silicon repos), after an independent review of the draft. Mark the PR ready only when the
-     row covers everything its "Not yet" list asked for;
-   - record the post in `ledger/outgoing.json`. Linux#2115 waits until #2631 merges.
+     attribution in aurora-silicon repos). Mark the PR ready only when the row covers everything its "Not yet" list asked
+     for;
+   - record the post in `ledger/outgoing.json`.
 
-   The speakers stay off for #3104: its head has no speaker path, and the speaker gate runs before and after as usual.
+   The speakers stay off for every kernel/DT trial, and `speaker-readiness.sh` runs before and after as usual.
 9. **Docs.** Update the status lines of the docs that changed (kernel, Stage 2, camera, matrix rows) through a docs PR.
-10. **Report** in the morning to the owner's K114s thread and to Jarvis's inbox. List what was promoted, what was tried
-   and failed (with the failing gates), what was skipped and why, what is new upstream, and anything that needs the
-   owner.
-11. **Verify and close.** A fresh GPT-6.2 Sol (xhigh) verifier checks the night's done-checks against the live Mac. Record
-    the result on the run's ledger row (`k114s/nightly-<date>`).
+10. **Report** in the morning to **T3 Ops inbox** (`omarchy-pc`) and the **K114s bring-up thread**. List concisely what
+    was promoted or staged, what was tried and failed (with the failing gates), what was skipped and why, what is new
+    upstream, and anything that needs the owner.
+11. **Verify and settle.** Run final live hardware/unit safety checks (`speaker-readiness.sh`, `p9.sh`, `systemctl --failed`,
+    `systemctl --user --failed`, filtered `k114s-boot status`) and settle this thread when done (`t3_thread_organize` `settle`).
 
 ## Way back
 
