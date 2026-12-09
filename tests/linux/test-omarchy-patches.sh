@@ -681,14 +681,13 @@ if [ -n "${2:-}" ]; then
   [ -d "$2/shell" ] && cp -a "$2/shell" "$O/usr/share/omarchy/shell"
   [ -d "$2/default/splash" ] && cp -a "$2/default" "$O/usr/share/omarchy/default"
   shipped "$O"
-  # Patches to omarchy-mac's files (0003, 0004) have no counterpart in an omacom/omarchy tree.
+  # Patches to omarchy-mac's files (0004) have no counterpart in an omacom/omarchy tree.
   R=$BASE/real; mkdir -p "$R"; real_count=0
   for p in "$P"/*.patch; do
     n=$(basename "$p"); mac_missing=""; unexpected=""
     while read -r f; do
       [ -f "$O/usr/$f" ] && continue
       case "$n:$f" in
-        0003-omarchy-mac-k114s-display-cutout.patch:share/omarchy-platform/display-cutouts.json|\
         0004-omarchy-mac-k-board-audio-names.patch:share/omarchy-platform/audio.json|\
         0004-omarchy-mac-k-board-audio-names.patch:bin/omarchy-audio-asahi-mic-map|\
         0004-omarchy-mac-k-board-audio-names.patch:share/pipewire/pipewire.conf.d/asahi-device-names.conf|\

@@ -26,7 +26,7 @@ check_patches() {
     local candidates=() files=()
     for path in "$repo"/patches/omarchy/*.patch; do
         case "$package:${path##*/}" in
-            *:0003-*|*:0004-*) continue ;; # held omarchy-mac
+            *:0004-*) continue ;; # held or pinned omarchy-mac (0003 retired in omarchy-mac 0.2.13-1+)
             omarchy-settings-dev:0008-*) ;;
             omarchy-dev:0008-*|omarchy-settings-dev:*) continue ;;
         esac

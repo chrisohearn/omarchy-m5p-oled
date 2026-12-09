@@ -42,6 +42,7 @@ grep -q 'apple,k114-macaudio' "$here"/patches/linux/sound/0004-*.patch && grep -
 inst="$A/install-audio.sh"
 grep -qF "|/usr/share/alsa/ucm2/conf.d/macaudio/$model.conf" "$inst" && ok "names: the jack profile is installed under the card's name" || no "names: no UCM file named '$model.conf' in the installer"
 grep -qF "|/usr/share/alsa/ucm2/conf.d/aop_audio/$mic_long.conf" "$inst" && ok "names: the microphone profile is installed under the card's long name" || no "names: no UCM file named '$mic_long.conf' in the installer"
+grep -qF "|/usr/share/alsa/ucm2/conf.d/aop_audio/$kind Microphones.conf" "$inst" && ok "names: the #5132 microphone profile is installed under '$kind Microphones.conf'" || no "names: no UCM file named '$kind Microphones.conf' in the installer"
 
 # --- 2. WirePlumber rules ---------------------------------------------------------------------------------
 wp="$A/wireplumber/82-k114-audio.conf"
@@ -59,13 +60,14 @@ pro = [r for r in rules if acts(r).get("api.acp.disable-pro-audio") is True]
 check("wireplumber: no pro-audio profile on the card named '%s'" % model,
       len(pro) == 1 and pro[0]["matches"] == [{"device.name": "~alsa_card.*", "api.alsa.card.name": model}])
 off = [m for r in rules if acts(r).get("node.disabled") is True for m in r["matches"]]
-want = [{"api.alsa.path": "hw:%s,%d" % (card, n)} for n in (1, 2)] + [{"alsa.id": card, "alsa.device": n} for n in (1, 2)]
-check("wireplumber: PCM 1 and PCM 2 of %s never become nodes (by path and by card id)" % card, all(w in off for w in want))
+card_std_mic = (micid[:-4] if micid.endswith("HPAI") else micid) + "Mic"
+want = [{"api.alsa.path": "hw:%s,%d" % (card, n)} for n in (1, 2)] + [{"alsa.id": card, "alsa.device": n} for n in (1, 2)] + [{"api.alsa.path": "hw:%s,1" % card_std_mic}, {"alsa.id": card_std_mic, "alsa.device": 1}]
+check("wireplumber: PCM 1/2 of %s and PCM 1 (lpai) of %s never become nodes" % (card, card_std_mic), all(w in off for w in want))
 raw = [r for r in rules if acts(r).get("node.name")]
-check("wireplumber: the raw array hw:%s,0 is renamed" % micid,
-      len(raw) == 1 and raw[0]["matches"] == [{"api.alsa.path": "hw:%s,0" % micid}])
-check("wireplumber: one filter only, on the microphone array",
-      len(dsp) == 1 and dsp[0]["matches"] == [{"api.alsa.path": "hw:%s,0" % micid}]
+check("wireplumber: the raw array hw:%s,0 and hw:%s,0 are renamed" % (micid, card_std_mic),
+      len(raw) == 1 and raw[0]["matches"] == [{"api.alsa.path": "hw:%s,0" % micid}, {"api.alsa.path": "hw:%s,0" % card_std_mic}])
+check("wireplumber: one filter only, matching both microphone array card names",
+      len(dsp) == 1 and dsp[0]["matches"] == [{"api.alsa.path": "hw:%s,0" % micid}, {"api.alsa.path": "hw:%s,0" % card_std_mic}]
       and dsp[0]["actions"]["create-filter"].get("hide-parent") is True)
 check("wireplumber: no rule names a property other than the six expected",
       {k for r in rules for k in acts(r)} == {"node.name", "node.description", "node.nick", "api.acp.disable-pro-audio", "node.disabled", "session.suspend-timeout-seconds"})
@@ -251,6 +253,16 @@ mkdir -p "$r/usr/lib/systemd/user"; : > "$r/usr/lib/systemd/user/speakerguardd-v
 mkdir -p "$r/etc/systemd/user/speakerguardd-v2-graph.service.d"; cp "$A/systemd/99-k114s-speaker-guard.conf" "$r/etc/systemd/user/speakerguardd-v2-graph.service.d/"
 [ "$(rc_of bash "$SR" --root "$r")" = 0 ] && ok "readiness: the guarded v2 user unit does not trip" || no "readiness: guarded user unit tripped"
 
+r_gp=$(tree t_gp); mkdir -p "$r_gp/usr/share/speakerguardd"
+cat > "$r_gp/usr/share/speakerguardd/gate.json" <<'JSON'
+{"units_at_parity":["spp3","lsm2","atsp","lsid"],"playback_covers":["loud-step","thermal-ramp"],"playback_rows":{"AID49":[{"covers":["loud-step","thermal-ramp"]}]}}
+JSON
+cat > "$r_gp/usr/share/speakerguardd/parity.json" <<'JSON'
+{"releases":[{"build":"26B8125","reference":"Archived macOS 26B8125 reference"}]}
+JSON
+rc=0; bash "$SR" --root "$r_gp" > "$W/sr_gp.out" 2>&1 || rc=$?
+[ "$rc" = 0 ] && grep -q 'gate.json records protected playback rows for AID49' "$W/sr_gp.out" && grep -q 'parity.json carries a macOS 27.2/26B voicing attestation' "$W/sr_gp.out" && ok "readiness: recognizes 26B parity and AID49 playback rows in gate.json" || { no "readiness: gate/parity 26B check (exit $rc)"; cat "$W/sr_gp.out"; }
+
 # the readiness report and the user manager (a fake systemctl: --user show works, cat prints a merged unit)
 r=$(tree t11); mkdir -p "$r/etc/systemd/user/wireplumber.service.d" "$r/usr/lib/systemd/user"
 : > "$r/etc/systemd/user/wireplumber.service.d/99-k114s-stage-a-tree.conf"; : > "$r/usr/lib/systemd/user/speakerguardd-v2-graph.service"
@@ -360,7 +372,8 @@ rm "$I/usr/share/alsa/ucm2/conf.d/macaudio/cs42l84/HiFi-jack.conf"
   ok "install: a reinstall is refused when the jack verb disappears" || no "install: missing jack verb did not refuse reinstall"
 [ "$(rc_of inst --undo)" = 0 ] && cmp -s "$W/original-jack" "$I/$jack_path" &&
   [ ! -e "$I/$jack_path.k114s-orig" ] && ok "install: --undo restores the pre-existing jack profile" || no "install: --undo lost the original jack profile"
-[ ! -e "$I/usr/share/alsa/ucm2/conf.d/aop_audio/k114/HiFi.conf" ] &&
+[ ! -e "$I/usr/share/alsa/ucm2/conf.d/aop_audio/MacBook Pro Microphones.conf" ] &&
+  [ ! -e "$I/usr/share/alsa/ucm2/conf.d/aop_audio/k114/HiFi.conf" ] &&
   [ ! -e "$I/etc/wireplumber/wireplumber.conf.d/82-k114-audio.conf" ] &&
   [ ! -e "$I/usr/local/share/omarchy-k114s/audio/mic.json" ] &&
   ok "install: --undo after refused reinstall removes the files created by the successful install" || no "install: --undo left files created by the successful install"

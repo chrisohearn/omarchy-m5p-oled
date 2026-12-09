@@ -1,8 +1,9 @@
 #!/bin/bash
-# Replica tests for the omarchy-mac overlay (patches/omarchy/0003 and 0004): the display cutout, the
-# microphone mapper and audio.json, the device names, the no-suspend rule and the headset-mic rule,
-# against the K114s names this repository's own files produce. Nothing here is hardware proof, nothing is
-# installed, and no root is needed: the packaged files are copied from the running system into a fake root.
+# Replica tests for the omarchy-mac overlay (patches/omarchy/0004): the microphone mapper and
+# audio.json, the device names, the no-suspend rule and the headset-mic rule, plus verification of
+# upstream display-cutouts.json against the K114s names this repository's own files produce. Nothing
+# here is hardware proof, nothing is installed, and no root is needed: the packaged files are copied
+# from the running system into a fake root.
 #
 #   bash tests/test-platform-data.sh            # reads /usr (omarchy-mac, omarchy-dev, alsa-ucm-conf-aurora)
 #   K114S_PD_ROOT=/some/root bash tests/test-platform-data.sh
@@ -18,9 +19,10 @@ no() { echo "FAIL $1"; fail=$((fail+1)); }
 sk() { echo "skip $1"; skip=$((skip+1)); }
 is() { if [ "$2" = "$3" ]; then ok "$1"; else no "$1: got '$2', want '$3'"; fi; }
 
-F=(share/omarchy-platform/display-cutouts.json share/omarchy-platform/audio.json bin/omarchy-audio-asahi-mic-map
+F=(share/omarchy-platform/audio.json bin/omarchy-audio-asahi-mic-map
    share/pipewire/pipewire.conf.d/asahi-device-names.conf share/wireplumber/wireplumber.conf.d/asahi-audio-no-suspend.conf)
-for f in "${F[@]}"; do
+CUTOUTS=share/omarchy-platform/display-cutouts.json
+for f in "${F[@]}" "$CUTOUTS"; do
   [ -f "$R/usr/$f" ] || { sk "the omarchy-mac file /usr/$f is not on this system: nothing to patch"; echo "platform-data tests: $pass passed, $fail failed, $skip skipped"; exit 0; }
 done
 command -v patch >/dev/null || { sk "GNU patch is not installed"; echo "platform-data tests: $pass passed, $fail failed, $skip skipped"; exit 0; }
@@ -36,13 +38,13 @@ mkroot() { # NAME: a fake root holding the packaged files and omarchy-mac's data
   echo "$r"
 }
 orig=$(mkroot orig); root=$(mkroot patched)
-mkdir -p "$W/src"; cp "$here"/patches/omarchy/0003-*.patch "$here"/patches/omarchy/0004-*.patch "$W/src/"
+mkdir -p "$W/src"; cp "$here"/patches/omarchy/0004-*.patch "$W/src/"
 out=$(K114S_ROOT=$root K114S_OMARCHY_PATCHES_SRC=$W/src bash "$here/linux/omarchy-patches-install" 2>&1) && rc=0 || rc=$?
-is "overlay: the installer accepts both patches as changes to omarchy-mac's files (0003 and 0004)" "$rc:$(grep -c ': applied' <<<"$out")" "0:2"
+is "overlay: the installer accepts patch 0004 as a change to omarchy-mac's files" "$rc:$(grep -c ': applied' <<<"$out")" "0:1"
 [ "$rc" = 0 ] || { echo "$out" | sed 's/^/     /'; echo "platform-data tests: $pass passed, $fail failed, $skip skipped"; exit 1; }
 is "overlay: no .orig or .rej left behind" "$(find "$root/usr" \( -name '*.orig' -o -name '*.rej' \) | wc -l | tr -d ' ')" 0
 out=$(K114S_ROOT=$root bash "$root/usr/local/lib/omarchy-k114s/omarchy-patches-apply" 2>&1)
-is "overlay: a second run finds both in place" "$(grep -c 'in place' <<<"$out")" 2
+is "overlay: a second run finds patch 0004 in place" "$(grep -c 'in place' <<<"$out")" 1
 K114S_ROOT=$root K114S_OMARCHY_PATCHES_SRC=$W/src bash "$here/linux/omarchy-patches-install" --undo >/dev/null 2>&1 || true
 is "overlay: --undo gives back the packaged files byte for byte" \
   "$(cd "$root/usr" && sha256sum "${F[@]}" | cut -c1-64 | tr '\n' ' ')" "$(cd "$orig/usr" && sha256sum "${F[@]}" | cut -c1-64 | tr '\n' ' ')"
@@ -58,23 +60,18 @@ mic_cap=$(sed -n 's/.*"node.name": *"\(audio_effect[^"]*\)".*/\1/p' "$here/linux
 [ "$card_id" = AppleK114 ] && [ "$mic_dsp" = effect_output.k114-mic ] && [ "$mic_cap" = audio_effect.k114-mic ] &&
   ok "names: card $card_id, filter nodes $mic_dsp and $mic_cap (from dts/ and linux/audio/share/mic.json)" || no "names: got '$card_id' '$mic_dsp' '$mic_cap'"
 
-# --- 2. the display cutout (the shell's own BarModel.js, when it is installed) ----------------------------------
+# --- 2. the upstream display cutout (the shell's own BarModel.js, when it is installed) -------------------------
 bm=$R/usr/share/omarchy/shell/plugins/bar/BarModel.js
 if [ -f "$bm" ] && command -v node >/dev/null; then
   cat > "$W/bar.js" <<'EOF'
 const B = require(process.argv[2]), fs = require("fs");
-const load = f => B.parseCutouts(fs.readFileSync(f, "utf8"));
-const [o, p] = [load(process.argv[3]), load(process.argv[4])];
+const p = B.parseCutouts(fs.readFileSync(process.argv[3], "utf8"));
 const floor = (c, w, h, scale, mode, cal, name) => B.notchFloor(c, "top", name || "eDP-1", w / scale, h / scale, scale, mode, cal || 0);
 const k114 = { width: 3024, height: 1986, transform: 0 };
 const out = [];
-out.push(["without the entry the K114s mode has no floor", floor(o, 3024, 1986, 2, k114) === 0]);
-out.push(["with it, the floor is 48 logical px at scale 2 (96 rows)", floor(p, 3024, 1986, 2, k114) === 48]);
-out.push(["the booted simpledrm framebuffer is named Unknown-1, which the eDP entry does not reach (the patched eDP lines alone)", floor(p.filter(e => e.connector === "eDP"), 3024, 1986, 2, k114, 0, "Unknown-1") === 0]);
-out.push(["with the local Unknown-1 line the framebuffer gets the same 48 logical px floor", floor(p, 3024, 1986, 2, k114, 0, "Unknown-1") === 48]);
-out.push(["with it, before Hyprland reports a mode (logical size times Qt's ratio)", floor(p, 3024, 1986, 2, null) === 48]);
-out.push(["a calibrated [bar] notch-height replaces the derived one on a matching panel", floor(p, 3024, 1986, 2, k114, 44) === 44]);
-out.push(["a calibrated notch-height alone does NOT make a floor: no matching entry, no floor (shell.toml is no workaround)", floor(o, 3024, 1986, 2, k114, 44) === 0]);
+out.push(["upstream display-cutouts.json gives the K114s mode a 48 logical px floor at scale 2 (96 rows)", floor(p, 3024, 1986, 2, k114) === 48]);
+out.push(["before Hyprland reports a mode (logical size times Qt's ratio)", floor(p, 3024, 1986, 2, null) === 48]);
+out.push(["a calibrated [bar] notch-height replaces the derived one on the matching eDP panel", floor(p, 3024, 1986, 2, k114, 44) === 44]);
 out.push(["the 14-inch M1 entry is untouched (3024x1964: 32 logical px)", floor(p, 3024, 1964, 2, { width: 3024, height: 1964, transform: 0 }) === 32]);
 out.push(["a mode with the notch hidden (3024x1890, a guess) matches no entry: no floor", floor(p, 3024, 1890, 2, { width: 3024, height: 1890, transform: 0 }) === 0]);
 out.push(["an external monitor on DP-1 never gets the floor", B.notchFloor(p, "top", "DP-1", 1512, 993, 2, k114, 0) === 0]);
@@ -82,11 +79,11 @@ out.push(["a rotated panel has no floor at the top", floor(p, 3024, 1986, 2, { w
 for (const [what, good] of out) console.log((good ? "ok   " : "FAIL ") + "display: " + what);
 EOF
   while IFS= read -r l; do case "$l" in ok\ *) ok "${l#ok   }" ;; FAIL\ *) no "${l#FAIL }" ;; esac; done \
-    < <(node "$W/bar.js" "$bm" "$O/share/omarchy-platform/display-cutouts.json" "$P/share/omarchy-platform/display-cutouts.json" 2>&1 || echo "FAIL display: the test script failed")
+    < <(node "$W/bar.js" "$bm" "$R/usr/$CUTOUTS" 2>&1 || echo "FAIL display: the test script failed")
 else
   sk "display: node or the shell's BarModel.js is not available here"
 fi
-python3 -I - "$P/share/omarchy-platform/display-cutouts.json" <<'EOF' && ok "display: the cutout file is valid JSON and every entry has a top below its height" || no "display: the cutout file is malformed"
+python3 -I - "$R/usr/$CUTOUTS" <<'EOF' && ok "display: the cutout file is valid JSON and every entry has a top below its height" || no "display: the cutout file is malformed"
 import json, sys
 for e in json.load(open(sys.argv[1]))["panels"]:
     assert e["connector"] and 0 < e["top"] < e["height"], e

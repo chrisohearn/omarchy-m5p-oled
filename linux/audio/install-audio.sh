@@ -19,7 +19,8 @@
 # The guard (3 and 4) is installed on every run, first, even when the run then refuses; --undo keeps it.
 #   1. ALSA UCM profiles for the two cards the kernel creates:
 #        /usr/share/alsa/ucm2/conf.d/macaudio/MacBook Pro K114.conf                              (jack)
-#        /usr/share/alsa/ucm2/conf.d/aop_audio/MacBook Pro K114 High-Power Audio Interface.conf  (microphones)
+#        /usr/share/alsa/ucm2/conf.d/aop_audio/MacBook Pro K114 High-Power Audio Interface.conf  (microphones, HPAI)
+#        /usr/share/alsa/ucm2/conf.d/aop_audio/MacBook Pro Microphones.conf                       (microphones, #5132)
 #        /usr/share/alsa/ucm2/conf.d/aop_audio/k114/HiFi.conf
 #   2. WirePlumber rules and the microphone's mono filter graph:
 #        /etc/wireplumber/wireplumber.conf.d/82-k114-audio.conf
@@ -74,6 +75,7 @@ pairs() {
   cat <<EOF
 ucm2/macaudio-k114.conf|/usr/share/alsa/ucm2/conf.d/macaudio/MacBook Pro K114.conf|0644
 ucm2/aop_audio-k114-hpai.conf|/usr/share/alsa/ucm2/conf.d/aop_audio/MacBook Pro K114 High-Power Audio Interface.conf|0644
+ucm2/aop_audio-k114-mic.conf|/usr/share/alsa/ucm2/conf.d/aop_audio/MacBook Pro Microphones.conf|0644
 ucm2/aop_audio-k114-HiFi.conf|/usr/share/alsa/ucm2/conf.d/aop_audio/k114/HiFi.conf|0644
 wireplumber/82-k114-audio.conf|/etc/wireplumber/wireplumber.conf.d/82-k114-audio.conf|0644
 $MICSRC|/usr/local/share/omarchy-k114s/audio/mic.json|0644

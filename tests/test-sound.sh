@@ -132,18 +132,20 @@ sys=/usr/share/alsa/ucm2
 if command -v alsaucm >/dev/null && [ -f "$sys/conf.d/macaudio/cs42l84/HiFi-jack.conf" ] && [ -f "$sys/conf.d/aop_audio/3chan/HiFi.conf" ]; then
   # alsaucm opens a name that is no card as ucm2/NAME/NAME.conf. Such a name has no ${CardId}, so the
   # staged copies of the verbs get a literal card in its place; everything else is the installed text.
-  U="$W/ucm2"; mkdir -p "$U/k114jack" "$U/k114mic" "$U/conf.d/macaudio/cs42l84" "$U/conf.d/aop_audio/k114"
+  U="$W/ucm2"; mkdir -p "$U/k114jack" "$U/k114mic" "$U/k114stdmic" "$U/conf.d/macaudio/cs42l84" "$U/conf.d/aop_audio/k114"
   for d in "$sys"/*; do [ "$(basename "$d")" = conf.d ] || ln -s "$d" "$U/"; done
   sed 's/\${CardId}/K114/g' "$sys/conf.d/macaudio/cs42l84/HiFi-jack.conf" > "$U/conf.d/macaudio/cs42l84/HiFi-jack.conf"
   sed 's/\${CardId}/K114/g' "$here/linux/audio/ucm2/aop_audio-k114-HiFi.conf" > "$U/conf.d/aop_audio/k114/HiFi.conf"
   cp "$here/linux/audio/ucm2/macaudio-k114.conf" "$U/k114jack/k114jack.conf"
   cp "$here/linux/audio/ucm2/aop_audio-k114-hpai.conf" "$U/k114mic/k114mic.conf"
+  cp "$here/linux/audio/ucm2/aop_audio-k114-mic.conf" "$U/k114stdmic/k114stdmic.conf"
   ucm() { ALSA_CONFIG_UCM2="$U" alsaucm -c "$1" list "_devices/HiFi"; }
   expect "ucm: the K114 jack profile parses" ucm k114jack
   ALSA_CONFIG_UCM2="$U" alsaucm -c k114jack list _devices/HiFi 2>/dev/null > "$W/devs" || true
   grep -q Headphones "$W/devs" && grep -q Headset "$W/devs" && ! grep -qi speaker "$W/devs" &&
     ok "ucm: the jack profile offers Headphones and Headset and no Speaker device" || { no "ucm: jack devices"; cat "$W/devs"; }
   expect "ucm: the K114 microphone profile parses" ucm k114mic
+  expect "ucm: the #5132 standard microphone profile parses" ucm k114stdmic
 else
   echo "skip ucm: alsaucm or alsa-ucm-conf-aurora is not installed here"
 fi

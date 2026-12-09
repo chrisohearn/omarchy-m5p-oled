@@ -1,6 +1,6 @@
 #!/bin/bash
-# OWNER AT THE MAC. Read-only report for the omarchy-mac overlay (patches/omarchy/0003, 0004;
-# docs/platform-data.md). No root, nothing written, nothing played, no hardware state changed.
+# OWNER AT THE MAC. Read-only report for the omarchy-mac overlay (patches/omarchy/0004;
+# upstream display-cutouts.json; docs/platform-data.md). No root, nothing written, nothing played, no hardware state changed.
 #   tests/hardware/k114s-platform-data-check.sh
 # Prints "ok", "BAD", "info" and "TODO" lines. A TODO is for you to do by eye or ear; the script cannot.
 ok() { echo "ok    $*"; }; bad() { echo "BAD   $*"; }; info() { echo "info  $*"; }; todo() { echo "TODO  $*"; }
@@ -18,7 +18,7 @@ sys.exit(0 if any(n.startswith(p.get("connector","\0")) and abs(p["width"]-w)<=4
   ok "display-cutouts.json has an entry for ${w}x${h}"
 else
   case $name in eDP*) bad "no display-cutouts.json entry for ${w}x${h}: the bar has no notch floor (the DCP mode differs from 3024x1986; if the notch is hidden in this mode, no entry is right)" ;;
-    *) bad "no display-cutouts.json entry for ${w}x${h} (is overlay 0003 installed? The booted framebuffer is Unknown-1 and has its own local line)" ;;
+    *) info "no display-cutouts.json entry for ${name} ${w}x${h} (upstream display-cutouts.json covers eDP)" ;;
  esac
 fi
 grep -q '"height": 1986' /usr/share/omarchy-platform/display-cutouts.json && info "installed entry: $(grep '"height": 1986' /usr/share/omarchy-platform/display-cutouts.json | tr -s ' ')"

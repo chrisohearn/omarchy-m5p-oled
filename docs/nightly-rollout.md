@@ -48,9 +48,9 @@ against the r3g.pr3461 baseline. P9 pins both slots. The configured Stage 2 is `
 Aura v1.0.0b18). The kits `~/.local/state/k114s-recovery/owner-session-r3h` and `owner-session-r3h-promotion` keep
 the previous slot pair and P9 for rollback.
 
-Next staged candidate (`2026-12-09`): `linux-k114s 7.3.0.r3j-1` (aurora-silicon/linux `main` `c5ae4a8583a9` plus
-`patches/linux/r3j.series`; [r3j-kernel.md](r3j-kernel.md)) is staged unarmed in
-`~/.local/state/k114s-recovery/owner-session-r3j` for the Backup slot beside Main `r3h`.
+Next staged candidates (`2026-12-09`):
+- `linux-k114s 7.3.0.r3j-1` (`aurora-silicon/linux` `main` `c5ae4a8583a9` plus `patches/linux/r3j.series`; [r3j-kernel.md](r3j-kernel.md)): unattended-safe Backup trial & promotion onto existing Stage 2 `f31a9b27`.
+- `linux-k114s 7.3.0.r3k-1` (`aurora-silicon/linux` `main` `f0e5ba150b9c` plus `patches/linux/r3k.series`; [r3k-kernel.md](r3k-kernel.md)): adds `#5124`, `#5132` (`AppleK114Mic`), `#5169`, `#3989`, and `#5257`; requires an attended Stage 2 `aura-try` DTB update (`apple,machine-kind` on `&aop_audio`, absent on `f31a9b27`).
 
 **Gate for every kernel candidate after r3g.pr3461** (r3h and later): do not trial or promote a candidate unless its
 tree contains aurora-silicon/linux #3458 and #3461, either as carried patches or because its `main` base already has
@@ -97,9 +97,7 @@ print the unfiltered output, which includes the controller address (see docs/r3-
    Pick out the changes that touch the T6050, K114/K116, M5, G17 or AGX3 hardware, or code our series uses. If nothing
    relevant changed, skip steps 3 to 7 for the update and say so in the report, but still run step 8.
 3. **Kernel** (when relevant). Rebase the current series onto the new `main`:
-   - drop what main now carries and re-cut what conflicts, as `docs/r3e-kernel.md` sections 1 and 2 describe;
-   - keep the owner's choices: the camera runs without a described light (`0075`), the small indicator sits under the
-     notch (`0076`), and the panel HDR headroom is upstream's (#2694; our 500-nit cap is dropped);
+   - drop what main now carries and re-cut what conflicts, as `docs/r3e-kernel.md` sections 1 and 2 describe (`r3j`/`r3k` carry only the NOR write gates and speaker-off patches — upstream main now carries camera no-light/centered indicator, #2694 EDR, and #3105 brightness floor);
    - build with a new release name, and package it into the **Backup** slot (whichever of `linux-k114s` and
      `linux-k114s-r3b` is not Main);
    - add the PKGBUILD and `check-package.sh` cases, then run `validate-config.py`, the QEMU smoke test and

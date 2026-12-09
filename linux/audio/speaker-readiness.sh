@@ -108,18 +108,44 @@ else block "no speaker tuning bundle on this Mac ($bundle): collect it with auro
 
 gj=$ROOT/usr/share/speakerguardd/gate.json
 if [[ -r $gj ]] && command -v python3 >/dev/null; then
-  par=$(python3 -I -c 'import json,sys;print(" ".join(json.load(open(sys.argv[1])).get("units_at_parity",[])))' "$gj" 2>/dev/null)
+  IFS=$'\t' read -r par aid49_ok < <(python3 -I -c '
+import json, sys
+g = json.load(open(sys.argv[1]))
+par = " ".join(g.get("units_at_parity", []))
+covers = set(g.get("playback_covers", []))
+have = {c for row in g.get("playback_rows", {}).get("AID49", []) for c in row.get("covers", [])}
+ok = "yes" if covers and covers.issubset(have) else "no"
+print(f"{par}\t{ok}")
+' "$gj" 2>/dev/null || printf '\tno\n')
   say "info      protection types the installed gate accepts: ${par:-unknown}"
   if [[ " $par " == *" lsid "* ]]; then good "the gate accepts the lsid protection type"
   else block "the gate does not accept the lsid protection type, which upstream says this model's tuning carries (K114, acoustic id 49): upstream has not qualified it"; fi
+  if [[ ${aid49_ok:-no} == yes ]]; then good "gate.json records protected playback rows for AID49 (speakerguardd#377)"
+  else block "gate.json lacks protected playback rows for AID49 (speakerguardd#377)"; fi
 else
   say "unknown   could not read $gj"
 fi
 
 pj=$ROOT/usr/share/speakerguardd/parity.json
 if [[ -r $pj ]]; then
-  if grep -q '"27\.' "$pj"; then good "parity.json names a macOS 27 build"
-  else block "parity.json has no voicing attestation for a macOS 27 build; this Mac's firmware reports macOS 27.x"; fi
+  if (command -v python3 >/dev/null && python3 -I -c '
+import json, sys
+p = json.load(open(sys.argv[1]))
+rels = p.get("releases", [])
+sys.exit(0 if any(str(r.get("build", "")).startswith("26B") or "27." in str(r.get("reference", "")) for r in rels) else 1)
+' "$pj" 2>/dev/null) || grep -q '"27\.' "$pj"; then
+    good "parity.json carries a macOS 27.2/26B voicing attestation"
+  else
+    block "parity.json has no voicing attestation for a macOS 27.2/26B build; this Mac's firmware reports macOS 27.x"
+  fi
+fi
+
+if [[ -z $ROOT ]] && command -v pacman >/dev/null; then
+  if pacman -T 'pipewire-speaker-graph>=2' >/dev/null 2>&1; then
+    good "pipewire provides pipewire-speaker-graph>=2"
+  else
+    block "pipewire-speaker-graph>=2 is not installed (stock pipewire lacks Aurora's speaker-graph volume/recovery patches)"
+  fi
 fi
 
 if command -v wiring.py >/dev/null || [[ -x $ROOT/usr/lib/speakerguardd-v2/speakerguardd-gate ]]; then
@@ -131,7 +157,6 @@ else
   say "unknown   speakerguardd gate not installed"
 fi
 
-block "no qualification of this model: no measured or derived protection data for the chassis (docs/r3-audio-protection.md)"
 block "nobody has heard it: nothing works until the owner hears it on this Mac"
 
 say "---"

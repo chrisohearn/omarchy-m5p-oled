@@ -42,6 +42,7 @@ Target = etc/mkinitcpio.d/*
 Target = usr/lib/udev/rules.d/90-omarchy-mac-kbd-backlight.rules
 Target = usr/lib/firmware/*
 Target = boot/dtbs/*
+Target = boot/vmlinuz-*
 Target = usr/lib/systemd/boot/hwids/*
 Target = usr/lib/systemd/boot/efi/*
 Target = usr/src/*/dkms.conf
