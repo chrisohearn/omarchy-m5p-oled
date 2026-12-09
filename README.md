@@ -8,9 +8,11 @@ has for this model and its siblings, adds the few K114s-specific pieces, and tur
 versioned bundles that are applied in place to an existing install. Scope is the whole machine:
 boot, input, radios, display, graphics, media, sound, power, updates.
 
-**Current boot pair.** Main is r3h and Backup is r3g.pr3461. The November 30 promotion
-passed every boot check, including Bluetooth headset audio, Tailscale and the speakers-off gate. See the
-[subsystem matrix](docs/matrix.md) for the current configuration and evidence.
+**Current boot pair.** Main is `r3k.spk` (`linux-k114s-r3b 7.3.0.r3k.spk-1`, Stage B with
+`speakerguardd-v2 1.0.0alpha.2-24`) and Backup is `r3k` (`linux-k114s 7.3.0.r3k-1`, Stage A),
+Stage 2 `26e16231` (DTB `d7602874`), promoted 2026-12-09 after passing boot, speaker protection,
+Tailscale, and Bluetooth checks. See the [subsystem matrix](docs/matrix.md) and
+[r3k kernel record](docs/r3k-kernel.md) for the current configuration and evidence.
 
 ## Initial bring-up status (2026-11-15)
 
@@ -94,7 +96,8 @@ Exact revisions are in `pins/sources.json`; who wrote what is in [NOTICE.md](NOT
 | `docs/matrix.md` | subsystem by subsystem: upstream fix, K114s applicability, state, next step |
 | `docs/upstream-applicability.md` | the detailed source review behind the matrix |
 | `docs/r3-gpu-result.md` | the GPU on the K114s: what ran, what was measured, how to install and undo it |
-| `docs/r3i-kernel.md` | r3i's upstream rebase, offline evidence and remaining hardware gates |
+| `docs/r3k-kernel.md` | r3k (Stage A) and promoted Stage B `r3k.spk` kernels, Stage 2 `26e16231`, and verification evidence |
+| `docs/nightly-rollout.md` | standing rules, current kernel state, and nightly rollout runbook |
 | `docs/r3-display-gpu.md` | the display coprocessor and GPU design (only the GPU step has run) |
 | `docs/edge-update-path.md` | how updates on the Edge channel are kept safe, and how that was tested |
 | `docs/bundle-r2.md` | the bundle's own instructions |

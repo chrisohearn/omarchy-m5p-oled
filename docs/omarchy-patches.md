@@ -140,7 +140,7 @@ This Mac follows Omarchy's Edge channel on purpose (`omarchy-channel-current` pr
 Apple Silicon changes early, so Omarchy changes the patched lines often. When the hook reports a
 patch as **does not fit this Omarchy build** or **Omarchy ships part of this change itself now**,
 the agent that sees it refreshes the patch (or retires it, if Omarchy now has the fix) straight
-away: new patch and base against the installed build, its test, a PR with the hosted review, merge
+away: new patch and base against the installed build, its test, a PR merged on green CI alone,
 and `omarchy-patches-install`, then a check that the hook reports it **applied** or **in place**. No
 approval is asked first; the owner is told afterwards (owner's decision, 2026-11-25). The patch's
 own safety rules still apply, and a refresh that would change what the patch does, rather than
@@ -218,7 +218,7 @@ each real patch applies to it without fuzz and comes out again byte for byte. Fo
 change (`agent-account-test`, `agent-account-copy-test`, `agent-usage-accounts-test`,
 `agent-account-recovery-test`, `agent-account-autoswitch-test`, `agent-account-exec-test`: 128
 checks, one of them new for signing in again in another organization). Patches to omarchy-mac's
-patches to omarchy-mac's files (`0004`) have no counterpart in an omacom/omarchy tree, so that run skips it and says so.
+files (`0004`) have no counterpart in an omacom/omarchy tree, so that run skips it and says so.
 
 ## 2026-11-30 boot rebuild incident
 
@@ -262,7 +262,7 @@ through the nested account rows on Stable and older Edge layouts.
 **The 0001 refreshed on 2026-11-18 targets the Edge build (r8044) and does not fit `v4.5.0`.**
 Installing it there would take the working 0001 out and skip the new one. Until that machine's
 stable build carries the Edge code the new 0001 expects, a reinstall there uses the 0001 it was
-written for, from commit `050dd93`, as below. The K114s patches (0003 and later) must never go
+written for, from commit `050dd93`, as below. The K114s patches (0004 and later; 0003 is retired) must never go
 there; a plain install from the checkout would add them.
 
 ```bash

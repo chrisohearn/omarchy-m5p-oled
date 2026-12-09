@@ -55,9 +55,12 @@ Defined in [k114s-boot.md](docs/k114s-boot.md), and shown by `k114s-boot status`
   of them changed without being promoted. It is described as Block P9 in
   [r3-display-d5-d9.md](docs/r3-display-d5-d9.md); the script that runs it on the Mac is kept outside this repository
   ([r3-lid-sleep-battery.md](docs/r3-lid-sleep-battery.md#p9-patch-for-the-root-p9-is-not-in-the-repo)).
-- **Speaker gate**: `linux/audio/speaker-readiness.sh` and the WirePlumber tree check (`linux/audio/tree-check`). The
-  K114s speakers stay off, and the gate fails if anything would enable them
-  ([r3-audio-protection.md](docs/r3-audio-protection.md)).
+- **Speaker gate**: on Stage B (`r3k.spk` Main), `speakerguardd-v2` protection (`speakerguardd-gate` `v2=1`,
+  `speakerguardd-selfcheck verify --params /var/lib/speakerguardd/params.bin`, 8 pinned Aurora PipeWire packages,
+  and legacy `speakersafetyd`/`speakerguardd` masked). On Stage A (`r3k` Backup and unpromoted Stage A trees),
+  `linux/audio/speaker-readiness.sh` and the WirePlumber tree check (`linux/audio/tree-check`) keep the K114s
+  speakers off and fail if anything would enable them ([r3-audio.md](docs/r3-audio.md),
+  [r3-audio-protection.md](docs/r3-audio-protection.md)).
 - **Package guard**: `linux/k114s-guard`, run by the pacman hooks the update tooling installs. It stops a transaction
   that would change a held package (from `holds.list`: the boot chain plus pinned packages such as `mesa-aurora` and
   `omarchy-mac`) unless a release permit or

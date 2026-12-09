@@ -21,10 +21,11 @@ This document sits on top of three earlier ones, which stay as the detail:
 | Stage | Hardware | State |
 | --- | --- | --- |
 | **A** | headphone jack, built-in microphones | complete as a candidate; waits for the first boot with sound |
-| **B** | the six loudspeaker amplifiers | **blocked, and nothing is enabled.** The missing piece is not on this Mac |
+| **B** | the six loudspeaker amplifiers | **promoted on Main (`r3k.spk`, 2026-12-09)** with `speakerguardd-v2 1.0.0alpha.2-24`, `AID49` tuning, 8 pinned Aurora `pipewire 1:1.6.11-2.5` packages, Stage 2 `26e16231` (DTB `d7602874`), and owner-confirmed stereo playback |
 
-The speakers have no path in Stage A, and Stage B does not add one. A Mac whose owner follows this
-document never plays a sound on its loudspeakers.
+On Stage A (`r3k` Backup, `macaudio_k114_cfg` with `.enable_speakers = false`), the speakers have no
+path and Stage A's barriers keep them off. Stage B (`r3k.spk` Main) enables v2-only protected
+playback through `speakerguardd-v2` (`sgv2.voicing.k114`) without legacy `Speaker Volume Unlock`.
 
 ## Stage A: jack and microphones
 
@@ -289,23 +290,21 @@ detection fails, the next step is a K114s macOS probe trace, then K114s-specific
 
 ## Stage B: the loudspeakers
 
-### Result: upstream parity/gate data landed (`#376`/`#377`), live enablement still blocked
+### Result: Stage B promoted on Main (`r3k.spk`, 2026-12-09)
 
-On 2026-12-09 upstream `speakerguardd` `main` (`81029924`, `#376` + `#377`) was packaged and installed (`speakerguardd-v2 1.0.0alpha.2-24`, `aurora-speaker-upgrade 0.1-17`). Silent read-only IPSW collection (`aurora-speaker-upgrade collect --out /root/k114s-tuning-20261209`, 24 MiB from Apple `UniversalMac_27.2_26B8125_Restore.ipsw`, `AID49`) passed `aurora-speaker-tuning validate` (`0` errors) and `voicing-check --attestations /usr/share/speakerguardd/parity.json` (`+0.037 / -0.164 dB`), and `gate.json` accepts `lsid` with recorded `AID49` playback rows. `speakerguardd#380` remains open (`disable-tsched` rejected; the 80 ms protection heartbeat is preserved).
+On 2026-12-09 upstream `speakerguardd` `main` (`81029924`, `#376` + `#377`) was packaged and installed (`speakerguardd-v2 1.0.0alpha.2-24`, `aurora-speaker-upgrade 0.1-17`). Silent read-only IPSW collection (`aurora-speaker-upgrade collect --out /root/k114s-tuning-20261209`, 24 MiB from Apple `UniversalMac_27.2_26B8125_Restore.ipsw`, `AID49`) passed `aurora-speaker-tuning validate` (`0` errors) and `voicing-check --attestations /usr/share/speakerguardd/parity.json` (`+0.037 / -0.164 dB`), and `gate.json` accepts `lsid` with recorded `AID49` playback rows. Stage B was then promoted to Main (`linux-k114s-r3b 7.3.0.r3k.spk-1`, `macaudio_j716_cfg` v2-only protection) with Stage 2 `26e16231` (DTB `d7602874`), 8 pinned Aurora `pipewire 1:1.6.11-2.5` packages (`pipewire-speaker-graph>=3`), `AID49` tuning (`8599c34b8d09`), and legacy `speakersafetyd`/`speakerguardd` masked; the ordinary Main boot passed `speakerguardd-gate` (`v2=1`), `speakerguardd-selfcheck verify`, and owner-confirmed stereo speaker playback (`sgv2.voicing.k114` / `sgv2.mic.k114`, "sound works!"). `speakerguardd#380` remains open (`disable-tsched` rejected; the 80 ms protection heartbeat is preserved).
 
-**What still blocks Stage B enablement on `omarchy-mac`:**
-1. Installed stock Arch ARM `pipewire 1:1.6.12-1` lacks Aurora's `pipewire-speaker-graph>=2` patches (upstream PKGBUILD dependency).
-2. The configured Stage 2 DTB (`f31a9b27`) omits `t6050-sn012776-speakers.dtsi` and kernel `macaudio_k114_cfg` sets `.enable_speakers = false`; changing Stage 2 requires an attended `aura-try` boot at the Mac.
-3. No owner listening verification has run on this Mac; the 12 speaker unit guards and `/etc/omarchy-k114s/speaker-qualification` absence remain enforced.
+**Stage A (`r3k` Backup) barriers remain scoped to Stage A:**
+`r3k` keeps `macaudio_k114_cfg` (`enable_speakers = false`), and `linux/audio/speaker-readiness.sh` / `tree-check` remain the Stage A speaker-off barriers for Stage A / Backup `r3k` and any kernel without Stage B `speakerguardd-v2` protection.
 
 | # | Needed for speakers | Status (2026-12-09) |
 | --- | --- | --- |
 | 1 | `gate.json` `lsid` parity & `AID49` playback rows (`speakerguardd#377`) | **met** in `speakerguardd-v2 1.0.0alpha.2-24` |
 | 2 | macOS 27.2 (`26B8125`) `parity.json` voicing attestation (`#376`) | **met** in `speakerguardd-v2 1.0.0alpha.2-24` |
-| 3 | Silent `AID49` tuning bundle collected & `voicing-check` clean | **met offline** in `/root/k114s-tuning-20261209` (`validate` 0 errors, `voicing-check` pass); not installed to `/lib/firmware/vendor/apple/audio-tuning` |
-| 4 | Aurora `pipewire-speaker-graph>=2` | **blocked**: stock `pipewire 1:1.6.12-1` installed |
-| 5 | Stage 2 speaker DTB (`aura-try`) & `macaudio` v2-only entry | **blocked**: Stage A DTB active (`enable_speakers = false`) |
-| 6 | Owner listening verification | **blocked**: not performed |
+| 3 | `AID49` tuning bundle collected, validated & installed (`8599c34b8d09`) | **met**: provisioned and verified (`validate` 0 errors, `voicing-check` pass, `speakerguardd-selfcheck verify` PASS) |
+| 4 | Aurora `pipewire-speaker-graph>=2` | **met**: 8 pinned Aurora `pipewire 1:1.6.11-2.5` packages (`pipewire-speaker-graph>=3`) held in `holds.list` and `/etc/pacman.conf` |
+| 5 | Stage 2 speaker DTB & `macaudio` v2-only entry | **met** on Main `r3k.spk`: Stage 2 `26e16231` (DTB `d7602874`) and `macaudio_j716_cfg`; Stage A `r3k` Backup keeps `enable_speakers = false` |
+| 6 | Owner listening verification | **met** (`owner-observed` 2026-12-09: stereo playback confirmed, 0 amp faults, 0 xruns) |
 
 No sibling's tuning, calibration, identity or profile is reused. What the K116s shares with this
 Mac is proven only for the electrical description (same amplifier chips, addresses, group order,
@@ -372,8 +371,7 @@ and `speaker-readiness.sh` checks the files and, on the live system, `systemctl 
 
 ### Owner's steps for Stage B
 
-None that play sound. Run `bash linux/audio/speaker-readiness.sh` after any change of tree, kernel
-or image: it must exit 0. If at any time the loudspeakers produce any sound, shut down and report.
+On promoted Stage B Main (`r3k.spk`), keep the 8 Aurora `pipewire 1:1.6.11-2.5` holds in `holds.list` and verify `speakerguardd-gate explain --wait 0` (`v2=1`) and `speakerguardd-selfcheck verify --params /var/lib/speakerguardd/params.bin`, with legacy `speakersafetyd` and `speakerguardd` masked. On Stage A / Backup `r3k` or any unpromoted Stage A tree, run `bash linux/audio/speaker-readiness.sh` after any change of tree, kernel, or image: it must exit 0.
 
 ## What is proven where
 

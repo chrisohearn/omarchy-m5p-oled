@@ -1,12 +1,17 @@
 # omarchy-mac platform data for the K114s
 
+> **Note (2026-12-09):** `patches/omarchy/0003-omarchy-mac-k114s-display-cutout.patch` was retired on
+> 2026-12-09 after `omarchy-mac 0.2.13-1+` shipped the `eDP` 3024×1986 (`top: 96`) display cutout
+> natively. Only patch `0004` remains active for `omarchy-mac`; references to `0003` below are
+> retained as historical bring-up notes.
+
 What the Apple Silicon platform package (`omarchy-mac`, which owns `/usr/share/omarchy-platform/`,
 `omarchy-audio-asahi-mic-map` and the Asahi audio rules) does not know about this Mac, and the local
 overlay that adds it. Issues #18, #75, #39 and #40. Evidence labels: **agent-run** (run or read on this Mac,
 2026-11-15, read-only), **replica** (a made-up root, no hardware), **upstream-reported**, **derived**
 (computed from the others, not measured), **not proven**.
 
-Nothing here is installed. The overlay is patches 0003 and 0004 in `patches/omarchy/`, put on and kept on
+Nothing here is installed. The active `omarchy-mac` overlay is patch `0004` in `patches/omarchy/` (`0003` was retired on 2026-12-09 once `omarchy-mac 0.2.13-1+` shipped the cutout natively), put on and kept on
 by the existing `omarchy-patches-install` (see [omarchy-patches.md](omarchy-patches.md)); the installer, the
 update hook and the applier now accept files that `omarchy-mac` installed, as well as `omarchy` and
 `omarchy-dev`. Test: `bash tests/test-platform-data.sh` (44 checks; replica).
@@ -82,11 +87,11 @@ dry-run on a fake node (a private WirePlumber needs a session and a device; the 
 ## Install and undo (owner, when ready; changes the system)
 
 ```
-sudo bash linux/omarchy-patches-install          # applies 0001-0004 and adds omarchy-mac to the hook
+sudo bash linux/omarchy-patches-install          # applies active patches (0001, 0002, 0004, ...; 0003 retired) and adds omarchy-mac to the hook
 sudo bash linux/omarchy-patches-install --undo
 ```
-Needs GNU `patch`. Patches 0003 and 0004 change only files `omarchy-mac` installed. Not run here. Delete the
-`Unknown-1` line (and refresh) once the panel is `eDP-1`.
+Needs GNU `patch`. Patch `0004` (and retired `0003`) changes only files `omarchy-mac` installed. Not run here. (Historical note while `0003` was active: delete the
+`Unknown-1` line and refresh once the panel is `eDP-1`.)
 
 ## Owner at the Mac
 
@@ -124,7 +129,7 @@ a pop at headphone start and stop, the panel names, a headset record/unplug/repl
 > Tested: replica only (fake root, the shell's own `BarModel.js` and `AudioNodesModel.js`); not on a
 > sound-enabled K-board kernel yet. The speakers are not part of this change and stay unsupported on K boards.
 
-The patch to send is `patches/omarchy/0004-...` and the `eDP` line of `0003-...`, rebased onto
+The active patch to send is `patches/omarchy/0004-...` (`0003` was retired on 2026-12-09 once `omarchy-mac 0.2.13-1+` shipped the `eDP` cutout natively), rebased onto
 omarchy-mac's own tree layout (`/usr/share/...` paths are the package's `usr/share/...`).
 
 ## Display audio nodes in the ADT (#42)
