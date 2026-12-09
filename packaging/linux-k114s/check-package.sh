@@ -25,6 +25,7 @@ cand=${K114S_CAND:-r3a}
 case $cand in
   r3f-backup) cand=r3f ;;
   r3g-main|r3g.pr3461-main) cand=${cand%-main} ;;
+  r3k.spk|r3k.spk-main) cand=r3k-spk ;;
 esac
 symvers=${3:-${K114S_BUILD_ROOT:-$HOME/k114s-build}/build/$cand/Module.symvers}
 here=$(cd "$(dirname "$0")" && pwd); w=$(mktemp -d); trap 'rm -r -- "$w" </dev/null' EXIT
@@ -60,6 +61,7 @@ case $rel in
   *-k114s-r3i-ARCH) want=linux-k114s ;;   # r3i is a candidate for the Backup slot beside r3h
   *-k114s-r3j-ARCH) want=linux-k114s ;;   # r3j rebases K114s onto Aurora Linux main in the Backup slot
   *-k114s-r3k-ARCH) want=linux-k114s ;;   # r3k rebases K114s onto Aurora Linux main (#5124/#5132/#5169) in the Backup slot
+  *-k114s-r3k-spk-ARCH) want=linux-k114s; alternate=linux-k114s-r3b ;; # r3k.spk enables Stage B v2-only speakers + #3181 10-nit floor
   *-k114s-pr3104-ARCH) want=linux-k114s ;; # temporary #3104 trial in the r3e1 Backup slot
   *-k114s-pr3105-ARCH) want=linux-k114s ;; # attended #3105 trial in the r3e1 Backup slot
   *) want= ;;
@@ -78,7 +80,7 @@ fi
 [ -z "$(find "$w" -type l)" ] && ok "no symbolic links (no build/source)" || { no "symbolic links:"; find "$w" -type l; }
 diff <(ls "$m/dtbs") "$here/dtbs.list" >/dev/null && ok "dtbs are exactly dtbs.list ($(wc -l < "$here/dtbs.list"))" || no "dtbs differ from dtbs.list"
 [ -s "$m/dtbs/t6050-k114s.dtb" ] && ok "t6050-k114s.dtb present" || no "t6050-k114s.dtb missing"
-if [[ $rel == *-k114s-r3h-ARCH || $rel == *-k114s-r3i-ARCH || $rel == *-k114s-r3j-ARCH || $rel == *-k114s-r3k-ARCH ]]; then
+if [[ $rel == *-k114s-r3h-ARCH || $rel == *-k114s-r3i-ARCH || $rel == *-k114s-r3j-ARCH || $rel == *-k114s-r3k-ARCH || $rel == *-k114s-r3k-spk-ARCH ]]; then
   forbidden='nvram|jedec,spi-nor'
   forbidden_desc='NVRAM partition or SPI NOR device'
   if [[ $rel == *-k114s-r3i-ARCH || $rel == *-k114s-r3j-ARCH || $rel == *-k114s-r3k-ARCH ]]; then
@@ -204,7 +206,7 @@ case $ver in
     if [ -n "$a" ] && strings -a "$a" | grep -q 'sensor blob'; then ok "version $ver: aop carries the 193-byte calibration message (r3c 0004)"
     else no "version $ver: aop lacks the 193-byte calibration message (r3c 0004)"; fi ;;
 esac
-if [[ $rel == *-k114s-r3g-ARCH || $rel == *-k114s-r3g-pr3461-ARCH || $rel == *-k114s-r3h-ARCH || $rel == *-k114s-r3i-ARCH || $rel == *-k114s-r3j-ARCH || $rel == *-k114s-r3k-ARCH ]]; then
+if [[ $rel == *-k114s-r3g-ARCH || $rel == *-k114s-r3g-pr3461-ARCH || $rel == *-k114s-r3h-ARCH || $rel == *-k114s-r3i-ARCH || $rel == *-k114s-r3j-ARCH || $rel == *-k114s-r3k-ARCH || $rel == *-k114s-r3k-spk-ARCH ]]; then
   config="$w/usr/share/$name/config-$rel"
   if grep -Fxq '# CONFIG_APPLE_SOC_SLEEP is not set' "$config" &&
      python3 "$here/../../build/validate-config.py" --image "$m/vmlinuz" "$config" \

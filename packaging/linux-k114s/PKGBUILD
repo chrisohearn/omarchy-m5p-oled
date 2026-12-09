@@ -94,11 +94,14 @@ case $_cand in
   r3j) pkgname=linux-k114s; _kcand=r3j; _ver=r3j; _rel=1 ;;
   # r3k rebases K114s onto Aurora Linux main f0e5ba150b9c (including #5124, #5132, #5169, #3989, #5257); requires Stage 2 DTB update.
   r3k) pkgname=linux-k114s; _kcand=r3k; _ver=r3k; _rel=1 ;;
+  # r3k.spk enables Stage B v2-only speakers (macaudio_j716_cfg) and #3181's 10-nit panel floor on f0e5ba150b9c.
+  r3k.spk) pkgname=linux-k114s; _kcand=r3k-spk; _ver=r3k.spk; _rel=1 ;;
+  r3k.spk-main) pkgname=linux-k114s-r3b; _kcand=r3k-spk; _ver=r3k.spk; _rel=1 ;;
   # Attended #3104 trial in the r3e1 Backup slot. Main stays r3f.
   pr3104) pkgname=linux-k114s; _kcand=pr3104; _ver=r3f.pr3104; _rel=1 ;;
   # Attended #3105 trial in the r3e1 Backup slot. Main stays r3f.
   pr3105) pkgname=linux-k114s; _kcand=pr3105; _ver=r3f.pr3105; _rel=1 ;;
-  *) echo "K114S_CAND must be r3a, r3b, r3b-b1, r3b-c1 to r3b-c4, r3b-t1, r3c, r3d, r3e, r3e1, r3f, r3f-backup, r3g, r3g-main, r3g.pr3461, r3g.pr3461-main, r3h, r3i, r3j, r3k, pr3104 or pr3105" >&2; exit 1 ;;
+  *) echo "K114S_CAND must be r3a, r3b, r3b-b1, r3b-c1 to r3b-c4, r3b-t1, r3c, r3d, r3e, r3e1, r3f, r3f-backup, r3g, r3g-main, r3g.pr3461, r3g.pr3461-main, r3h, r3i, r3j, r3k, r3k.spk, r3k.spk-main, pr3104 or pr3105" >&2; exit 1 ;;
 esac
 pkgbase=$pkgname
 pkgver=7.3.0.$_ver
@@ -398,6 +401,36 @@ package() {
       grep -q 'dcp_v27_sleep_selected' "$_src/drivers/gpu/drm/apple/dcp.c" &&
       ! grep -q 'fw27_panel_edr_max_nits' "$_src/drivers/gpu/drm/apple/dcp.c" ||
       { echo "$_src differs from the pinned r3k source or violates a K114s safety/configuration invariant" >&2; return 1; }
+  fi
+  if [[ $_cand == r3k-spk ]]; then
+    # Pin the 2026-12-09 Stage B Aurora Linux rebase with NOR write gates, v2-only macaudio_j716_cfg, and #3181's 10-nit floor.
+    local base=f0e5ba150b9c3b2ad34ce7bd0c5c46f6fa374c10
+    local tree=346bd250fafc6e131e9e2acee3e93e81db2d20d6
+    local repo="$startdir/../.."
+    [[ $(git -C "$_src" rev-parse 'HEAD^{tree}') == "$tree" ]] &&
+      git -C "$_src" merge-base --is-ancestor "$base" HEAD &&
+      git -C "$_src" diff --quiet HEAD -- &&
+      [[ $(<"$_src/localversion.10-pkgrel") == '-17.v272-23-k114s-r3k-spk' ]] &&
+      grep -Fxq '# CONFIG_APPLE_SOC_SLEEP is not set' "$_out/.config" &&
+      python3 "$repo/build/validate-config.py" "$_out/.config" \
+        "$repo/patches/linux/config/k114s-required.config" "$repo/patches/linux/config/k114s-r3.config" &&
+      grep -q 'static bool read_only = true;' "$_src/drivers/spi/spi-apple-qspi.c" &&
+      ! grep -q 'apple,k114s' "$_src/drivers/spi/spi-apple-qspi.c" &&
+      ! grep -q '0xc8, 0x83, 0x17' "$_src/drivers/spi/spi-apple-qspi-policy.h" &&
+      grep -q '/delete-property/ nvram;' "$_src/arch/arm64/boot/dts/apple/t6050-k114s.dts" &&
+      grep -q '/delete-node/ flash@0;' "$_src/arch/arm64/boot/dts/apple/t6050-k114s.dts" &&
+      grep -q 'apple,min-brightness = <10>;' "$_src/arch/arm64/boot/dts/apple/t6050-k114s.dts" &&
+      grep -q 'apple,camera-indicator = <&dcp>;' "$_src/arch/arm64/boot/dts/apple/t6050-k114s.dts" &&
+      grep -q 'apple,k114-macaudio", .data = &macaudio_j716_cfg' "$_src/sound/soc/apple/macaudio.c" &&
+      grep -q 'apple_aop_hpai_indicator_set' "$_src/sound/soc/apple/aop_audio.rs" &&
+      grep -q 'Apple{}Mic' "$_src/sound/soc/apple/aop_mic.rs" &&
+      grep -q 'apple,camera-indicator' "$_src/drivers/media/platform/apple/isp/isp-drv.c" &&
+      grep -q 'ISP_IMX958_2226_01' "$_src/drivers/media/platform/apple/isp/isp-cam.c" &&
+      grep -q 'apple,camera-indicator-surface' "$_src/drivers/gpu/drm/apple/dcp-indicator.c" &&
+      grep -q 'no firmware stop for a deep sleep: refusing it' "$_src/drivers/gpu/drm/apple/dcp.c" &&
+      grep -q 'dcp_v27_sleep_selected' "$_src/drivers/gpu/drm/apple/dcp.c" &&
+      ! grep -q 'fw27_panel_edr_max_nits' "$_src/drivers/gpu/drm/apple/dcp.c" ||
+      { echo "$_src differs from the pinned r3k-spk source or violates a K114s safety/configuration invariant" >&2; return 1; }
   fi
   if [[ $_cand == pr3104 ]]; then
     local pr_head=9d3eeaa5d8ddd80c3868280ff5376425443c42c5

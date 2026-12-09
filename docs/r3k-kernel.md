@@ -70,3 +70,43 @@ Safety invariants preserved:
 | Image | `00b7dbc2ce1c7760625ed1acf8f4c60bcdfb4e9d92fd47b2d35674044f031416` |
 | Config | `835618c62ef3b2670de326db3efc1ac9c9238aa75e910e936a65d78a39c6151e` |
 | Packaged `t6050-k114s.dtb` | `ecd6dc767d321f8fbfd7c6c7b710a38cda5a5716d9a45e69ac474cb5015657be` |
+
+## Promoted Stage B Main (`r3k.spk-1`, 2026-12-09)
+
+Stage B (`linux-k114s-r3b 7.3.0.r3k.spk-1`, `7.3.0-17.v272-23-k114s-r3k-spk-ARCH`) is
+now **promoted to Main** alongside Stage A `r3k` (`linux-k114s 7.3.0.r3k-1`) in Backup,
+with Stage 2 updated to `m1n1/boot-ctxr.bin` (`26e16231569dc6e615d6fc29ae077938118d0dbe568f8eb4a4ca7db8831d1d27`,
+Stage-B DTB `d7602874173abcb69b31a175493748009bf9e2a512e975f30546e1c25158cf3c`).
+
+- **Pinned tree & series:** `346bd250fafc6e131e9e2acee3e93e81db2d20d6`, `patches/linux/r3k-spk.series`
+  on base `f0e5ba150b9c3b2ad34ce7bd0c5c46f6fa374c10`:
+  1. `0001-K114s-keep-the-boot-NOR-write-gates.patch`: keeps QSPI `read_only = true`,
+     removes `GD25UF64E`, and deletes `nvram` and `flash@0` from `t6050-k114s.dts`.
+  2. `0002-K114s-enable-v2-only-speakers-and-10-nit-panel-floor.patch`: maps
+     `apple,k114-macaudio` to `macaudio_j716_cfg` (v2-only speaker protection) and sets
+     `apple,min-brightness = <10>` on `&panel` (#3181).
+- **Audio stack & holds:** 8 Aurora `pipewire 1:1.6.11-2.5` packages (`alsa-card-profiles`,
+  `gst-plugin-pipewire`, `libpipewire`, `pipewire`, `pipewire-alsa`, `pipewire-audio`,
+  `pipewire-jack`, `pipewire-pulse`, providing `pipewire-speaker-graph>=3`) are pinned in
+  `/usr/local/lib/omarchy-k114s/holds.list` and `/etc/pacman.conf`; legacy `speakersafetyd`
+  and `speakerguardd` stay masked while `speakerguardd-v2 1.0.0alpha.2-24` enforces live
+  v2 protection (`wiring cbba18ec53f0a442`, `AID49` tuning `8599c34b8d09`).
+- **Live ordinary Main boot verification (2026-12-09):** `uname -r` =
+  `7.3.0-17.v272-23-k114s-r3k-spk-ARCH`, no `aurora,trial` chosen property, `p9.sh` passed
+  (`ESP free: 114962432`), `speakerguardd-gate explain --wait 0` returned `v2=1`,
+  `speakerguardd-selfcheck verify --params /var/lib/speakerguardd/params.bin` passed across
+  kernel/hardware/voicing/graph/mic checks, default sink `sgv2.voicing.k114` and default
+  source `sgv2.mic.k114` active (owner listening confirmation "sound works!"), `dmesg`
+  logged `brightness requests below 10 nits are raised to 10 nits`, QSPI `spi@505110000`
+  disabled, 0 failed units, Tailscale 443 and Bluetooth `Powered: yes` verified.
+- **Promotion & rollback kit:** `~/.local/state/k114s-recovery/stage-b-20261209-promotion`
+  (keeps prior Stage A Main/Backup packages, Stage 2 `b3ecc0b1`, `limine.conf`, `p9.sh`,
+  and `holds.list`).
+
+| Stage B Artifact | SHA-256 |
+| --- | --- |
+| Main package (`linux-k114s-r3b-7.3.0.r3k.spk-1-aarch64.pkg.tar.xz`) | `2e8a09304fc5768748125b28de15bb8d444b9356bb899ce195a5fef7e12ddbae` |
+| Backup candidate (`linux-k114s-7.3.0.r3k.spk-1-aarch64.pkg.tar.xz`) | `da8027867ee8ade4e0ed6057873be94e8196b49d473a09cb7962afd3037f19df` |
+| Image | `5c68203a7cdcabd302dca99572b53b1994140f385e65cdb0ac75a10647e1b36b` |
+| Config | `835618c62ef3b2670de326db3efc1ac9c9238aa75e910e936a65d78a39c6151e` |
+| Stage-B `t6050-k114s.dtb` | `d7602874173abcb69b31a175493748009bf9e2a512e975f30546e1c25158cf3c` |
