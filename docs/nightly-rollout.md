@@ -7,8 +7,11 @@ changes, change this file through a PR.
 
 ## Standing rules (every run)
 
-- **Speakers stay off.** Never enable or play anything on them. Every kit runs `linux/audio/speaker-readiness.sh`
-  before and after each change.
+- **Stage B v2-only speaker protection stays active.** Never remove or bypass `speakerguardd-v2` protection (`params.bin`,
+  `provision.json`, `speaker-qualification`), never unmask legacy `speakersafetyd` or `speakerguardd`, and keep the 8
+  Aurora `pipewire 1:1.6.11-2.5` (`pipewire-speaker-graph>=3`) packages pinned in `holds.list`. Verify `speakerguardd-gate`
+  (`v2=1`) and `speakerguardd-selfcheck verify --params /var/lib/speakerguardd/params.bin` on Stage B boots, and run
+  `linux/audio/speaker-readiness.sh` only on Stage A trees.
 - **Never print disk-unlock details** (Limine `cmdline:` lines), MAC addresses or serial numbers.
 - **Never write the SPI NOR or NVRAM.** Never change a guard except through a PR the owner approved.
 - **No private data in this repository.** Run `build/check-publishable.sh` and the deny-list scan (counts only) before
@@ -48,9 +51,13 @@ against the r3g.pr3461 baseline. P9 pins both slots. The configured Stage 2 is `
 Aura v1.0.0b18). The kits `~/.local/state/k114s-recovery/owner-session-r3h` and `owner-session-r3h-promotion` keep
 the previous slot pair and P9 for rollback.
 
-Next staged candidates (`2026-12-09`):
-- `linux-k114s 7.3.0.r3j-1` (`aurora-silicon/linux` `main` `c5ae4a8583a9` plus `patches/linux/r3j.series`; [r3j-kernel.md](r3j-kernel.md)): unattended-safe Backup trial & promotion onto existing Stage 2 `f31a9b27`.
-- `linux-k114s 7.3.0.r3k-1` (`aurora-silicon/linux` `main` `f0e5ba150b9c` plus `patches/linux/r3k.series`; [r3k-kernel.md](r3k-kernel.md)): adds `#5124`, `#5132` (`AppleK114Mic`), `#5169`, `#3989`, and `#5257`; requires an attended Stage 2 `aura-try` DTB update (`apple,machine-kind` on `&aop_audio`, absent on `f31a9b27`).
+Promoted Stage B (`2026-12-09`): `linux-k114s-r3b 7.3.0.r3k.spk-1` (`7.3.0-17.v272-23-k114s-r3k-spk-ARCH`,
+`aurora-silicon/linux` `main` `f0e5ba150b9c` plus `patches/linux/r3k-spk.series`, carrying Stage B v2-only speaker
+protection via `macaudio_j716_cfg` and `#3181`'s 10-nit floor; [r3k-kernel.md](r3k-kernel.md)) is Main, and Stage A `r3k`
+(`linux-k114s 7.3.0.r3k-1`) is Backup. Configured Stage 2 is `m1n1/boot-ctxr.bin` (`26e16231`, Stage-B DTB `d7602874`).
+The 8 Aurora `pipewire 1:1.6.11-2.5` packages are pinned in `holds.list`, and `speakerguardd-v2 1.0.0alpha.2-24`
+protects `sgv2.voicing.k114` / `sgv2.mic.k114`. `~/.local/state/k114s-recovery/stage-b-20261209-promotion` keeps the
+prior Stage A Main/Backup packages, Stage 2 `b3ecc0b1`, `limine.conf`, `p9.sh`, and `holds.list` for rollback.
 
 **Gate for every kernel candidate after r3g.pr3461** (r3h and later): do not trial or promote a candidate unless its
 tree contains aurora-silicon/linux #3458 and #3461, either as carried patches or because its `main` base already has
@@ -168,12 +175,14 @@ print the unfiltered output, which includes the controller address (see docs/r3-
      for;
    - record the post in `ledger/outgoing.json`.
 
-   The speakers stay off for every kernel/DT trial, and `speaker-readiness.sh` runs before and after as usual.
+   Ensure v2-only speaker protection holds (`speakerguardd-gate explain --wait 0`, `speakerguardd-selfcheck verify`,
+   active `speakerguardd-v2` units) on Stage B kernels/DTs, and run `speaker-readiness.sh` on Stage A trials.
 9. **Docs.** Update the status lines of the docs that changed (kernel, Stage 2, camera, matrix rows) through a docs PR.
 10. **Report** in the morning to **T3 Ops inbox** (`omarchy-pc`) and the **K114s bring-up thread**. List concisely what
     was promoted or staged, what was tried and failed (with the failing gates), what was skipped and why, what is new
     upstream, and anything that needs the owner.
-11. **Verify and settle.** Run final live hardware/unit safety checks (`speaker-readiness.sh`, `p9.sh`, `systemctl --failed`,
+11. **Verify and settle.** Run final live hardware/unit safety checks (`speakerguardd-gate explain --wait 0`,
+    `speakerguardd-selfcheck verify --params /var/lib/speakerguardd/params.bin`, `p9.sh`, `systemctl --failed`,
     `systemctl --user --failed`, filtered `k114s-boot status`) and settle this thread when done (`t3_thread_organize` `settle`).
 
 ## Way back
