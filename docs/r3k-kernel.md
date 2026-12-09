@@ -16,17 +16,18 @@ The pinned tree is `8c82ab8218acdd64c2939e0f318f83474d32353c`. Apply
 build, write `-17.v272-22-k114s-r3k` to `localversion.10-pkgrel` in the source
 tree. Kbuild and the package recipe both read it there.
 
-r3k is staged unarmed in `~/.local/state/k114s-recovery/owner-session-r3k` as
-`linux-k114s 7.3.0.r3k-1` (`7.3.0-17.v272-22-k114s-r3k-ARCH`), alongside its
-standalone `t6050-k114s.dtb`.
+Stage A `r3k` (`linux-k114s 7.3.0.r3k-1`, `7.3.0-17.v272-22-k114s-r3k-ARCH`) is installed in
+the **Backup** slot alongside promoted Stage B Main `r3k.spk-1`; see
+`## Promoted Stage B Main (r3k.spk-1, 2026-12-09)` below.
 
-## Attended Stage 2 blocker
+## Attended Stage 2 blocker (resolved, 2026-12-09)
 
-Booting `r3k` is **blocked on an attended owner-at-Mac Stage 2 `aura-try` DTB update**.
-Upstream `#5132` (`sound/soc/apple/aop_audio.rs`) requires `apple,machine-kind` on
-`&aop_audio`, which is absent on the live Nov 24 Stage 2 `m1n1/boot-ctxr.bin`
-(`f31a9b27`). Attempting to boot `r3k` on the unmodified Stage 2 without updating
-Stage 2 via `aura-try` must not be performed unattended.
+**Resolved / superseded by `## Promoted Stage B Main (r3k.spk-1, 2026-12-09)` below.**
+Prior to the 2026-12-09 Stage 2 promotion, booting `r3k` was blocked on an attended
+owner-at-Mac `aura-try` Stage 2 DTB update because upstream `#5132` (`sound/soc/apple/aop_audio.rs`)
+requires `apple,machine-kind` on `&aop_audio` (absent from the Nov 24 Stage 2 `m1n1/boot-ctxr.bin`,
+`f31a9b27`). With configured Stage 2 promoted to `26e16231` (Stage-B DTB `d7602874`), `r3k` is now
+installed as Backup alongside Stage B Main `r3k.spk-1`.
 
 ## Patch disposition
 

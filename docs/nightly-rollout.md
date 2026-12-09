@@ -16,7 +16,7 @@ changes, change this file through a PR.
 - **Never write the SPI NOR or NVRAM.** Never change a guard except through a PR the owner approved.
 - **No private data in this repository.** Run `build/check-publishable.sh` and the deny-list scan (counts only) before
   every push or post.
-- **Reboots:** only through a gate script that refuses while a `cew-*` or `omarchy-managed-skills-adopt*` user unit is
+- **Reboots:** only through a gate script that refuses while a `cew-*` user unit is
   active, re-checks just before rebooting, and keeps the way back (a Limine one-shot for kernels, `aura-try` for Stage 2).
   The standing approval is the owner's "Reboot when ready, tell me" (2026-11-24). Nightly runs are unattended, so
   "tell me" means the morning report.
@@ -24,7 +24,7 @@ changes, change this file through a PR.
   `IdleHint=yes`) or the lid is closed. If the owner is active, build and stage, but leave the reboots for the next
   night, and say so in the report.
 - **After every boot:** check that `tailscale serve status --json` shows 443 `/` proxying to `http://127.0.0.1:3773`,
-  read-only, for the factory coordinator 3. If it doesn't, message that thread and don't fix it.
+  read-only, for Grokbot (`T3 Orchestrator`). If it doesn't, report it to `T3 Ops inbox` (`omarchy-pc`) and don't fix it.
 - **Keep runs fast and lean.** Merge ready repo PRs on green CI alone (no separate AI review gates, no SQLite ledger row,
   and no Jarvis routing; global rules in `home-repo#499`). Hardware and package safety gates stay strict.
 - Use `mktemp` for temp files. Keep anything needed after a reboot in `~/k114s-build` or `~/.local/state`; the scratchpad
@@ -98,13 +98,13 @@ print the unfiltered output, which includes the controller address (see docs/r3-
 2. **Upstream deltas** against what is running:
    - aurora-silicon/linux `main` (the base in the newest `patches/linux/r3*.series` header);
    - aurora-silicon/mesa `aurora-wip` (the installed `mesa-aurora` version names the commit);
-   - aurora-silicon/aura `main`, against the configured loader b17 with the K114s camera row;
+   - aurora-silicon/aura `main`, against the configured loader Aura `1.0.0b18.r20261203-2` with the K114s camera row;
    - omacom/omarchy-mac-pkgs, and the omacom/omarchy-pkgs `pkgbuilds/` for the packages we install.
 
    Pick out the changes that touch the T6050, K114/K116, M5, G17 or AGX3 hardware, or code our series uses. If nothing
    relevant changed, skip steps 3 to 7 for the update and say so in the report, but still run step 8.
 3. **Kernel** (when relevant). Rebase the current series onto the new `main`:
-   - drop what main now carries and re-cut what conflicts, as `docs/r3e-kernel.md` sections 1 and 2 describe (`r3j`/`r3k` carry only the NOR write gates and speaker-off patches — upstream main now carries camera no-light/centered indicator, #2694 EDR, and #3105 brightness floor);
+   - drop what main now carries and re-cut what conflicts, as `docs/r3e-kernel.md` sections 1 and 2 describe (Stage A `r3j`/`r3k` carry only the NOR write gates and speaker-off patches, while promoted Stage B `r3k.spk` carries NOR write gates, v2-only speakers, and `#3181`'s 10-nit floor in `patches/linux/r3k-spk.series` — upstream main now carries camera no-light/centered indicator, #2694 EDR, and #3105 brightness floor);
    - build with a new release name, and package it into the **Backup** slot (whichever of `linux-k114s` and
      `linux-k114s-r3b` is not Main);
    - add the PKGBUILD and `check-package.sh` cases, then run `validate-config.py`, the QEMU smoke test and
@@ -117,14 +117,14 @@ print the unfiltered output, which includes the controller address (see docs/r3-
    test file with the pinned tree and the configured trailer, and check that the same recipe rebuilds the configured
    file byte for byte.
 6. **Kits.** Copy the newest kits in `~/.local/state/k114s-recovery/`:
-   - `owner-session-r3h` (one-shot Backup trial: stage, gate, check, return, restore) and `owner-session-r3h-promotion`
+   - `stage-b-20261209-promotion` (latest promotion/rollback kit: prior Stage A Main/Backup packages, Stage 2 `b3ecc0b1` / `26e16231`, `limine.conf`, `p9.sh`, and `holds.list`) alongside `owner-session-r3h` (one-shot Backup trial: stage, gate, check, return, restore) and `owner-session-r3h-promotion`
      (slot move, P9 by atomic rename, postboot comparison) for a kernel. They carry the hardening from the 2026-11-30
      reviews: update locks before any reboot or transaction, exact menu acceptance (only the rebuilt entry's `path:` hash
      and `Kernel version:` comment may change), an atomic check receipt, and space guards on every restore path;
    - `owner-session-mesa2` for packages;
    - `owner-session-camera` for a Stage 2 (arm, gate, check, promote);
-   - `owner-session-macboot-adopt` and `owner-session-aura-b17-adopt` for promoting an `omarchy-mac-boot` or Stage 2
-     update from an earlier trial's evidence (re-evaluated, then promoted with automatic rollback).
+   - `owner-session-macboot-adopt`, `owner-session-aura-b17-adopt`, and `stage-b-20261209-promotion` for promoting or rolling back an `omarchy-mac-boot` or Stage 2
+     update (re-evaluated, then promoted with automatic rollback).
 
    Update every hash, version and slot name. Verify every kit offline (`sha256sum -c`, `pacman-key --verify` where
    signed, `check-package.sh`, `validate-config.py`, and QEMU smoke for kernels) before staging or arming.
