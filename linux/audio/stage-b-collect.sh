@@ -28,15 +28,13 @@ bash "$HERE/speaker-readiness.sh" > /dev/null; rc=$?
 [[ $rc == 3 ]] && die "speaker-readiness.sh reports a TRIPWIRE: run it by hand, fix that first"
 
 umask 077
-export AURORA_LZFSE_LIB=${AURORA_LZFSE_LIB:-/usr/lib/omarchy-aurora/liblzfse.so.1}
-echo "== collecting (route 1: the unencrypted macOS System volume and the device tree), read-only"
-aurora-speaker-upgrade collect --out "$OUT" --route 1; c=$?
+export AURORA_LZFSE_LIB=${AURORA_LZFSE_LIB:-/usr/lib/liblzfse.so}
+echo "== collecting from pinned macOS 27.2 IPSW by HTTP ranges and ADT, read-only"
+aurora-speaker-upgrade collect --out "$OUT"; c=$?
 echo "== collect exit status: $c"
 [[ -d $OUT ]] && chmod 700 "$OUT"
 if [[ $c != 0 ]]; then
-  echo "== collect did not finish. If it says the lsm2 fill is missing, boot macOS once and follow:"
-  echo "     aurora-speaker-upgrade guide"
-  echo "   then re-run with --route 3 --collection FILE (see docs/r3-audio.md, Stage B)."
+  echo "== collect did not finish cleanly (see docs/r3-audio.md, Stage B)." >&2
   exit $c
 fi
 echo "== reading the bundle offline (names and verdicts only)"

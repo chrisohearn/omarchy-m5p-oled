@@ -1,0 +1,106 @@
+From f15fea41724749babccc0734b7842835f72c2b3d Mon Sep 17 00:00:00 2001
+From: k114s-integration <integration@localhost>
+Date: Tue, 8 Dec 2026 20:03:55 -0700
+Subject: [PATCH 2/2] K114s: keep the speakers off
+
+---
+ arch/arm64/boot/dts/apple/t6050-k114.dtsi |  2 --
+ arch/arm64/boot/dts/apple/t6050-k114c.dts |  5 +++++
+ sound/soc/apple/macaudio-admission-test.h |  2 ++
+ sound/soc/apple/macaudio-amp-level-test.h |  1 +
+ sound/soc/apple/macaudio.c                | 18 ++++++++++++++++--
+ 5 files changed, 24 insertions(+), 4 deletions(-)
+
+diff --git a/arch/arm64/boot/dts/apple/t6050-k114.dtsi b/arch/arm64/boot/dts/apple/t6050-k114.dtsi
+index 77021ab3d777..9c69d18df2ae 100644
+--- a/arch/arm64/boot/dts/apple/t6050-k114.dtsi
++++ b/arch/arm64/boot/dts/apple/t6050-k114.dtsi
+@@ -89,8 +89,6 @@ codec {
+ 	};
+ };
+ 
+-#include "t6050-sn012776-speakers.dtsi"
+-
+ /* The AOP, its sensors and the microphone array (t6050-aop.dtsi) */
+ &aop_audio {
+ 	apple,chassis-name = "K114";
+diff --git a/arch/arm64/boot/dts/apple/t6050-k114c.dts b/arch/arm64/boot/dts/apple/t6050-k114c.dts
+index 7a3ebd74512b..48dee87daff8 100644
+--- a/arch/arm64/boot/dts/apple/t6050-k114c.dts
++++ b/arch/arm64/boot/dts/apple/t6050-k114c.dts
+@@ -48,6 +48,11 @@ &isp0 {
+ 
+ /* The 14-inch chassis: the Neural Engine, pins, the jack, the card and the AOP */
+ #include "t6050-k114.dtsi"
++#include "t6050-sn012776-speakers.dtsi"
++
++&{/sound} {
++	compatible = "apple,j714-macaudio", "apple,macaudio";
++};
+ 
+ /* The GPU, handed over by the boot loader */
+ #include "t6050-k114-k116-gpu.dtsi"
+diff --git a/sound/soc/apple/macaudio-admission-test.h b/sound/soc/apple/macaudio-admission-test.h
+index 962c3b5ac2c1..19dbc000e03b 100644
+--- a/sound/soc/apple/macaudio-admission-test.h
++++ b/sound/soc/apple/macaudio-admission-test.h
+@@ -24,6 +24,8 @@ static void macaudio_admission_needs_a_safe_level(struct kunit *test)
+ 	KUNIT_EXPECT_TRUE(test, macaudio_speakers_allowed(&macaudio_j873_cfg));
+ 	/* The Mac Studio M5: no sense and no protection owner yet, speaker off */
+ 	KUNIT_EXPECT_FALSE(test, macaudio_speakers_allowed(&macaudio_j775_cfg));
++	/* K114s: hardware gate keeps speakers disabled in macaudio */
++	KUNIT_EXPECT_FALSE(test, macaudio_speakers_allowed(&macaudio_k114_cfg));
+ 	/* J704: the J714s speaker system on J813's fabric, J815's safe level */
+ 	KUNIT_EXPECT_TRUE(test, macaudio_speakers_allowed(&macaudio_j704_cfg));
+ 	cfg = macaudio_j413_cfg;
+diff --git a/sound/soc/apple/macaudio-amp-level-test.h b/sound/soc/apple/macaudio-amp-level-test.h
+index 594461006506..4cb80c4253af 100644
+--- a/sound/soc/apple/macaudio-amp-level-test.h
++++ b/sound/soc/apple/macaudio-amp-level-test.h
+@@ -114,6 +114,7 @@ static void macaudio_level_no_table(struct kunit *test)
+ 		&macaudio_j614_cfg, &macaudio_j616_cfg, &macaudio_j713_cfg,
+ 		&macaudio_j714_cfg, &macaudio_j715_cfg, &macaudio_j716_cfg,
+ 		&macaudio_j813_cfg, &macaudio_j775_cfg, &macaudio_j873_cfg,
++		&macaudio_k114_cfg,
+ 	};
+ 	unsigned int i;
+ 
+diff --git a/sound/soc/apple/macaudio.c b/sound/soc/apple/macaudio.c
+index 0e998f54a800..c918e8bf539b 100644
+--- a/sound/soc/apple/macaudio.c
++++ b/sound/soc/apple/macaudio.c
+@@ -4996,6 +4996,20 @@ static struct macaudio_platform_cfg macaudio_j714_cfg = {
+ 	.tweeter_hpf_granted = true,
+ };
+ 
++/* K114s hardware gate: speakers remain disabled in macaudio until calibration is validated. */
++static struct macaudio_platform_cfg macaudio_k114_cfg = {
++	.enable_speakers = false,
++	.amp = AMP_SN012776,
++	.speakers = SPKR_2W1T,
++	.stereo = true,
++	.safe_vol = 0,
++	.fe_dai_names = { "j873-pcm-0", "j873-pcm-1", "j873-pcm-2" },
++	.dai_fmt = SND_SOC_DAIFMT_DSP_A | SND_SOC_DAIFMT_CBC_CFC | SND_SOC_DAIFMT_IB_NF,
++	.spk_dai_fmt = SND_SOC_DAIFMT_I2S | SND_SOC_DAIFMT_CBC_CFC |
++		       SND_SOC_DAIFMT_GATED | SND_SOC_DAIFMT_NB_IF,
++	.spk_secondary_only = true,
++};
++
+ /*
+  * J716 (T6050, MacBook Pro 16" M5 Pro/Max): AOP-fed CS42L84 jack and six
+  * SN012776 speaker amps (two woofers and a tweeter per side) with twelve V/I
+@@ -5360,8 +5374,8 @@ static const struct of_device_id macaudio_snd_device_id[]  = {
+ 	{ .compatible = "apple,j716-macaudio", .data = &macaudio_j716_cfg },
+ 	/* k116    -       sn012776    15      2x 2W+1T (AOP-fed, V/I sense; the 16" PROLED chassis, J714's amps and frame) */
+ 	{ .compatible = "apple,k116-macaudio", .data = &macaudio_j714_cfg },
+-	/* k114    -       sn012776    15      2x 2W+1T (AOP-fed, V/I sense; the 14" PROLED chassis, J714's amps and frame) */
+-	{ .compatible = "apple,k114-macaudio", .data = &macaudio_j714_cfg },
++	/* k114    -       sn012776    15      2x 2W+1T (AOP-fed, V/I sense; the 14" PROLED chassis, speakers held off) */
++	{ .compatible = "apple,k114-macaudio", .data = &macaudio_k114_cfg },
+ 	/* j713    -       sn012776    15      2x 1W+1T (AOP-fed, one serializer) */
+ 	{ .compatible = "apple,j713-macaudio", .data = &macaudio_j713_cfg },
+ 	/* The J713 jack runs on the AOP like the J616s one. */
+-- 
+2.56.1
+

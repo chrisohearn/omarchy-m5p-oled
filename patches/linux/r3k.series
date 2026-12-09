@@ -1,0 +1,5 @@
+# K114s kernel r3k: aurora-silicon/linux main f0e5ba150b9c3b2ad34ce7bd0c5c46f6fa374c10
+# Carries upstream #5124 (capture indicator gate), #5132 (AppleK114Mic standard card),
+# #5169 (camera indicator), #3989 (USB4), #5257 (G17S 26B8125), #5305/#5314/#5321/#5322.
+0001-K114s-keep-the-boot-NOR-write-gates.patch
+0002-K114s-keep-the-speakers-off.patch

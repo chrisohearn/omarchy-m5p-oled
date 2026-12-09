@@ -46,8 +46,8 @@ User space (`linux/audio/`; this branch's additions are marked **new**):
 | File | Installed as | What it does |
 | --- | --- | --- |
 | `ucm2/macaudio-k114.conf` | `/usr/share/alsa/ucm2/conf.d/macaudio/MacBook Pro K114.conf` | jack card: Headphones and Headset on PCM 0, through alsa-ucm-conf-aurora's jack-only verb; no speaker device |
-| `ucm2/aop_audio-k114-hpai.conf`, `ucm2/aop_audio-k114-HiFi.conf` | `.../aop_audio/MacBook Pro K114 High-Power Audio Interface.conf`, `.../aop_audio/k114/HiFi.conf` | microphone card: one 3-channel "Mic" device (hw:AppleK114HPAI,0) |
-| `wireplumber/82-k114-audio.conf` | `/etc/wireplumber/wireplumber.conf.d/` | names the raw array `RawMics` and puts the mono filter on it; **new:** no pro-audio profile on the jack card (it would open PCM 1 and 2); PCM 1 and 2 never become nodes, matched by path and by card id; the jack sink does not suspend between streams (same rule omarchy-mac installs for `AppleJ...` cards, which does not match this one) |
+| `ucm2/aop_audio-k114-hpai.conf`, `ucm2/aop_audio-k114-mic.conf`, `ucm2/aop_audio-k114-HiFi.conf` | `.../aop_audio/MacBook Pro K114 High-Power Audio Interface.conf`, `.../aop_audio/MacBook Pro Microphones.conf`, `.../aop_audio/k114/HiFi.conf` | microphone card (`AppleK114HPAI` before `#5132`, `AppleK114Mic` from `#5132`): one 3-channel "Mic" device (`hw:${CardId},0`) |
+| `wireplumber/82-k114-audio.conf` | `/etc/wireplumber/wireplumber.conf.d/` | names the raw array `RawMics` and puts the mono filter on both `hw:AppleK114HPAI,0` and `hw:AppleK114Mic,0`; no pro-audio profile on the jack card; `AppleK114` PCM 1/2 and `AppleK114Mic` PCM 1 (`lpai`) never become nodes; jack sink does not suspend between streams |
 | `share/mic.json` | `/usr/local/share/omarchy-k114s/audio/mic.json` | the default microphone graph: equal mix of the three microphones, gain, 120 Hz high-pass, limiter, mono source `effect_output.k114-mic`. Structure of the image's J714 graph; gains are starting values, not measured |
 | `share/mic-beamformer.json` **new** | same path, only with `--with-beamformer` | the same graph with the triforce delay-and-sum beamformer in front (structure of asahi-audio's `firs/j314/mic.json`, MIT, Copyright The Asahi Linux Contributors). **Its array geometry and look direction are the J314's and are unverified for this Mac**; see "Microphone beamformer" below |
 | `systemd/99-k114s-speaker-guard.conf` **new** | `/etc/systemd/system/<unit>.service.d/` of `speakersafetyd`, `speakerguardd`, the five `speakerguardd-v2*`, `speakerguardd-v2-sleep` and `aurora-speaker-upgrade`, `speakerguardd-v2-seat.path.d/`, and `/etc/systemd/user/<unit>.service.d/` of `speakerguardd-v2-graph` and `-session` (12 drop-ins) | **the speaker guard**: those units run only while `/etc/omarchy-k114s/speaker-qualification` exists. The owner creates it by hand when Stage B has every proof; nothing here creates it. This is what keeps a sibling model's package (the K114c, M5 Max, shares the card name and could ship `/usr/share/speakersafetyd/apple/k114.conf`) from arming a daemon on this Mac. It also removes the 15 s boot waits. Replaces an earlier drop-in that keyed on `dai-link@1` alone |
@@ -289,21 +289,23 @@ detection fails, the next step is a K114s macOS probe trace, then K114s-specific
 
 ## Stage B: the loudspeakers
 
-### Result: blocked, nothing enabled
+### Result: upstream parity/gate data landed (`#376`/`#377`), live enablement still blocked
 
-Whether a K114s speaker qualification can be produced from this Mac's own data was researched in
-`docs/r3-audio-protection.md`. **It cannot.** The reasons, in the order they bite:
+On 2026-12-09 upstream `speakerguardd` `main` (`81029924`, `#376` + `#377`) was packaged and installed (`speakerguardd-v2 1.0.0alpha.2-24`, `aurora-speaker-upgrade 0.1-17`). Silent read-only IPSW collection (`aurora-speaker-upgrade collect --out /root/k114s-tuning-20261209`, 24 MiB from Apple `UniversalMac_27.2_26B8125_Restore.ipsw`, `AID49`) passed `aurora-speaker-tuning validate` (`0` errors) and `voicing-check --attestations /usr/share/speakerguardd/parity.json` (`+0.037 / -0.164 dB`), and `gate.json` accepts `lsid` with recorded `AID49` playback rows. `speakerguardd#380` remains open (`disable-tsched` rejected; the 80 ms protection heartbeat is preserved).
 
-| # | Needed for speakers | Where it stands | On this Mac? |
-| --- | --- | --- | --- |
-| 1 | kernel entry with speakers admitted, speaker nodes in the tree, loader copies each amplifier's configuration | all derivable from this Mac's ADT; the amplifier description is byte-equal to the K116s's; `src/kboot_audio.c` needs no change | can be written; not written, on purpose |
-| 2 | this Mac's own tuning bundle (`AID49`) | none collected (the vendor firmware manifest lists no `audio-tuning`) | readable from this Mac as root: Stage B route 1 |
-| 3 | the bundle compiles without refusals | untested until 2 | yes, after 2 |
-| 4 | every protection type of the tuning is "at parity" in the installed gate | upstream says K114/K116 tunings are `lsm2` **with an LSID companion**; the gate accepts `spp3`, `lsm2`, `atsp` only. Upstream states these stay muted and that no board allow can bypass it; none of its lab Macs has LSID | **no: this is upstream's measurement work** |
-| 5 | voicing attestation for this tuning and macOS build | `AID49` is attested for macOS 26.6.2 only; this Mac runs 27.x | undecidable until 2 |
-| 6 | silent self-check on hardware (wiring, slot readback, zero-sample switch test) | needs a kernel with the amplifier nodes | would power the amplifiers: a decision, below |
-| 7 | the older daemon (`speakersafetyd`) with a `k114.conf` | no profile exists for this model; the one public K114 draft is for the M5 Max, unmeasured, in a different speaker order; the public tool that derives a profile reads `spp3` and `atsp` only | thermal constants for this model have no public derivation |
-| 8 | the owner hears it | | no |
+**What still blocks Stage B enablement on `omarchy-mac`:**
+1. Installed stock Arch ARM `pipewire 1:1.6.12-1` lacks Aurora's `pipewire-speaker-graph>=2` patches (upstream PKGBUILD dependency).
+2. The configured Stage 2 DTB (`f31a9b27`) omits `t6050-sn012776-speakers.dtsi` and kernel `macaudio_k114_cfg` sets `.enable_speakers = false`; changing Stage 2 requires an attended `aura-try` boot at the Mac.
+3. No owner listening verification has run on this Mac; the 12 speaker unit guards and `/etc/omarchy-k114s/speaker-qualification` absence remain enforced.
+
+| # | Needed for speakers | Status (2026-12-09) |
+| --- | --- | --- |
+| 1 | `gate.json` `lsid` parity & `AID49` playback rows (`speakerguardd#377`) | **met** in `speakerguardd-v2 1.0.0alpha.2-24` |
+| 2 | macOS 27.2 (`26B8125`) `parity.json` voicing attestation (`#376`) | **met** in `speakerguardd-v2 1.0.0alpha.2-24` |
+| 3 | Silent `AID49` tuning bundle collected & `voicing-check` clean | **met offline** in `/root/k114s-tuning-20261209` (`validate` 0 errors, `voicing-check` pass); not installed to `/lib/firmware/vendor/apple/audio-tuning` |
+| 4 | Aurora `pipewire-speaker-graph>=2` | **blocked**: stock `pipewire 1:1.6.12-1` installed |
+| 5 | Stage 2 speaker DTB (`aura-try`) & `macaudio` v2-only entry | **blocked**: Stage A DTB active (`enable_speakers = false`) |
+| 6 | Owner listening verification | **blocked**: not performed |
 
 No sibling's tuning, calibration, identity or profile is reused. What the K116s shares with this
 Mac is proven only for the electrical description (same amplifier chips, addresses, group order,
@@ -315,14 +317,12 @@ part as shared belongs to the lead and the owner.**
 
 ### What Stage B ships (all silent)
 
-- `linux/audio/speaker-readiness.sh`: run any time, no root. Lists what is blocking, and exits 3 if
-  anything that could admit a speaker path is present while the proofs are missing (a `k114.conf`,
-  a second card link, a bound amplifier address). It also reports what the installed gate says.
-  agent-run on this Mac: exit 0, five blockers.
-- `linux/audio/stage-b-collect.sh`: the two read-only steps below, wrapped. It refuses to run if the
-  readiness report trips, writes only into a new mode-700 directory, runs `collect` only (never
-  `run`, `--revert` or anything that switches a daemon), and prints names and verdicts, not
-  values. **Not run**: it needs root, which this task did not use.
+- `linux/audio/speaker-readiness.sh`: run any time, no root. Checks the 12 unit guards, `tree-check`,
+  `gate.json` (`lsid` + `AID49` playback rows), `parity.json` (`26B` / `27.x`), installed bundle,
+  `pipewire-speaker-graph>=2`, and owner listening gate, exiting `3` on any speaker tripwire.
+- `linux/audio/stage-b-collect.sh`: collects `/root/k114s-tuning` read-only via `aurora-speaker-upgrade collect`
+  from Apple's pinned macOS 27.2 IPSW by HTTP ranges + this Mac's ADT, and runs `identify`, `validate`, and
+  `voicing-check` offline without enabling anything.
 - `tests/k114s-adt-speaker-facts.py` (from the protection work): checks this Mac's own ADT against
   the K116s layout and prints no payload. Run as root: `sudo python3 -I tests/k114s-adt-speaker-facts.py`.
 
@@ -334,33 +334,16 @@ consists of, for the day the proofs exist.
 
 ### The shortest honest route to speakers
 
-Items 1 to 3 below are silent, local and need only root; item 4 is upstream's and is the part that
-decides the outcome. In order:
+Items 1 and 2 are silent, local, and complete offline as of 2026-12-09:
 
-1. **Collect and read this Mac's own tuning** (root; lead or owner):
+1. **Collect and read this Mac's own tuning** (root; silent, IPSW byte-ranges, no sound device opened):
 
        sudo bash linux/audio/stage-b-collect.sh
 
-   (equivalent to `aurora-speaker-upgrade collect --out /root/k114s-tuning --route 1` followed by
-   `aurora-speaker-tuning identify`, `validate` and `voicing-check`). The result stays in a root-only
-   directory, never in git. If the collect step says the `lsm2` fill is missing, boot macOS once and
-   follow `aurora-speaker-upgrade guide` (read-only, no sudo), then `--route 3 --collection FILE`.
-   Expected, not yet seen: the unit is `lsm2` with an LSID companion, and `voicing-check` says
-   whether item 5 holds. **Whether route 1 works on a macOS 27.x volume is not known.**
-2. **Derive the wiring offline** against a candidate tree that has the speaker nodes, without booting
-   it: `/usr/lib/speakerguardd-v2/wiring.py describe --dtb CANDIDATE.dtb -- BUNDLE`. A refusal is a
-   mismatch found for free.
-3. **Run the macOS half of upstream's silent LSID tester** (`tools/lsid-tester` in
-   aurora-silicon/speakerguardd; volume 0 and mute; about 10 minutes). Upstream asks for exactly this
-   model, and it is what moves item 4. Sending the log is the owner's decision; nothing is posted
-   by this work. A question for upstream, if the owner chooses to ask (not sent): "A K114s
-   (MacBook Pro 14-inch M5 Pro, acoustic ID 49) has an `lsm2` tuning with an LSID companion and
-   the gate refuses it for protection type `lsid`. Which measurements or logs from this model
-   would move `lsid` into `units_at_parity`, and is the macOS 27 voicing attestation needed
-   separately from 26.6.2?"
-4. **Wait for upstream** to put `lsid` into `units_at_parity`, or to merge an `AID49` qualification,
-   with this model's data and protection active. That is the first point at which the owner can
-   listen. Until then, nothing in this repository changes the answer.
+   (runs `aurora-speaker-upgrade collect --out /root/k114s-tuning` from Apple's pinned macOS 27.2 restore image + ADT, then `aurora-speaker-tuning identify`, `validate`, and `voicing-check`). The result stays in a root-only directory, never in git.
+2. **Derive the wiring offline** against a candidate DTB with `t6050-sn012776-speakers.dtsi` enabled (without booting it):
+   `/usr/lib/speakerguardd-v2/wiring.py describe --dtb CANDIDATE.dtb -- BUNDLE`.
+3. **Install `pipewire-speaker-graph>=2`** and prepare an attended Stage 2 DTB trial (`aura-try`) + `macaudio` v2-only config when ready for an **owner-at-Mac** Stage B verification. Preserve the 80 ms protection heartbeat (`speakerguardd#380`; never use `disable-tsched` or bypass protection).
 
 There is **no self-check step**. An earlier draft proposed booting a tree with the amplifier nodes
 for a "silent" self-check; it would power the amplifiers and open a stream, so it is removed from
