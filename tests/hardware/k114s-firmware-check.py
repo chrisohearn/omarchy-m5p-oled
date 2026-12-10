@@ -69,6 +69,9 @@ def main():
         if got == EMPTY_SHA256:
             report(False, f"file {e['name']}: empty")
             continue
+        if e.get("hash_pending"):
+            print(f"INFO file {e['name']}: present, sha256 not recorded yet (build/k114s_firmware_record.py hash --write)")
+            continue
         if got != e["sha256"] and e.get("package_owned"):
             print(f"INFO file {e['name']}: package-owned, sha256 {got[:12]} differs (refresh the manifest after a package update)")
             continue
