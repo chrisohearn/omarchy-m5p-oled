@@ -1,10 +1,60 @@
 # Touchscreen ("kiwi"): port plan for the K114s (issue #48)
 
-Status: **evaluated, not started on hardware.** The kernel driver is still an open draft upstream and has no
-verified finger events, so nothing here goes into a boot image yet. This page records what the K114s itself
-confirms, what is left, and the exact order of the first trial.
+Status (2026-12-10): **upstream is done, our hardware check is not.** The driver and a K114s device-tree block are
+merged upstream and finger events are verified on a K114s there. Our r3k kernel carries both. Nothing here has been
+observed on the owner's Mac yet. Everything below "Current state" is the 2026-11-15/16 plan and the
+r3b-t1 trial built from it; it is kept as history and as the record of the ADT and firmware checks.
 
-## What is upstream (read 2026-11-15, heads refreshed 2026-11-16, upstream-reported)
+## Current state (read 2026-12-10)
+
+**Upstream (upstream-reported, `gh` reads of aurora-silicon/linux).**
+
+| Item | State now |
+| --- | --- |
+| #1605 `HID: apple-mtp-kiwi` | **merged 2026-11-29** at `b611535bd56c` |
+| #1737 report-size clamp | merged 2026-11-28 |
+| #2004 pinctrl GPIO mode (retitled "use a four-bit GPIO mode on all SoCs") | merged 2026-11-20 |
+| #1568 trackpad report 0x5a | merged 2026-11-20 |
+| #2015 receive ring for T6050 MTP reports | merged 2026-11-29 |
+| #2014 (DART streams), #2016 (look again after a doorbell) | closed, not merged. Main's `t6050-k114-k116.dtsi` already has both DART streams and the `apple,t6050-dockchannel-hid` compatible, so the ring is on |
+| Finger events | **verified on a K114s** by the upstream maintainer, not on a K114c: quick taps 10/10 in the top band and the centre, four corners and four edge midpoints, holds of 2.8 to 3.7 s, two fingers, drag, pinch, 0 contacts in 4 untouched minutes (comments on #1605, 2026-11-27 and 2026-11-28, tree `b611535b`). Still owed there: an s2idle cycle with touch after resume |
+| `arm64: dts: apple: t6050-k114s: enable the kiwi touch screen` (`b611535bd56c`) | merged with #1605. Same pins as ours (nub GPIO 25 reset and 26 power, clock pad 22, display sync 11), power method 2, 3024x1986 at 302x199 mm, **`firmware-name = "apple/tpkiwifw-k114s.bin"`** |
+| aurora-silicon/aurora-installer #263 | merged: converts the restore image's touch firmware to `apple/tpkiwifw-<machine>.bin` on the Mac and fills the five calibration records (CD00, MC00, MC10, SD00, SD10) from that Mac's own factory data |
+
+**What this means for our trees (agent-run, from the upstream files at the pinned commits; no kernel build was made for
+this update).**
+
+* The r3k base (`f0e5ba150b9c`) contains the driver, the K114s kiwi block above and `CONFIG_HID_APPLE_MTP_KIWI=m` in
+  upstream's `asahi.config`. Our r3k patches do not touch any of it. So the r3k kernel's own `t6050-k114s.dtb` describes
+  the kiwi node as enabled, which is the opposite of the default-off rule this page used for the r3b trial. Whether the
+  interface actually probes on the owner's r3k boots is not recorded anywhere in this repository; run the check below.
+* The r3b-t1 series, the `r3-touch` tree and the `linux-k114s-r3b-t1` package were built for a base that lacked all this.
+  They are superseded: do not stage them for a touch trial, and do not put `t6050-k114s-kiwi.dtsi` on an r3k tree (the
+  labels and the block already exist there). They stay in the repository as the record of what was built.
+* Firmware: upstream's K114s tree loads `tpkiwifw-k114s.bin`, with this Mac's own calibration records. The blob built
+  on 2026-11-16 (K114c name, no per-unit calibration, sha256 `af4ba3aa...`) is not what that tree asks for. Do not rename it to
+  the K114s name: the repository rule is that calibration is never borrowed, and the installer path gives the unit's own.
+  If `/lib/firmware/apple/tpkiwifw-k114s.bin` is absent, the touch interface cannot start and the kernel log shows the
+  firmware request failing; producing the file is a macOS-side owner step (the aurora-installer converter on the Mac's own
+  restore image and factory data). Report only its size and sha256.
+
+**Check on the Mac (read-only).** `sudo bash tests/hardware/k114s-touch-check.sh` (also step 48 of the owner session)
+prints the kiwi node status and `firmware-name`, the `tpkiwifw-*.bin` files by size and sha256, whether
+`hid_apple_mtp_kiwi` is loaded, the kiwi kernel-log lines, whether `Apple MTP touch screen` exists as an input device, and
+how many `dockchannel` interrupts arrive in 5 s at idle (leave the screen alone). Expected on a working boot: node `okay`,
+`Kiwi interface ready with status:0`, the input device present. The idle count is the "does typing lag" evidence: upstream
+measured about half a CPU on the FIFO path without the ring, and #2015 is meant to remove it. Tested offline against fake
+trees by `tests/hardware/test-touch-check.sh` (replica only).
+
+**Left, owner-attended.**
+
+1. Run the check on the current boot and paste the output into #48.
+2. If the firmware file is missing, produce it on the Mac as above, install it to `/lib/firmware/apple/`, and reboot on the
+   normal entry with the recovery entry available. A hang needs a forced power-off.
+3. Touch the screen under `sudo libinput debug-events --show-keycodes` and report taps, edges and a two-finger drag.
+4. Done when finger events are seen on the Mac and two clean boots have followed with keyboard and trackpad unaffected.
+
+## History: what was upstream (read 2026-11-15, heads refreshed 2026-11-16, upstream-reported)
 
 | Item | State | Note |
 | --- | --- | --- |
