@@ -3,6 +3,7 @@
 
     python3 tests/test-adt-parity-facts.py DIR        (tests/test-parity-dtb.sh builds DIR)
     python3 tests/test-adt-parity-facts.py --sd DTB   (tests/test-sd-base-dtb.sh: a kernel's own t6050-k114s.dtb)
+    python3 tests/test-adt-parity-facts.py --aop DTB  (tests/test-aop-base-dtb.sh: the same, for the AOP sensors)
 
 Builds a made-up Apple device tree (ADT) in the m1n1 wire format from the K116s values the
 fragments are ported from (all public in aurora-silicon/linux #1648, #1719 and #1856), runs the
@@ -129,9 +130,70 @@ def sd_only(dtb):
     return 1 if fails else 0
 
 
+def aop_only(dtb):
+    """The AOP sensor facts against a kernel tree's own t6050-k114s.dtb (no fragment): they must hold, and must
+    fail against an ADT with no als service, and against copies of the tree with the AOP off, the als node off,
+    the als calibration file renamed, the SRAM window moved or the mailbox interrupt changed."""
+    import shutil
+    import subprocess
+    import tempfile
+    fails = []
+
+    def expect(name, cond, text=""):
+        print("%s  %s" % ("ok  " if cond else "FAIL", name))
+        if not cond:
+            fails.append(name)
+            print(text)
+
+    bad, text = check(build(), [("aopbase", dtb)])
+    expect("replica ADT: every AOP sensor fact holds for the kernel's own tree", bad == 0 and text.count("  ok ") >= 15, text)
+    expect("the lid angle gap is reported, not failed (the ADT has no las node; the tree's node is the firmware's runtime service)",
+           "las (lid angle): ABSENT" in text and "las service node comes up with the AOP" in text, text)
+    expect("the audio service and speaker channel are not judged here", "audio service" not in text and "speaker" not in text, text)
+    bad, text = check(build(no_als=True), [("aopbase", dtb)])
+    expect("ADT with no als node: FAIL, not a pass", bad >= 1 and "ADT has an als service node" in text, text)
+
+    t = parity.Fdt(open(dtb, "rb").read())
+    aop = t.one("apple,t6050-aop")
+    als = [n for n in t.nodes if t.parent(n) == aop and t.nodes[n].get("compatible", b"").startswith(b"apple,t6050-aop-als")]
+    mbox = t.target(aop, "mboxes", 0, 1)[0]
+    setup = t.target(aop, "mboxes", 1, 1)[0]
+    expect("the tree has one aop, one als, a mailbox and a setup port", bool(aop and len(als) == 1 and mbox and setup), str((aop, als, mbox, setup)))
+    mutations = (
+        ("AOP off", aop, "status", "s", "disabled"),
+        ("als calibration file renamed", als[0], "firmware-name", "s", "apple/other.bin"),
+        ("als off", als[0], "status", "s", "disabled"),
+        ("SRAM window at another address", aop, "reg", "x", None),
+        ("mailbox interrupt changed", mbox, "interrupts", "i", None),
+    )
+    with tempfile.TemporaryDirectory() as d:
+        for what, path, name, kind, value in mutations:
+            out = os.path.join(d, "mut.dtb")
+            shutil.copy(dtb, out)
+            if what.startswith("SRAM"):
+                reg = t.cells(t.nodes[path]["reg"])
+                cmd = ["fdtput", "-t", "x", out, path, name, "%x" % reg[0], "%x" % (reg[1] + 0x10000)] + ["%x" % c for c in reg[2:]]
+            elif what.startswith("mailbox"):
+                irq = t.cells(t.nodes[path]["interrupts"])
+                irq[2] += 7
+                cmd = ["fdtput", "-t", "u", out, path, name] + [str(c) for c in irq]
+            else:
+                cmd = ["fdtput", "-t", "s", out, path, name, value]
+            r = subprocess.run(cmd, capture_output=True, text=True)
+            if r.returncode:
+                expect("mutation applies: " + what, False, r.stderr)
+                continue
+            bad, text = check(build(), [("aopbase", out)])
+            expect("%s: the checker fails it" % what, bad >= 1 and "  FAIL  " in text, text)
+    print("AOP sensors replica test:", "FAILED" if fails else "passed")
+    return 1 if fails else 0
+
+
 def main():
     if len(sys.argv) == 3 and sys.argv[1] == "--sd":
         return sd_only(sys.argv[2])
+    if len(sys.argv) == 3 and sys.argv[1] == "--aop":
+        return aop_only(sys.argv[2])
     if len(sys.argv) != 2:
         print(__doc__)
         return 2
