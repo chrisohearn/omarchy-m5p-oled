@@ -72,5 +72,5 @@ sits on Borealis, so a Mesa-side fault is for betizzel/mesa-aurora, not this rep
 
 Owner steps 1 and 2, plus offline items still open for #26: a headless vkcube in a nested or
 headless wlroots session, a compute-only Vulkan run (the script only checks that a graphics+compute
-queue family exists), and `vulkan-tools` in the image list (owner decision). The upstream K116s comparison needs aurora-silicon's report text, which is
+queue family exists; OpenCL and compute-queue enumeration is in [opencl-rusticl.md](opencl-rusticl.md)), and `vulkan-tools` in the image list (owner decision). The upstream K116s comparison needs aurora-silicon's report text, which is
 not in this repo. The visible `vkcube` check remains open.

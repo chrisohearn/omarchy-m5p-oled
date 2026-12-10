@@ -379,7 +379,7 @@ listed 48 "touchscreen trial once the upstream driver is verified"
 listed 49 "SEP profile trial once upstream adds apple,k114s"
 
 section E "not runnable yet (no build or dependency)"
-listed 27 "after rusticl exists in a mesa-aurora build: clinfo, then media-smoke.sh"
+listed 27 "after rusticl exists in a mesa-aurora build: k114s-opencl-check.sh, then media-smoke.sh"
 listed 29 "after Vulkan proof and a go: muvm, FEX-Emu and omarchy-steam-fex, then a Steam launch"
 
 traversed=1
