@@ -25,7 +25,7 @@ avd)
   ;;
 sd)
   echo "== SD card reader (issue #62)"
-  lspci 2>/dev/null | grep -qi genesys && ok "GL9755 on the bus: $(lspci | grep -i genesys)" || bad "no Genesys device in lspci (port 1 did not train, or this boot is not the SD tree)"
+  lspci 2>/dev/null | grep -qi genesys && ok "GL9755 on the bus: $(lspci | grep -i genesys)" || bad "no Genesys device in lspci (port 1 did not train, or this DTB has no SD node: r3k's own t6050-k114s.dtb should)"
   ls -d $sys/class/mmc_host/mmc* >/dev/null 2>&1 && ok "mmc host: $(ls $sys/class/mmc_host | tr '\n' ' ')" || bad "no mmc host"
   lsmod | grep -q sdhci_pci && ok "sdhci_pci loaded" || info "sdhci_pci not loaded"
   grep -iE 'apple-pcie|pcie.*port ?1|sdhci|mmc' <<<"$dm" | tail -12 | sed 's/^/info  dmesg: /'

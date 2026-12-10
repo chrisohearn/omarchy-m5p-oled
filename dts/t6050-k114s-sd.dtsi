@@ -1,5 +1,12 @@
 // SPDX-License-Identifier: GPL-2.0+ OR MIT
 /*
+ * SUPERSEDED (2026-12-10, issue #62): the r3 kernels (aurora-silicon/linux main f0e5ba150b9c and later,
+ * r3k and r3k.spk) carry this node themselves, in t6050-k114-k116.dtsi, which t6050-k114s.dts includes:
+ * the K114c draft (#1719) and the K116s node (#1648) both merged, with the same values as below. The
+ * packaged t6050-k114s.dtb therefore already has the reader; tests/test-sd-base-dtb.sh checks that.
+ * This file is kept only for the old v272 base the r1/r2/r3a-r3d trees were built on. Do NOT include it
+ * on top of an r3k tree: it would add the same nodes a second time.
+ *
  * K114s: the SD card reader on PCIe port 1 (a Genesys GL9755 behind pci-bridge1, driven by
  * sdhci-pci; CONFIG_MMC_SDHCI_PCI=m is in the running kernel). DRAFT. NOT booted on a K114s.
  * NOT included by any tree of this repository (docs/r3-parity-drafts.md, issue #62).

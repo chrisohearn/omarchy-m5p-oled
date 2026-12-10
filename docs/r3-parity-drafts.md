@@ -9,7 +9,7 @@ owner away. Evidence labels: agent-run, replica, upstream-reported.
 | Issue | Fragment | Switch | Source |
 | --- | --- | --- | --- |
 | #30 hardware video decode | `dts/t6050-k114s-avd.dtsi` | `K114S_R3_AVD` | linux #1856 (K116s, merged), equal to J714s #1577 |
-| #62 SD card reader | `dts/t6050-k114s-sd.dtsi` | `K114S_R3_SD` (`K114S_SD_WITH_SOUND`) | linux #1719 (K114c draft), same values as K116s `54348df1` (#1648) |
+| #62 SD card reader | `dts/t6050-k114s-sd.dtsi` (**superseded 2026-12-10**, see below) | `K114S_R3_SD` (`K114S_SD_WITH_SOUND`) | linux #1719 (K114c draft), same values as K116s `54348df1` (#1648) |
 | #67 ambient light, lid angle | `dts/t6050-k114s-aop-sensors.dtsi` | `K114S_R3_AOP_SENSORS` (`K114S_AOP_WITH_AUDIO`) | the AOP enable of the K116s, K114c and J714s trees; `als`/`las` nodes of the base, linux #1645, #1751 |
 
 Each fragment is inert unless its switch is defined: included without it, the tree is byte-identical
@@ -17,6 +17,26 @@ to r1 (tested). None is included by any `.dts` of this repository, so no booting
 one after `t6050-k114s-common.dtsi`; the SD fragment needs `K114S_R1_N1` and refuses to compile
 without it. The nodes themselves are in the base kernel tree, disabled; the AVD and AOP fragments
 only enable them, the SD fragment adds the port-1 node as the K114c tree does.
+
+## #62 update (2026-12-10): the r3k kernels carry the reader themselves
+
+Upstream merged the node: #1648 (K116s) and #1719 (K114c) put the GL9755 on port 1 into the shared
+`t6050-k114-k116.dtsi`, which the base's `t6050-k114s.dts` includes, and #1647 (s2idle with a kernel-trained
+SD port) merged too (pcie-apple has no per-board line left, only the generic adoption of #2488). The r3k base
+`f0e5ba150b9c` therefore builds a `t6050-k114s.dtb` with the reader and no fragment of ours. The fragment
+below is kept for the old v272 base only; do not include it on an r3k tree (it would repeat the nodes).
+
+`tests/test-sd-base-dtb.sh KTREE [--real]` builds that DTB from a kernel tree at the r3k base and runs the SD
+facts of `tests/k114s-adt-parity-facts.py` on it: against the replica ADT all 33 facts hold, and an ADT with another
+PERST# pin or port interrupt fails (agent-run, 2026-12-10). `--real` runs the same facts against this Mac's
+ADT (root, read-only); on 2026-11-15 the identical values held for the fragment. The ADT facts are not new,
+only the tree they are checked in. No QEMU boot test: QEMU has no Apple PCIe host or GL9755, so a boot of
+this node can only be an attended one.
+
+What is still unobserved: whether the Stage-B DTB `d7602874` (the packaged r3k `t6050-k114s.dtb`) really has
+the node (the build above says the source does), whether port 1 trains, and a card. The owner runs
+`tests/hardware/k114s-parity-check.sh sd` after an ordinary boot, then reads and writes a card they can lose.
+A failed link training may stall boot; allow a forced power-off.
 
 ## What the ADT says (agent-run, 2026-11-15, `tests/k114s-adt-parity-facts.py`, 72 facts, all hold)
 
@@ -84,7 +104,7 @@ the public K116s values passes and six single-value changes to it fail (`tests/t
 no Apple data, no serial or MAC address in the output). `tests/k114s-adt-parity-facts.py GROUP=DTB...`
 is the checker itself (root, read-only; `--adt FILE` for a copy of the ADT). Not run: the sound tree
 combined with the SD fragment (needs this Mac's PMP file); the SD tree built with `K114S_SD_WITH_SOUND`
-alone is checked for its pins.
+alone is checked for its pins. (SD fragment: old base only, see the #62 update above.)
 
 ## Needs the owner at the Mac
 

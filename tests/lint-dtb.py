@@ -30,7 +30,7 @@ for f in sys.argv[1:]:
     router=any('lstx-gpios' in pr or (b'apple,t6050-usb4-acio' in pr.get('compatible',b'') and pr.get('status',b'okay')!=b'disabled\0') for pr in nodes.values())
     want=[80] if b'pci106b,1900' in blob else []
     if b'cirrus,cs42l84' in blob: want+=[134,139]  # the jack codec's interrupt and reset (dts/t6050-k114s-sound.dtsi)
-    if b'pci17a0,9755' in blob: want+=[81]  # the SD reader's PERST# (dts/t6050-k114s-sd.dtsi)
+    if b'pci17a0,9755' in blob: want+=[81]  # the SD reader's PERST# (the base's t6050-k114-k116.dtsi, or dts/t6050-k114s-sd.dtsi on the old base)
     if b'apple,mesa-fingerprint' in blob: want+=[138]  # the Touch ID sensor's data-ready line (dts/t6050-k114s-touchid.dtsi)
     want.sort()
     if router and exposed_lstx!=[79,81]: print(f'FAIL {f}: AOP pin controller exposes {exposed_lstx}, expected both router LSTX pins [79, 81]'); bad+=1

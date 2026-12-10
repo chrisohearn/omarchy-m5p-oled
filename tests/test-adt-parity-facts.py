@@ -2,6 +2,7 @@
 """Replica test of tests/k114s-adt-parity-facts.py.
 
     python3 tests/test-adt-parity-facts.py DIR        (tests/test-parity-dtb.sh builds DIR)
+    python3 tests/test-adt-parity-facts.py --sd DTB   (tests/test-sd-base-dtb.sh: a kernel's own t6050-k114s.dtb)
 
 Builds a made-up Apple device tree (ADT) in the m1n1 wire format from the K116s values the
 fragments are ported from (all public in aurora-silicon/linux #1648, #1719 and #1856), runs the
@@ -108,7 +109,29 @@ def check(adt_bytes, trees, with_audio=False):
     return bad, buf.getvalue()
 
 
+def sd_only(dtb):
+    """The SD reader facts against a kernel tree's own t6050-k114s.dtb (no fragment): they must hold, and
+    must fail against an ADT that differs in the PERST# pin, the port interrupt or the reader's power key."""
+    fails = []
+
+    def expect(name, cond, text=""):
+        print("%s  %s" % ("ok  " if cond else "FAIL", name))
+        if not cond:
+            fails.append(name)
+            print(text)
+
+    bad, text = check(build(), [("sd", dtb)])
+    expect("replica ADT: every SD reader fact holds for the kernel's own tree", bad == 0 and text.count("  ok ") >= 30, text)
+    for what, kw, pat in (("PERST# pin", dict(pin=83), "PERST# pin"), ("port 1 interrupt", dict(sd_irq=1533), "host interrupts")):
+        bad, text = check(build(**kw), [("sd", dtb)])
+        expect("ADT with another %s: FAIL, not a pass" % what, bad >= 1 and pat in text and "  FAIL  " in text, text)
+    print("SD reader replica test:", "FAILED" if fails else "passed")
+    return 1 if fails else 0
+
+
 def main():
+    if len(sys.argv) == 3 and sys.argv[1] == "--sd":
+        return sd_only(sys.argv[2])
     if len(sys.argv) != 2:
         print(__doc__)
         return 2

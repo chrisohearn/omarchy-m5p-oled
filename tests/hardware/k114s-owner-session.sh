@@ -363,7 +363,7 @@ listed 53 "charge-limit status after a reboot (100 until the #1615 uevent fix is
 listed 72 "ATC0 left-back port trial (trial Stage 2 with K114S_R3_USB_ATC0), then k114s-atc0-plug-test.sh 90"
 listed "37 38 39 40 75" "sound stage: Stage 2 with the /sound node, then the Section C audio checks (headphones only)"
 listed 67 "AOP sensors tree (K114S_R3_AOP_SENSORS), then k114s-parity-check.sh sensors"
-listed 62 "SD tree (K114S_R3_SD, alone), then k114s-parity-check.sh sd"
+listed 62 "SD reader: the r3k kernel DTB carries it; on an ordinary boot run k114s-parity-check.sh sd, then insert a card you can lose (read, write)"
 listed 30 "AVD tree (K114S_R3_AVD), then k114s-parity-check.sh avd and k114s-avd-decode-test.sh"
 listed 51 "eDP tree with scale 2, then k114s-sleep-check.sh status"
 listed 61 "USB4 tree (t6050-k114s-r3-usb4), then k114s-usb4-check.sh"
