@@ -1,5 +1,14 @@
 # Speaker protection on the K114s: what it needs, and whether this Mac can meet it
 
+> **Status 2026-12-10 (issue #35): superseded by upstream. Read this file as the history of the Stage A
+> decision, not as the current state.** The blocker below (`lsid` not at parity) closed on 2026-12-09
+> with speakerguardd #376 and #377 (`AID49` playback row, re-attested `parity.json`). Stage B
+> (`r3k.spk`, `macaudio_j716_cfg`, v2-only protection, no legacy "Speaker Volume Unlock") is
+> promoted on Main and the owner heard stereo playback (owner-observed). The current record is
+> `docs/r3-audio.md` ("Stage B: the loudspeakers") and `docs/matrix.md`. The "Stage B kernel floor"
+> requirement below is now held by `tests/test-spk-kernel-patch.sh`. Speaker qualification of this
+> Mac's `/etc/omarchy-k114s/speaker-qualification` marker stays the owner's hand action.
+
 Written 2026-11-14 on the K114s itself. Nothing here played a sound, enabled an amplifier or
 changed the system. One root action was taken: this Mac's Apple device tree (ADT) was read once,
 read-only, from the `adt` MTD device. Everything else is reading of installed files and public

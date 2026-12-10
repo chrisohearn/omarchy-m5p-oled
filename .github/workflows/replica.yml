@@ -30,6 +30,7 @@ jobs:
           bash tests/linux/test-r3-guard.sh
           bash tests/linux/test-r3-recovery.sh
           bash tests/linux/test-r3-release.sh
+          bash tests/test-spk-kernel-patch.sh
       - name: Check macOS repair replicas
         run: |
           bash tests/macos/test-no-original-uki.sh

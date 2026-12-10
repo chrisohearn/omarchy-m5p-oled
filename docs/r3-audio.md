@@ -1,8 +1,9 @@
 # r3 audio on the K114s: the staged work item
 
 Branch `r3/audio-full`, written 2026-11-14 on the K114s (MacBook Pro 14-inch OLED, M5 Pro).
-**Nothing here is working until the owner hears it on this Mac.** No sound has been played and no
-amplifier has been powered by anything in this work.
+**Status 2026-12-10:** Stage A (jack, microphones) is still a candidate on Backup `r3k`; Stage B
+(loudspeakers) is promoted on Main `r3k.spk` and was heard by the owner on 2026-12-09 (see "Stage B").
+Sections written before that date describe the Stage A decisions and keep their original wording.
 
 Evidence labels used below: **owner-observed** (nobody has yet), **agent-run** (a command run on
 this Mac, with a tree built from this branch), **replica** (run on made-up or private input, no
@@ -351,10 +352,12 @@ the plan. It could return only as a separate decision of the owner under the con
 skipped (the guard does it), `enable_speakers = false` so the kernel refuses playback, sense-only,
 and the J714 amplifier layout accepted only with owner-reviewed ADT evidence.
 
-**Before any Stage B kernel**: the legacy "Speaker Volume Unlock" interface needs no privilege
-(any process holding the element lock can unlock full gain), whereas "Speaker Protection" needs
-`CAP_SYS_ADMIN`. A K114s Stage B must offer only the second and refuse the first. The only
-daemon-independent protection today is the kernel's locked ceiling (volume step 1, and playback
+**Stage B kernel floor (resolved 2026-12-09):** the legacy "Speaker Volume Unlock" interface needs no
+privilege (any process holding the element lock can unlock full gain), whereas "Speaker Protection"
+needs `CAP_SYS_ADMIN`. The promoted `r3k.spk` kernel maps `apple,k114-macaudio` to
+`macaudio_j716_cfg` (v2-only, no legacy unlock; upstream-reported) instead of the J714 config, and
+`tests/test-spk-kernel-patch.sh` keeps the entry from drifting back (static lint, replica). The
+daemon-independent protection is still the kernel's locked ceiling (volume step 1, and playback
 refused when the lease runs out). Details: `docs/r3-audio-protection.md`, "Stage B kernel floor".
 
 ### Things on the image that would act on their own once a speaker card exists
@@ -394,10 +397,10 @@ On promoted Stage B Main (`r3k.spk`), keep the 8 Aurora `pipewire 1:1.6.11-2.5` 
 | The gains in either microphone graph; the beamformer geometry | **not proven** | gains are the J714 image's starting values; geometry is the J314's |
 | Suspend with the PMP and AOP running | **not proven** | |
 | `dt-validate` of the bindings | **not run** | tool not available here |
-| This Mac's speaker tuning, qualification, LSID parity, voicing attestation | **does not exist / not obtained** | protection doc |
+| This Mac's speaker tuning, qualification, LSID parity, voicing attestation | **obtained 2026-12-09** (`AID49` bundle `8599c34b8d09`, `gate.json` `lsid`, `parity.json` 27.x); the Stage A-era rows above predate it | the Stage B result above |
 | `stage-b-collect.sh` end to end | **not run** | needs root; the refusal path (no root) was run |
-| Speaker playback, protected or otherwise | **never done, never to be done before protection exists** | |
-| Anything heard by the owner | **owner-observed: none yet** | |
+| Speaker playback, protected or otherwise | **done on Stage B Main only** (agent-run 2026-12-09: `speakerguardd-gate` `v2=1`, `speakerguardd-selfcheck verify` PASS, 0 amp faults, 0 xruns), never without v2 protection | the Stage B result above |
+| Anything heard by the owner | **owner-observed** 2026-12-09 (stereo speaker playback, "sound works!"); listening quality and long-session thermal behaviour not assessed | the Stage B result above |
 
 Test environment note: `tests/test-sound.sh KTREE` expects a tree without the generated PMP file
 (one of its checks is that the build fails without it); a scratch tree that already contains this

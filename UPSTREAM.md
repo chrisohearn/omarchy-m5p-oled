@@ -43,3 +43,4 @@ The registry is `ledger/outgoing.json`.
 | K114s trackpad works with #1568 (product 0x0361) | aurora-silicon/linux #1568 | nothing further | **submitted** 2026-11-14: [#1568 comment](https://github.com/aurora-silicon/linux/pull/1568#issuecomment-6885700857) |
 | K114s N1, USB-C and SMC device tree sections | aurora-silicon/linux | Wi-Fi associating and a USB device enumerating on this Mac | candidate |
 | `apple,k114s` admission in the installer build | betizzel/omarchy-m5 | the r2 boot | candidate |
+| K114s `AID49` v2 speaker confirmation: gate `v2=1`, self-check PASS, owner-heard stereo playback on speakerguardd `81029924` (#376/#377) | aurora-silicon/speakerguardd #174 | the owner's go-ahead to post ([draft](docs/upstream-drafts/speakerguardd-174-k114s-aid49-confirmation.md)) | candidate |
