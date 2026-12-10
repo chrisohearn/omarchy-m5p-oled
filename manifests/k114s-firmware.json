@@ -142,63 +142,15 @@
  "built": "2026-11-15",
  "files": [
   {
-   "consumer": "dockchannel-hid multi-touch (K114s)",
-   "name": "apple/tpmtfw-k114s.bin",
-   "sha256": "fb7b969941a05b145626faa0ecd8951291cedf4b4ca71f23cd2b47ed9d165c9b",
-   "source": "extracted"
-  },
-  {
-   "consumer": "ambient-light sensor factory calibration (per unit)",
-   "name": "apple/aop-als-cal.bin",
-   "per_unit": true,
-   "source": "extracted"
-  },
-  {
    "consumer": "ambient-light sensor raw factory calibration (per unit; Asahi asahi_firmware/als.py)",
    "name": "apple/HmCA-*",
    "per_unit": true,
    "source": "extracted"
   },
   {
-   "consumer": "ASMedia USB controller",
-   "name": "asmedia/asm2214a-apple.bin",
-   "sha256": "691bb72aa21fe609fa7565c7f4478b078bb8c4161edd441326ce0c008e5f74bd",
-   "source": "extracted"
-  },
-  {
-   "consumer": "camera ISP (sensor-specific file; which one this Mac uses is not known)",
-   "name": "apple/isp_1820_01XX.dat",
-   "sha256": "23b7f76aca7e0ea8b462d8bc20a7a218b2d86015d62867fca6c5f38cdbf36e1d",
-   "source": "extracted"
-  },
-  {
-   "consumer": "camera ISP (sensor-specific file; which one this Mac uses is not known)",
-   "name": "apple/isp_1822_02XX.dat",
-   "sha256": "1292c640b07497fed42f035319462a212108fd4c3fba2f3883226ef31bd5107f",
-   "source": "extracted"
-  },
-  {
-   "consumer": "camera ISP (sensor-specific file; which one this Mac uses is not known)",
-   "name": "apple/isp_1921_01XX.dat",
-   "sha256": "b0c47560b845b40f8f096c82fac0f7adbaa171fbd10c84dc6a119593e2ab1d12",
-   "source": "extracted"
-  },
-  {
-   "consumer": "camera ISP (sensor-specific file; which one this Mac uses is not known)",
-   "name": "apple/isp_1922_02XX.dat",
-   "sha256": "9483c3fa909d86debb8924e07be094335be75c9b2c63b7dddcbb727f2483363d",
-   "source": "extracted"
-  },
-  {
-   "consumer": "camera ISP (sensor-specific file; which one this Mac uses is not known)",
-   "name": "apple/isp_8720_01XX.dat",
-   "sha256": "c398e4922eae2ad5acfdb312e4f9149482131440cfebda93fec0a38208fec12f",
-   "source": "extracted"
-  },
-  {
-   "consumer": "camera ISP (sensor-specific file; which one this Mac uses is not known)",
-   "name": "apple/isp_8723_01XX.dat",
-   "sha256": "d05e1befd2a54dba750a24709bf9bd2bbb55a158b91ce047810292b0c4e17ce4",
+   "consumer": "ambient-light sensor factory calibration (per unit)",
+   "name": "apple/aop-als-cal.bin",
+   "per_unit": true,
    "source": "extracted"
   },
   {
@@ -249,10 +201,78 @@
    "package_owned": true,
    "sha256": "e3c3c3fa8f7945953342b3de9a58dee0a70faab3dea44827b3a71c416beca440",
    "source": "avd-fw package (Asahi open replacement, not Apple bytes)"
+  },
+  {
+   "consumer": "camera ISP (sensor-specific file from Apple's firmware package; not the setfile this Mac's IMX958 uses)",
+   "name": "apple/isp_1820_01XX.dat",
+   "sha256": "23b7f76aca7e0ea8b462d8bc20a7a218b2d86015d62867fca6c5f38cdbf36e1d",
+   "source": "extracted"
+  },
+  {
+   "consumer": "camera ISP (sensor-specific file from Apple's firmware package; not the setfile this Mac's IMX958 uses)",
+   "name": "apple/isp_1822_02XX.dat",
+   "sha256": "1292c640b07497fed42f035319462a212108fd4c3fba2f3883226ef31bd5107f",
+   "source": "extracted"
+  },
+  {
+   "consumer": "camera ISP (sensor-specific file from Apple's firmware package; not the setfile this Mac's IMX958 uses)",
+   "name": "apple/isp_1921_01XX.dat",
+   "sha256": "b0c47560b845b40f8f096c82fac0f7adbaa171fbd10c84dc6a119593e2ab1d12",
+   "source": "extracted"
+  },
+  {
+   "consumer": "camera ISP (sensor-specific file from Apple's firmware package; not the setfile this Mac's IMX958 uses)",
+   "name": "apple/isp_1922_02XX.dat",
+   "sha256": "9483c3fa909d86debb8924e07be094335be75c9b2c63b7dddcbb727f2483363d",
+   "source": "extracted"
+  },
+  {
+   "consumer": "camera ISP setfile carved from macOS appleh16camerad alongside isp_2226_02XX.dat (docs/r3-camera.md step 4)",
+   "hash_pending": true,
+   "name": "apple/isp_2224_01XX.dat",
+   "source": "carved on the owner's Mac from its own macOS (docs/r3-camera.md)"
+  },
+  {
+   "consumer": "camera ISP setfile for this Mac's IMX958 sensor, carved from macOS appleh16camerad (the ISP driver logs 'setfile apple/isp_2226_02XX.dat'; docs/r3-camera.md)",
+   "hash_pending": true,
+   "name": "apple/isp_2226_02XX.dat",
+   "source": "carved on the owner's Mac from its own macOS (docs/r3-camera.md)"
+  },
+  {
+   "consumer": "camera ISP (sensor-specific file from Apple's firmware package; not the setfile this Mac's IMX958 uses)",
+   "name": "apple/isp_8720_01XX.dat",
+   "sha256": "c398e4922eae2ad5acfdb312e4f9149482131440cfebda93fec0a38208fec12f",
+   "source": "extracted"
+  },
+  {
+   "consumer": "camera ISP (sensor-specific file from Apple's firmware package; not the setfile this Mac's IMX958 uses)",
+   "name": "apple/isp_8723_01XX.dat",
+   "sha256": "d05e1befd2a54dba750a24709bf9bd2bbb55a158b91ce047810292b0c4e17ce4",
+   "source": "extracted"
+  },
+  {
+   "consumer": "dockchannel-hid multi-touch (K114s)",
+   "name": "apple/tpmtfw-k114s.bin",
+   "sha256": "fb7b969941a05b145626faa0ecd8951291cedf4b4ca71f23cd2b47ed9d165c9b",
+   "source": "extracted"
+  },
+  {
+   "consumer": "ASMedia USB controller",
+   "name": "asmedia/asm2214a-apple.bin",
+   "sha256": "691bb72aa21fe609fa7565c7f4478b078bb8c4161edd441326ce0c008e5f74bd",
+   "source": "extracted"
   }
  ],
  "name": "K114s firmware inventory",
  "note": "Hashes and names only. No Apple bytes. Files are checked at /lib/firmware/<name>; the ADT rows at the running ADT (build/k114s-adt.py firmware-report).",
+ "restore_image": {
+  "aop": "iBoot-loaded board image k114saop; no /lib/firmware file",
+  "build": "26B8125",
+  "camera": "isp_*.dat files; the setfile for this Mac's IMX958 is isp_2226_02XX.dat",
+  "decoder": "avd-fw package (open replacement)",
+  "device_class": "k114sap",
+  "note": "Which BuildManifest components carry the AOP, ISP and AVD images is recorded by build/k114s_firmware_record.py components, run on the owner's restore image; unrecorded until then."
+ },
  "schema": 1,
  "target": {
   "adt_device": "k114sap",
