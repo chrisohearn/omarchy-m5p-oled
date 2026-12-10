@@ -1,6 +1,6 @@
 #!/bin/bash
-# Read-only check of the USB4/Thunderbolt routers on the K114s, run AFTER booting the r3-usb4 tree
-# with a USB4/Thunderbolt device or dock plugged into a USB-C port (docs/r3-usb4.md). Writes nothing.
+# Read-only check of the USB4/Thunderbolt routers on the K114s, run AFTER booting a tree with the routers (upstream's
+# t6050-k114s.dts at the r3j base or later) with a USB4/Thunderbolt device or dock in a USB-C port (docs/r3-usb4.md). Writes nothing.
 #   bash tests/hardware/k114s-usb4-check.sh
 set -u
 echo "== kernel";                 uname -r
