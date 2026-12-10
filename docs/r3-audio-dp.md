@@ -1,7 +1,10 @@
 # HDMI / DisplayPort audio (issue 42)
 
-Status: blocked on external display bring-up (docs/r3-display-gpu.md). The offline comparison below
-is done. Evidence labels: agent-run, upstream-reported, source-read.
+Status: the offline work is done, and the kernel side already exists. The pinned kernel base
+(aurora-silicon/linux `f0e5ba150b9c`, r3k) describes K-board display audio, so no K114s dpaudio nodes
+need porting. What is left is the owner listening test, which needs an external display
+(docs/r3-display-gpu.md, docs/r3-external-display.md). Evidence labels: agent-run, upstream-reported,
+source-read.
 
 ## What the K114s ADT has (agent-run: `sudo python3 tests/k114s-adt-dp-audio.py`)
 
@@ -30,16 +33,30 @@ Two merged trees describe display audio:
   the K114s, whose `dp-audio*` nodes do not point at `sio`.
 
 K114s versus J714s: the ADT shape matches (no `dp-audio*` MMIO window, per-display ADMAC, `dp-audio1`
-on `dcpext0`). So K114s display audio is a port of the J714s dpaudio nodes (`dp-audio1` on `dcpext0`,
-then `dp-audio2..4`), not new driver work.
+on `dcpext0`).
+
+## Already in the pinned kernel base (source-read, aurora-silicon/linux `f0e5ba150b9c`, 2026-12-10)
+
+- `t6050-j714s-dpaudio.dtsi` is present (`b8e6029323c7` is an ancestor of `f0e5ba150b9c`).
+- `t6050-peripherals.dtsi` defines `admac_dispext0..3` as `apple,t6050-display-admac` with
+  `apple,admac-control` pointing at each `admac_dispextN_ced_ssw` block, and the `ps_dispextN_adma`
+  power domains.
+- `t6050-k114-k116-display.dtsi` (commit `1957b934eeb0`, "K boards: describe DisplayPort audio") ends
+  with `#include "t6050-j714s-dpaudio.dtsi"`, noting that the K boards' ADT has the same display
+  engines, ADMACs and `dp-audio0..4` as the J714s. `t6050-k114s.dts` reaches it through
+  `t6050-k114-display.dtsi`. So the K114s r3k DTB carries dpaudio1 to dpaudio3 on `dcpext0..2`;
+  `dcpext3` (the on-board HDMI route) has no `dp-audio4` node, as on the J714s, where that display's audio
+  belongs to the primary engine.
+- The loader copies the ced-ssw tunables by the `admac-dispextN-control` aliases, set in the same file.
+- The DCP side starts unless `appledrm.hdmi_audio=0`.
+
+Our own `dts/` overlays do not touch this; nothing here needs a patch.
 
 ## What is left
 
-- Check that the kernel base we build includes b8e6029323c7 and the `apple,t6050-display-admac`
-  driver; if not, rebase onto it.
-- Check that the loader copies the ced-ssw tunables for the K114s alias (the J714s uses the
-  `admac-dispext0-control` alias).
-- External display bring-up (docs/r3-display-gpu.md); display audio rides the DCP.
-- Then add the K114s dpaudio nodes modelled on `t6050-j714s-dpaudio.dtsi` and verify.
-- Owner: a monitor with speakers on USB-C or HDMI; expected result an ALSA/PipeWire sink and sound.
-  Until then nothing to run: `cat /proc/asound/cards` shows no card, as today.
+- Owner: external display bring-up (docs/r3-display-gpu.md); display audio rides the DCP.
+- Owner: a monitor with speakers on USB-C. Expected result: an ALSA card and PipeWire sink named for the
+  display (ELD name), and sound. For the fixed HDMI port, whether it gets audio is open, since `dcpext3` has
+  no `dp-audio4` node in the base.
+- Until an external display works there is nothing to run: `cat /proc/asound/cards` shows no display
+  card, as today. After it works, check `cat /proc/asound/cards` and `wpctl status`.
