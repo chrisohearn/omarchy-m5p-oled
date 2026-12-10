@@ -127,6 +127,10 @@ mk vh published; printf '#!/bin/sh\necho %s\n' "'[{\"name\":\"eDP-1\",\"width\":
 echo Y > "$W/vh/sys/module/appledrm/parameters/fw27_panel_vrr"; echo 1 > "$W/vh/vrrcap"
 run vh published --vrr on; ok "--vrr on: Hyprland with vrr true is ok" "$rc $(printf '%s\n' "$out" | grep -c '^ok    hyprland: eDP-1')" "0 1"
 mk vk published; cp "$W/vh/hyprctl" "$W/vk/hyprctl"; run vk published; ok "--vrr off: Hyprland with vrr true is BAD" "$rc $(printf '%s\n' "$out" | grep -c '^BAD   hyprland: eDP-1')" "1 1"
+mk vp published; echo 1 > "$W/vp/vrrcap"; rm -f "$W/vp/sys/module/appledrm/parameters/fw27_panel_vrr"
+run vp published --vrr paced; ok "--vrr paced: vrr_capable 1 and no fw27_panel_vrr parameter is ok" "$rc $(printf '%s\n' "$out" | grep -c 'ok    vrr_capable 1') $(printf '%s\n' "$out" | grep -c '^BAD')" "0 1 0"
+mk vq published; rm -f "$W/vq/sys/module/appledrm/parameters/fw27_panel_vrr"; run vq published --vrr paced; ok "--vrr paced: vrr_capable 0 is BAD" "$rc $(printf '%s\n' "$out" | grep -c '^BAD   vrr_capable is .0., expected 1')" "1 1"
+mk vr published; cp "$W/vh/hyprctl" "$W/vr/hyprctl"; echo 1 > "$W/vr/vrrcap"; run vr published --vrr paced; ok "--vrr paced: Hyprland with vrr true is ok" "$rc $(printf '%s\n' "$out" | grep -c '^ok    hyprland: eDP-1')" "0 1"
 mk vu published; rm "$W/vu/bin/modetest"; run vu published; ok "published: an unreadable vrr_capable (no modetest) is BAD, not skipped" "$rc $(printf '%s\n' "$out" | grep -c "^BAD   vrr_capable is 'unreadable'")" "1 1"
 for mode in on off; do
   mk "partial-$mode" published

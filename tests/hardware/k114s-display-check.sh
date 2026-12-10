@@ -1,14 +1,17 @@
 #!/bin/bash
 # Read-only report for the K114s display trial boots (docs/r3-display-trials.md). Changes nothing: it never writes to
 # sysfs, the backlight, the ESP or a DRM device. Prints "ok", "BAD" or "info" lines and a last summary line.
-#   tests/hardware/k114s-display-check.sh --expect refused|published|none [--loader-log FILE] [--wait SECONDS] [--hypr] [--vrr on|off] [--floor]
+#   tests/hardware/k114s-display-check.sh --expect refused|published|none [--loader-log FILE] [--wait SECONDS] [--hypr] [--vrr on|off|paced] [--floor]
 #     refused    the display tree on the installed loader (trial T1): the loader must refuse the hand-off
 #     published  the display tree on the loader with the K114s pin (trial T2): the hand-off must be published
 #     none       a tree without the display section (P, or the conditional loader-only boot D3)
 #   --loader-log FILE   this boot's loader log, saved first thing (sudo cat /dev/mtd1ro | tr -d '\0' > FILE)
 #   --wait SECONDS      the gap between the two GPU mailbox samples (default 10)
 #   --hypr              also read Hyprland's monitors (run it as the desktop user, in the session)
-#   --vrr on|off        published only: whether this boot offers VRR (D6: fw27_panel_vrr Y and vrr_capable 1); default off
+#   --vrr on|off|paced  published only: whether this boot offers VRR; default off
+#                         on     r3b..r3j kernels with the local fw27_panel_vrr parameter (D6: fw27_panel_vrr Y and vrr_capable 1)
+#                         paced  r3k and later (upstream swap-paced VRR, docs/r3-vrr.md section 8): vrr_capable 1 and no
+#                                fw27_panel_vrr parameter to read; Hyprland may report vrr
 #   --floor             published only: require a readable kernel log with the 10-nit floor line and apple,min-brightness 10 in the tree
 # Root makes the kernel-log lines complete (dmesg is root-only here); the rest needs none.
 # It never prints the kernel command line: every kernel-log line it shows has passed a filter that drops it.
@@ -22,12 +25,12 @@ while [ $# -gt 0 ]; do
   case $1 in
     --expect) expect=${2:-}; shift ;; --loader-log) log=${2:-}; shift ;; --wait) wait_s=${2:-10}; shift ;; --hypr) hypr=1 ;;
     --vrr) vrr=${2:-}; shift ;; --floor) floor=1 ;;
-    *) echo "usage: $0 --expect refused|published|none [--loader-log FILE] [--wait SECONDS] [--hypr] [--vrr on|off] [--floor]" >&2; exit 2 ;;
+    *) echo "usage: $0 --expect refused|published|none [--loader-log FILE] [--wait SECONDS] [--hypr] [--vrr on|off|paced] [--floor]" >&2; exit 2 ;;
   esac; shift
 done
 case $expect in refused | published | none) ;; *) echo "usage: $0 --expect refused|published|none ..." >&2; exit 2 ;; esac
-case $vrr in on | off) ;; *) echo "usage: $0 --vrr on|off" >&2; exit 2 ;; esac
-vcap=0; vpar=N; [ "$vrr" = on ] && { vcap=1; vpar=Y; }
+case $vrr in on | off | paced) ;; *) echo "usage: $0 --vrr on|off|paced" >&2; exit 2 ;; esac
+vcap=0; vpar=N; [ "$vrr" = on ] && { vcap=1; vpar=Y; }; [ "$vrr" = paced ] && vcap=1
 nok=0; nbad=0
 ok() { echo "ok    $*"; nok=$((nok + 1)); }; bad() { echo "BAD   $*"; nbad=$((nbad + 1)); }; info() { echo "info  $*"; }
 prop() { [ -e "$DT/$1" ] && tr -d '\0' < "$DT/$1"; }
@@ -99,7 +102,11 @@ if [ "$expect" = published ]; then
   else bad "no eDP connector"; fi
   case $(cat "$SYS/class/graphics/fb0/name" 2>/dev/null) in *appledrm*) ok "fb0 is appledrm's" ;; *) info "fb0 is not appledrm's" ;; esac
   p=$SYS/module/appledrm/parameters/fw27_panel_vrr
-  [ "$(cat "$p" 2>/dev/null)" = $vpar ] && ok "appledrm.fw27_panel_vrr = $vpar (--vrr $vrr)" || bad "appledrm.fw27_panel_vrr is '$(cat "$p" 2>/dev/null)', not $vpar (--vrr $vrr)"
+  if [ "$vrr" = paced ]; then
+    # upstream dropped the parameter before r3k: its absence is expected, its presence is only worth a note
+    [ -e "$p" ] && info "appledrm.fw27_panel_vrr = $(cat "$p" 2>/dev/null) (--vrr paced does not require it)" || info "appledrm has no fw27_panel_vrr parameter (expected with --vrr paced)"
+  elif [ "$(cat "$p" 2>/dev/null)" = $vpar ]; then ok "appledrm.fw27_panel_vrr = $vpar (--vrr $vrr)"
+  else bad "appledrm.fw27_panel_vrr is '$(cat "$p" 2>/dev/null)', not $vpar (--vrr $vrr)"; fi
   bl=$SYS/class/backlight/apple-panel-bl
   if [ -d "$bl" ]; then
     [ "$(cat "$bl/max_brightness" 2>/dev/null)" = 1000 ] && ok "apple-panel-bl max_brightness 1000" || bad "apple-panel-bl max_brightness $(cat "$bl/max_brightness" 2>/dev/null)"
@@ -176,13 +183,13 @@ ms = json.load(sys.stdin)
 if os.environ["EXPECT"] == "published":
     m = [m for m in ms if str(m.get("name", "")).startswith("eDP-")]
     good = len(m) == 1 and m[0].get("width") == 3024 and m[0].get("height") in (1986, 1964) \
-        and 119 <= m[0].get("refreshRate", 0) <= 121 and float(m[0].get("scale", 0)) == 2 and (os.environ["VRR"] == "on" or not m[0].get("vrr"))
+        and 119 <= m[0].get("refreshRate", 0) <= 121 and float(m[0].get("scale", 0)) == 2 and (os.environ["VRR"] in ("on", "paced") or not m[0].get("vrr"))
     print("ok" if good else "bad", m[0]["name"] if m else "no eDP monitor")
 else:
     m = [m for m in ms if m.get("name") == "Unknown-1"]
     print("ok" if len(m) == 1 and float(m[0].get("scale", 0)) == 2 else "bad", "Unknown-1" if m else "no Unknown-1 monitor")')
     case $verdict in
-      ok*) ok "hyprland: ${verdict#ok } as expected (published: 3024x1986 or 1964, about 120 Hz, scale 2, vrr off unless --vrr on; else Unknown-1 at scale 2)" ;;
+      ok*) ok "hyprland: ${verdict#ok } as expected (published: 3024x1986 or 1964, about 120 Hz, scale 2, vrr off unless --vrr on or paced; else Unknown-1 at scale 2)" ;;
       *) bad "hyprland: ${verdict#bad }: not as expected for '$expect'" ;;
     esac
   fi
