@@ -253,23 +253,11 @@ publish the ADT itself.
 - A device attached at boot. Upstream renegotiates such connections on J716c and J575c only.
 - The right port with a data device: no upstream report names one on a K114c or K116s.
 
-## USB4 / Thunderbolt (notes only, not enabled)
+## USB4 / Thunderbolt (not enabled in the Stage 2 tree)
 
-- The `thunderbolt` and `thunderbolt_apple` modules are loaded (`USB4=m`, `USB4_APPLE_SOC=m`), but
-  the tree describes no router, so there is no NHI and nothing for them to bind.
-- Without a router the ports are USB only: USB 2 and USB 3 devices and hubs, and the USB part of a
-  USB4 or Thunderbolt 4 dock. A Thunderbolt 3 device with no USB fallback will not appear. No
-  DisplayPort over USB-C either (see the matrix: on 27.2 the K116s's `dcpext0` times out).
-- Upstream describes T6050 routers for J714s left-front (`t6050-j714s-left-usb4.dtsi`, #1791),
-  J716c left, and the right port (`t6050-max-atc2.dtsi`, `t6050-max-atc2-router.dtsi`; K114c in
-  #1841, `18b66412170c`). **The K116s tree at head describes none**, so the K114s has no twin to
-  copy from yet.
-- A K114s router needs, per port: the `acio` router node and its mailbox, the NHI, its DART, the
-  PCIe tunnel, the `ps_atcN_cio*` and `ps_atcN_pcie` domains, the router's LSTX pin on the AOP
-  GPIO controller, a `port@3` endpoint on the connector, the CIO tunables of the PHY, and the
-  host DROM. Addresses, interrupts, the LSTX pin and every tunable must be read from this
-  machine's ADT (`/arm-io/acio1`, `acio2` and their neighbours). The host DROM carries the
-  router's UUID, which is the unit's identity: it must come from this Mac through the loader and
-  never from a sibling's tree.
-- Order: USB host confirmed on both ports first, then the right port's router (the one with a
-  K114c example), each as its own tree.
+- Upstream's `t6050-k114s.dts` (r3j and r3k bases) describes the routers of ATC0, ATC1 and ATC2; the Stage 2 trees
+  in `dts/` do not include them yet, so until one does the ports are USB only: USB 2 and USB 3 devices and hubs,
+  and the USB part of a USB4 or Thunderbolt 4 dock. A Thunderbolt 3 device with no USB fallback will not appear.
+  No DisplayPort over USB-C either (see the matrix: on 27.2 the K116s's `dcpext0` times out).
+- Status, checks and the owner steps: [docs/r3-usb4.md](r3-usb4.md) (issue #61). Order: USB host confirmed on both
+  ports first, then the routers.

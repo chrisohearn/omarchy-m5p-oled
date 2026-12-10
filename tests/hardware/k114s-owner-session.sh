@@ -366,7 +366,7 @@ listed 67 "AOP sensors tree (K114S_R3_AOP_SENSORS), then k114s-parity-check.sh s
 listed 62 "SD tree (K114S_R3_SD, alone), then k114s-parity-check.sh sd"
 listed 30 "AVD tree (K114S_R3_AVD), then k114s-parity-check.sh avd and k114s-avd-decode-test.sh"
 listed 51 "eDP tree with scale 2, then k114s-sleep-check.sh status"
-listed 61 "USB4 tree (t6050-k114s-r3-usb4), then k114s-usb4-check.sh"
+listed 61 "USB4 routers (a tree built on the r3j base or later), then k114s-usb4-check.sh"
 listed 33 "camera hand-off trial (K114S_R3_ISP), then k114s-camera-check.sh --capture"
 listed 55 "fan write test (K114S_R3B_FAN_MANUAL), owner-attended"
 listed 54 "PMP tunables trial (K114S_R3B_FAST_DIE, can hang)"

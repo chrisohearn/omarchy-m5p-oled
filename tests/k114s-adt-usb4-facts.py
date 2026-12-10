@@ -2,11 +2,11 @@
 # SPDX-License-Identifier: MIT
 """k114s-adt-usb4-facts.py: do the USB4/Thunderbolt router nodes agree with this Mac's Apple device tree?
 
-    sudo python3 -I tests/k114s-adt-usb4-facts.py t6050-k114s-r3-usb4.dtb [--adt FILE]
+    sudo python3 -I tests/k114s-adt-usb4-facts.py t6050-k114s.dtb [--adt FILE]
 
-The tree is dts/t6050-k114s-r3-usb4.dts compiled against a kernel tree that has the J714s
-left-front router (aurora-silicon/linux #1791) and the right-port router (#1841). For both
-routers (ATC1 = /arm-io/acio1, ATC2 = /arm-io/acio2) every address, interrupt and pin of the
+The tree is upstream's t6050-k114s.dts (aurora-silicon/linux c5ae4a8583a9 or later, which carries the J714s
+left-front router #1791, the right-port router #1841 and the left-back router). For each router
+(ATC0 = /arm-io/acio0, ATC1 = /arm-io/acio1, ATC2 = /arm-io/acio2) every address, interrupt and pin of the
 compiled nodes is read back and compared with the ADT, which is read from the "adt" MTD
 partition (root only) or from --adt FILE. Also compared: the router, PCIe adapter, firmware, NHI,
 DART, PHY RX_TOP CIO and PCIe tunnel tunables, the host DROM of a router that has one, and that
@@ -36,7 +36,8 @@ pf = _load("parityfacts", "k114s-adt-parity-facts.py")
 
 AIC_IRQ = 0
 # (name, ADT router node, ADT cpu node, ADT dart node, ADT PHY node, ADT PCIe tunnel controller node)
-ROUTERS = [("ATC1 left-front", "acio1", "acio-cpu1", "dart-acio1", "atc-phy1", "apciec1"),
+ROUTERS = [("ATC0 left-back", "acio0", "acio-cpu0", "dart-acio0", "atc-phy0", "apciec0"),
+           ("ATC1 left-front", "acio1", "acio-cpu1", "dart-acio1", "atc-phy1", "apciec1"),
            ("ATC2 right", "acio2", "acio-cpu2", "dart-acio2", "atc-phy2", "apciec2")]
 
 
