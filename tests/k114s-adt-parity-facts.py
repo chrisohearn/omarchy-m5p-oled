@@ -6,7 +6,8 @@
 
 Each GROUP=DTB is a K114s tree compiled with one fragment (tests/test-parity-dtb.sh builds them):
     avd  dts/t6050-k114s-avd.dtsi           issue #30, hardware video decode
-    sd   dts/t6050-k114s-sd.dtsi            issue #62, SD card reader
+    sd   dts/t6050-k114s-sd.dtsi            issue #62, SD card reader (or the r3k base's own t6050-k114s.dtb:
+                                            tests/test-sd-base-dtb.sh)
     aop  dts/t6050-k114s-aop-sensors.dtsi   issue #67, ambient light and lid angle sensors
 Every register, interrupt, pin, power command and tunable the fragment puts into the tree is
 read back from the compiled tree and compared with the ADT, which is read from the "adt" MTD
