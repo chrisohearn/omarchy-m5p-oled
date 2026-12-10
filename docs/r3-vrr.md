@@ -1,5 +1,7 @@
 # VRR on the K114s OLED: why D6 crashed the DCP, and the next test (r3b.c3)
 
+**Current state 2026-12-09: sections 1 to 7 are the history. For the kernel now in use (`r3k.spk`) read section 8: upstream removed `fw27_panel_vrr` and now offers VRR without a modeset, so the retest there is a different, smaller test.**
+
 2026-11-16. Evidence labels as in `docs/r3b-kernel.md`: **agent-run**, **read from source**, **from the log** (the kernel
 log of the D6 boot, kept root-only as `$D/D6-dcp-crash-20261116-123243.log`), **owner-observed**, **inference**. The D6 run
 itself is in `docs/r3-display-d5-d9.md` 4c. Nothing in sections 2 to 4 has been booted.
@@ -142,4 +144,44 @@ reselect) or F3 (the macOS sequence), which is driver work with one crash per tr
 
 V3 ran right after: the mask was copied back and compared. The same reboot started the EDR test (`docs/r3-hdr.md` section 9).
 The `fw27_panel_vrr_min` parameter stays in r3b.c3, harmless at its default.
+
+## 8. Retest on `r3k.spk` (Main since 2026-12-09): upstream's swap-paced VRR (#19)
+
+Evidence labels as above. Nothing here has been booted; the Mac was not used. The source reading is **read from source**
+(`aurora-silicon/linux` `f0e5ba150b9c`, the r3k pin, `drivers/gpu/drm/apple/iomfb.c` and `dcp-refresh.h`).
+
+**What changed upstream.**
+- `fw27_panel_vrr` is gone from `iomfb.c` at the r3k pin, and `r3k.series` carries no VRR patch (r3b.c3's `fw27_panel_vrr_min`
+  went with r3c). So the mask `options appledrm fw27_panel_vrr=0` in `/etc/modprobe.d/aurora-m5-vrr.conf` no longer names a
+  parameter, and **nothing masks `vrr_capable` any more**.
+- `dcp_refresh_swap_paced()` reports the fixed 120 Hz timing of a firmware 27 panel as variable, 24 Hz to 120 Hz. The mode stays
+  fixed, and its comment says why: "no mode set sends a minimum rate: one makes the firmware 27 panel's DCP crash". That is
+  H1 of section 3, found upstream independently. The panel already refreshes at the pace of the swaps (K114s flip timing,
+  down to 2 Hz), so Hyprland's `misc:vrr` should now need no firmware modeset.
+- So the expected state on `r3k.spk` is `vrr_capable` 1 with no crash. That is a reading of the source, not a result.
+
+**Offline checks already possible (agent-run, this repo).**
+- `tests/hardware/k114s-display-check.sh --vrr paced` is new: `vrr_capable` 1, no `fw27_panel_vrr` parameter required, Hyprland
+  allowed to report `vrr`. The old `--vrr off` expects the parameter at `N`, so on `r3k.spk` it reports BAD for a good boot.
+  `bash tests/hardware/test-display-check.sh` covers `paced` (replica).
+- Kernel build check, once per kernel: `grep -c fw27_panel_vrr drivers/gpu/drm/apple/iomfb.c` is 0 and
+  `grep -c dcp_refresh_swap_paced drivers/gpu/drm/apple/iomfb.c` is at least 1 in the tree a candidate is built from. If the
+  first is not 0, the old test (sections 5 and 7) applies again.
+
+**Owner at the Mac: one watched check.** A crash costs one reboot, with the panel black until it.
+1. As the desktop user: `sudo tests/hardware/k114s-display-check.sh --expect published --vrr paced --wait 5 --hypr`. Expect
+   `vrr_capable 1` and eDP-1 3024x1986 at about 120 Hz, `vrr` false.
+2. Check the stale mask: `ls /sys/module/appledrm/parameters` has no `fw27_panel_vrr`, and `journalctl -b -k | grep -i 'unknown
+   parameter'` finds nothing for `appledrm`. If the module fails to load because of the old option, remove
+   `/etc/modprobe.d/aurora-m5-vrr.conf` (the file only ever held the mask).
+3. Turn VRR on live: `hyprctl keyword misc:vrr 1`, play a 24 or 30 fps clip in mpv for 20 s, then `hyprctl keyword misc:vrr 0`.
+   `hyprctl monitors` shows `vrr: true` while on. The owner says whether the panel stayed lit and whether it flickered
+   (OLED VRR can flicker at low rates, so also watch dark scenes and a white-on-black cursor).
+4. `journalctl -b -k | grep -i -E 'dcp has crashed|co-processor has crashed|video_mode_main_init'` finds nothing.
+
+| Result | Reading | Next |
+| --- | --- | --- |
+| Lit, no crash, no flicker | VRR works on the K114s OLED | Record `owner-observed`, set `misc:vrr` as the Omarchy default only if the owner wants it, close #19 |
+| Lit, no crash, flicker at low rates | Works, with an OLED artefact | Keep `misc:vrr` off by default, report the artefact upstream, leave #19 open |
+| `DCP has crashed` | Swap-paced VRR still modesets on this firmware | Reboot; keep `misc:vrr` 0; report with the log kept root-only (H1 again) |
 
