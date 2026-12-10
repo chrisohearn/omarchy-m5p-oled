@@ -136,5 +136,5 @@ omarchy-mac's own tree layout (`/usr/share/...` paths are the package's `usr/sha
 
 **agent-run (read-only):** `dp-audio0..4` are power, clock and reset nodes only, with no `reg`. The display
 ADMACs are `admac,t6050` at `0x48a140000` and `dispext0..3` at `0x2b2140000`, `0x392140000`, `0x302140000` and
-`0x306140000`. No T6050 `dpaudio` or per-display ADMAC driver exists yet (docs/r3-audio-dp.md, PR #108, not merged).
+`0x306140000`. The pinned kernel base already carries the matching dpaudio and display-ADMAC nodes for the K boards (docs/r3-audio-dp.md).
 
