@@ -41,7 +41,8 @@ bash "$S" --bogus >/dev/null 2>&1; ok "an unknown option fails" $? 1
 # the settings
 cf=$L/display/k114s-panel-off.conf
 ok "panel off after 300 s" "$(grep -cE '^\s*timeout = 300$' "$cf")" 1
-ok "off and on use omarchy-brightness-display (the DPMS path D7 proved)" "$(grep -cE '^\s*on-timeout = omarchy-brightness-display off$' "$cf") $(grep -cE '^\s*on-resume = omarchy-brightness-display on$' "$cf")" "1 1"
+ok "off and on use omarchy-brightness-display (the DPMS path D7 proved) and logind SetIdleHint" "$(grep -cE '^\s*on-timeout = omarchy-brightness-display off; busctl call org\.freedesktop\.login1 /org/freedesktop/login1/session/auto org\.freedesktop\.login1\.Session SetIdleHint b true$' "$cf") $(grep -cE '^\s*on-resume = omarchy-brightness-display on; busctl call org\.freedesktop\.login1 /org/freedesktop/login1/session/auto org\.freedesktop\.login1\.Session SetIdleHint b false$' "$cf")" "1 1"
 ok "systemd inhibitors ignored; Wayland and D-Bus inhibitors not" "$(grep -cE '^\s*ignore_systemd_inhibit = true$' "$cf") $(grep -cE 'ignore_(wayland|dbus)_inhibit = true' "$cf")" "1 0"
 ok "the unit runs hypridle with this config only" "$(grep -c '^ExecStart=/usr/bin/hypridle -c %h/.config/hypr/k114s-panel-off.conf$' "$L/display/k114s-panel-off.service")" 1
+ok "the unit clears logind IdleHint on stop" "$(grep -c '^ExecStopPost=-/usr/bin/busctl call org\.freedesktop\.login1 /org/freedesktop/login1/session/auto org\.freedesktop\.login1\.Session SetIdleHint b false$' "$L/display/k114s-panel-off.service")" 1
 finish "panel-off tests"

@@ -8,6 +8,7 @@ ConditionEnvironment=WAYLAND_DISPLAY
 
 [Service]
 ExecStart=/usr/bin/hypridle -c %h/.config/hypr/k114s-panel-off.conf
+ExecStopPost=-/usr/bin/busctl call org.freedesktop.login1 /org/freedesktop/login1/session/auto org.freedesktop.login1.Session SetIdleHint b false
 Restart=on-failure
 RestartSec=5
 
