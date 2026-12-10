@@ -304,6 +304,7 @@ step 69 "Install the factory-reset gate" "In another terminal run: sudo bash lin
 step 69 "Check the gate" "" -- bash -c "grep -q 'K114s local change: a factory reset' /usr/bin/omarchy-system-factory-reset && echo gated"
 step 69 "Hide the reset menu row" "Add \"setup.reset\": {\"when\": \"false\"} to ~/.config/omarchy/extensions/omarchy-menu.jsonc. Do NOT run a reset until docs/platform-audit.md 'Qualifying it later' is met."
 step 49 "Touch ID read-only check (optional)" "" -- bash $hw/k114s-touchid-check.sh
+step 48 "Touchscreen status (read-only)" "Reports the kiwi node, firmware file, driver, kernel log and idle dockchannel interrupts. Do not touch the screen during the 5 s idle window. Finger events are a separate attended check: docs/r3-touchscreen.md." -- sudo bash $hw/k114s-touch-check.sh
 step 58 "Wi-Fi status" "" -- bash $hw/k114s-wifi-check.sh status
 step 32 "Screen-capture check" "The script records your whole screen for 4 s and deletes the files." -- bash $hw/k114s-capture-check.sh --script
 step 28 "Chromium GPU report, hardware" "Optional, headless. Expect PASS lines and exit 0." -- bash $hw/chromium-gpu-report.sh
@@ -375,7 +376,7 @@ listed 23 "USB-C monitor on left-front with plug-probe.sh 120 monitor-left-front
 listed 24 "HDMI check with K114S_R3B_HDMI after the DCP hand-off"
 listed 68 "snapshot boot trial once ESP space and a snapshot entry exist"
 listed 47 "click-strength tuning on the kernel with linux #1959"
-listed 48 "touchscreen trial once the upstream driver is verified"
+listed 48 "touchscreen finger events: sudo libinput debug-events while touching the screen, after the status step shows the driver bound (docs/r3-touchscreen.md)"
 listed 49 "SEP profile trial once upstream adds apple,k114s"
 
 section E "not runnable yet (no build or dependency)"
