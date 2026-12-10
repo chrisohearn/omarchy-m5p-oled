@@ -10,7 +10,7 @@ owner away. Evidence labels: agent-run, replica, upstream-reported.
 | --- | --- | --- | --- |
 | #30 hardware video decode | `dts/t6050-k114s-avd.dtsi` | `K114S_R3_AVD` | linux #1856 (K116s, merged), equal to J714s #1577 |
 | #62 SD card reader | `dts/t6050-k114s-sd.dtsi` (**superseded 2026-12-10**, see below) | `K114S_R3_SD` (`K114S_SD_WITH_SOUND`) | linux #1719 (K114c draft), same values as K116s `54348df1` (#1648) |
-| #67 ambient light, lid angle | `dts/t6050-k114s-aop-sensors.dtsi` | `K114S_R3_AOP_SENSORS` (`K114S_AOP_WITH_AUDIO`) | the AOP enable of the K116s, K114c and J714s trees; `als`/`las` nodes of the base, linux #1645, #1751 |
+| #67 ambient light, lid angle | `dts/t6050-k114s-aop-sensors.dtsi` (**superseded 2026-12-10**, see below) | `K114S_R3_AOP_SENSORS` (`K114S_AOP_WITH_AUDIO`) | the AOP enable of the K116s, K114c and J714s trees; `als`/`las` nodes of the base, linux #1645, #1751 |
 
 Each fragment is inert unless its switch is defined: included without it, the tree is byte-identical
 to r1 (tested). None is included by any `.dts` of this repository, so no booting tree changes. Include
@@ -37,6 +37,34 @@ What is still unobserved: whether the Stage-B DTB `d7602874` (the packaged r3k `
 the node (the build above says the source does), whether port 1 trains, and a card. The owner runs
 `tests/hardware/k114s-parity-check.sh sd` after an ordinary boot, then reads and writes a card they can lose.
 A failed link training may stall boot; allow a forced power-off.
+
+## #67 update (2026-12-10): the r3k kernels enable the AOP and its sensors themselves
+
+The base's `t6050-k114.dtsi` includes `t6050-aop.dtsi` ("The AOP, its sensors and the microphone array"): it
+turns on the AOP, its mailbox, setup port and dart-aop, the same four nodes the fragment enabled. In
+`t6050-die0.dtsi` the `als` child names the calibration file `apple/aop-als-cal.bin` (linux #1983, merged
+2026-11-20) and a `las` child (`apple,t6050-aop-las`) sits beside it, so the AOP is enabled once, by the
+kernel, and nothing of ours needs to be included. Upstream status re-read 2026-12-10: #1645, #1751, #1983,
+#1924 (motion sensors only while read) and #1805 (J813/J815 lid angle) are merged; #1929 (VD6286 property
+sequence, closed unmerged) and #1876 (stop reports on suspend, draft, closed) are closed, so there is nothing
+to carry: the light sensor already reads lux with #1983 alone (hardware-verified on r3c, 2026-11-17,
+[r3c-kernel.md](r3c-kernel.md)). The fragment is kept for the old v272 base only; do not include it on an r3k tree.
+
+`tests/test-aop-base-dtb.sh KTREE [--real]` builds `t6050-k114s.dtb` from a kernel tree at the r3k base,
+requires the enabled `aop@290c00000` with its `als` (calibration file) and `las` children, and runs the AOP facts
+of `tests/k114s-adt-parity-facts.py` (group `aopbase`) on it: against the replica ADT every fact holds, an ADT
+without an `als` node fails, and five copies of the tree with one value changed (AOP off, `als` off, calibration
+file renamed, SRAM window moved, mailbox interrupt changed) fail (agent-run, 2026-12-10). `--real` runs the same
+facts against this Mac's ADT (root, read-only); the identical values held for the fragment on 2026-11-15. The audio
+service, the amplifiers and the speaker channel are not judged by this group: they are the sound tree's checks
+([r3-audio.md](r3-audio.md)). QEMU has no AOP, so no boot emulation: the boot is the owner's.
+
+Lid angle: the K114s ADT has no `las` node, and `t6050-aop.dtsi` says the lid angle is "a service the AOP firmware
+announces". J815 reads `in_angl_raw` that way (#1805); the K114s answer is unobserved. If the booted AOP announces
+`las`, `aop-sensors-las` appears; if it does not, the node stays unbound and harmless. Booting is not new: the
+promoted Stage B Main (`r3k.spk`) already runs this AOP, so no new boot trial is needed to read the sensors.
+Owner, on the next ordinary boot: `bash tests/hardware/k114s-parity-check.sh sensors` (read-only), cover the
+light sensor with a hand, then open and close the lid and run it again.
 
 ## What the ADT says (agent-run, 2026-11-15, `tests/k114s-adt-parity-facts.py`, 72 facts, all hold)
 
@@ -82,9 +110,10 @@ tree that carries an amplifier or an enabled `spkr` channel.
   calibration on the 14-inch M5 Max) and #1929 (VD6286 enable sequence) are driver changes for that;
   #1876 (stop reports on suspend) and #1924 (motion sensors only while read) are open pull requests too (#1924 is not a draft).
   Applicability judged from the PR text only, nothing was built or run: none is needed to boot the
-  node; #1983 and #1929 are what could make readings appear. The ADT also has `accel` and `gyro`
+  node; #1983 and #1929 are what could make readings appear. Update 2026-12-10: #1983 and #1924 merged, #1929 and
+  #1876 closed unmerged, and the sensor read lux with #1983 alone (see the #67 update above). The ADT also has `accel` and `gyro`
   nodes (the `aop_motion` driver, not enabled here).
-- **AOP risk:** it is the coprocessor the audio port also needs, started from a halted state (docs/r3-sound.md).
+- **AOP risk (historical; the promoted `r3k.spk` Main already runs the AOP, see the #67 update):** it is the coprocessor the audio port also needs, started from a halted state (docs/r3-sound.md).
   Enable it once, in the same candidate as the sound Stage A (`K114S_AOP_WITH_AUDIO` with the sound
   fragment); a crash may hang boot. Speakers stay muted: no amplifier node, no `spkr` or `sense` channel.
 
@@ -120,7 +149,7 @@ adds its own way to hang.
 Compare software and VA-API decode with `tests/hardware/k114s-avd-decode-test.sh` (a synthetic clip, `ffmpeg
 -hwaccel none ... -f md5` against `-hwaccel vaapi ... -f md5`, both as `nv12`; `--software-only` proves the clip
 and md5 steps without the decoder). The md5 comparison #30 asked for is written (that script) but has not run against the hardware decoder, because that
-needs the AVD boot. Not done: the QEMU tests #62 and #67 asked for.
+needs the AVD boot. Not done: the QEMU tests #62 and #67 asked for (QEMU has no AOP, Apple PCIe host or GL9755; the base-DTB tests of the #62 and #67 updates are the replacement).
 
 ## Upstream drafts
 

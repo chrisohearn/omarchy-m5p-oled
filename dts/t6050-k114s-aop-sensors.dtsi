@@ -1,5 +1,14 @@
 // SPDX-License-Identifier: GPL-2.0+ OR MIT
 /*
+ * SUPERSEDED (2026-12-10, issue #67): the r3 kernels (aurora-silicon/linux main f0e5ba150b9c and later, r3k
+ * and r3k.spk) enable the AOP themselves: t6050-k114.dtsi includes t6050-aop.dtsi, which turns on the AOP,
+ * its mailbox, setup port and dart-aop, and t6050-die0.dtsi gives the als child its calibration file
+ * (apple/aop-als-cal.bin, aurora-silicon/linux #1983, merged) and carries the las child. The packaged
+ * t6050-k114s.dtb therefore has the sensors; tests/test-aop-base-dtb.sh checks that against the ADT facts.
+ * This file is kept only for the old v272 base the r1/r2/r3a-r3d trees were built on. Do NOT include it on
+ * top of an r3k tree: the base already enables these nodes, and this file would disable the audio service
+ * the base's tree needs (K114S_AOP_WITH_AUDIO unset).
+ *
  * K114s: the Always-On Processor (AOP) with only its sensor services, the ambient light sensor
  * (ALS) and the lid angle sensor (LAS). DRAFT. NOT booted on a K114s. NOT included by any tree
  * of this repository (docs/r3-parity-drafts.md, issue #67).

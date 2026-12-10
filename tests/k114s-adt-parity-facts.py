@@ -2,13 +2,16 @@
 # SPDX-License-Identifier: MIT
 """k114s-adt-parity-facts.py: do the draft fragments agree with this Mac's Apple device tree (ADT)?
 
-    sudo python3 -I tests/k114s-adt-parity-facts.py avd=A.dtb sd=B.dtb aop=C.dtb [--adt FILE]
+    sudo python3 -I tests/k114s-adt-parity-facts.py avd=A.dtb sd=B.dtb aop=C.dtb aopbase=D.dtb [--adt FILE]
 
 Each GROUP=DTB is a K114s tree compiled with one fragment (tests/test-parity-dtb.sh builds them):
     avd  dts/t6050-k114s-avd.dtsi           issue #30, hardware video decode
     sd   dts/t6050-k114s-sd.dtsi            issue #62, SD card reader (or the r3k base's own t6050-k114s.dtb:
                                             tests/test-sd-base-dtb.sh)
-    aop  dts/t6050-k114s-aop-sensors.dtsi   issue #67, ambient light and lid angle sensors
+    aop  dts/t6050-k114s-aop-sensors.dtsi   issue #67, ambient light and lid angle sensors (old v272 base only)
+    aopbase  the r3k base's own t6050-k114s.dtb   issue #67: the AOP, als and las from t6050-aop.dtsi, no
+                                            fragment (tests/test-aop-base-dtb.sh). The audio service and its
+                                            speaker channel are the sound tree's business and are not judged here.
 Every register, interrupt, pin, power command and tunable the fragment puts into the tree is
 read back from the compiled tree and compared with the ADT, which is read from the "adt" MTD
 partition (root only) or from --adt FILE. "info" lines print an ADT fact the fragment cannot
@@ -252,7 +255,7 @@ def sd_facts(adt, t):
     return out, info
 
 
-def aop_facts(adt, t, allow_audio=False):
+def aop_facts(adt, t, allow_audio=False, base=False):
     A = "arm-io/"
     out, info = [], []
     fact = lambda what, dtb, a: out.append((what, dtb, a))
@@ -289,6 +292,14 @@ def aop_facts(adt, t, allow_audio=False):
     info.append("ADT als: harmony-db-version %s; no calibration property (the driver loads apple/aop-als-cal.bin: open)" %
                 (sf.u32s(adt.prop(nub + "als", "harmony-db-version")) or ["?"])[0])
 
+    if base:
+        # the kernel's own tree: the calibration file name comes from the base, not from a fragment of ours,
+        # and the audio service, the amplifiers and the speaker channel belong to the sound tree's checks
+        fact("als service names the calibration file the firmware asks for (apple/aop-als-cal.bin)", "apple/aop-als-cal.bin",
+             sf.text(t.nodes[als[0]]["firmware-name"]) if als and "firmware-name" in t.nodes[als[0]] else None)
+        info.append("sensor services enabled with the AOP: %s" % ", ".join(sorted(c.split(",")[-1] for n, c in kids.items() if c.startswith("apple,t6050-aop-") and t.enabled(n) and "audio" not in c)))
+        return out, info
+
     # what this fragment must not start: the audio service, any amplifier
     audio = [n for n, c in kids.items() if c == "apple,t6050-aop-audio"]
     if not allow_audio:
@@ -311,7 +322,7 @@ def run(adt, trees, allow_audio=False, out=None):
         elif group == "sd":
             facts_, info = sd_facts(adt, t)
         else:
-            facts_, info = aop_facts(adt, t, allow_audio)
+            facts_, info = aop_facts(adt, t, allow_audio, base=(group == "aopbase"))
         for what, dtb, found in facts_:
             if dtb == found or (isinstance(dtb, (list, tuple)) and list(dtb) == list(found or [])):
                 print("  ok    %s: %s" % (what, hexs(dtb)), file=out)
@@ -332,7 +343,7 @@ def main(argv):
             adt_path = args.pop(0)
         elif a == "--with-audio":
             allow_audio = True
-        elif "=" in a and a.split("=", 1)[0] in ("avd", "sd", "aop"):
+        elif "=" in a and a.split("=", 1)[0] in ("avd", "sd", "aop", "aopbase"):
             trees.append(tuple(a.split("=", 1)))
         else:
             print(__doc__)
