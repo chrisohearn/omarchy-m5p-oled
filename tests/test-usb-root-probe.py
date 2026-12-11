@@ -33,7 +33,8 @@ def reg64(*pairs):  # (address, size) pairs below /arm-io, 2 address cells and 2
     return b"".join(u32(a & 0xffffffff, a >> 32, s, 0) for a, s in pairs)
 
 
-def adt(spmi_a0_regs=((0x8a188000, 0x4000), (0x8a184000, 0x4000)), hpm1_addr=0x0a, with_hpm5=True):
+def adt(spmi_a0_regs=((0x8a188000, 0x4000), (0x8a184000, 0x4000)), hpm1_addr=0x0a, with_hpm5=True,
+        atc0_phy_addr=0xa3000000):
     hpms_a0 = [node("hpm0", [("reg", u32(0x0c)), ("port-type", u32(2))]),
                node("hpm1", [("reg", u32(hpm1_addr)), ("port-type", u32(2)), ("port-number", u32(2))])]
     if with_hpm5:
@@ -47,10 +48,14 @@ def adt(spmi_a0_regs=((0x8a188000, 0x4000), (0x8a184000, 0x4000)), hpm1_addr=0x0
         node("nub-spmi-a1", [("reg", reg64((0x8a1a8000, 0x4000), (0x8a1a4000, 0x4000), (0x8a1a0000, 0x4000))),
                              ("#address-cells", u32(1)), ("#size-cells", u32(0))],
              [node("hpm2", [("reg", u32(0x0c)), ("port-type", u32(2))])]),
+        node("usb-drd0", [("reg", reg64((0xa2280000, 0x18000), (0xa2200000, 0x4000)))]),
         node("usb-drd1", [("reg", reg64((0xaa280000, 0x18000), (0xaa200000, 0x4000)))]),
         node("usb-drd2", [("reg", reg64((0x182280000, 0x18000)))]),
+        node("atc-phy0", [("reg", reg64((0xa2800000, 0x4000), (0xa2a90000, 0x4000), (atc0_phy_addr, 0x2c000)))]),
         node("atc-phy1", [("reg", reg64((0xaa800000, 0x4000), (0xab000000, 0x2c000)))]),
         node("atc-phy2", [("reg", reg64((0x183000000, 0x2c000)))]),
+        node("acio-phy-cpu0", [("reg", reg64((0xa3148000, 0x4000)))]),
+        node("dart-usb0", [("reg", reg64((0xa2f00000, 0x4000), (0xa2f80000, 0x4000)))]),
         node("acio1", [("reg", reg64((0xa8000000, 0x4000)))]),
     ])
     return node("device-tree", [("compatible", b"K114sAP\0MacBookPro\0"), ("#address-cells", u32(2)),
@@ -78,21 +83,27 @@ class Adt(unittest.TestCase):
         self.assertIn("ADT target: K114sAP", out)
         self.assertIn("ok       0x28a188000 is reg[0]", out)
         self.assertIn("ok       0x28a184000 is reg[1]", out)
+        self.assertIn("ok       0x2a2280000 is reg[0]", out)
         self.assertIn("ok       0x2aa280000 is reg[0]", out)
+        self.assertIn("ok       0x2a3000000 is reg[2]", out)
         self.assertIn("ok       0x2ab000000 is reg[1]", out)       # the core block need not be reg[0]
         self.assertIn("ok       0x382280000 is reg[0]", out)
+        self.assertIn("ok       0x2a3148000 is reg[0]", out)
+        self.assertIn("ok       0x2a2f00000 is reg[0]", out)
+        self.assertIn("ok       hpm0 on nub-spmi-a0 at 0x0c", out)
         self.assertIn("ok       hpm1 on nub-spmi-a0 at 0x0a", out)
         self.assertIn("ok       hpm2 on nub-spmi-a1 at 0x0c", out)
         self.assertIn("nub-spmi-a0/hpm5: SPMI address 0x08, port-type [17], features-supported [3]", out)
-        self.assertIn("present in the ADT: usb-drd1 usb-drd2 atc-phy1 atc-phy2 acio1", out)
+        self.assertIn("present in the ADT: usb-drd0 usb-drd1 usb-drd2 atc-phy0 atc-phy1 atc-phy2 acio1", out)
         self.assertIn("every USB-C value of the K114s tree matches", out)
         self.assertNotIn("SECRETSERIAL", out)
 
     def test_differences_are_reported(self):
         rc, out = run(probe.probe_adt, self.write(adt(spmi_a0_regs=((0x8a188000, 0x4000),), hpm1_addr=0x0b,
-                                                     with_hpm5=False)))
+                                                     with_hpm5=False, atc0_phy_addr=0xa3010000)))
         self.assertEqual(rc, 1, out)
         self.assertIn("MISMATCH 0x28a184000 is not a reg entry", out)
+        self.assertIn("MISMATCH 0x2a3000000 is not a reg entry", out)
         self.assertIn("MISMATCH hpm1 is on nub-spmi-a0 at 0x0b, the tree expects nub-spmi-a0 at 0x0a", out)
         self.assertIn("MISMATCH hpm5 is not in the ADT", out)
         self.assertIn("DIFFERENCES above", out)

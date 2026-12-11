@@ -360,7 +360,7 @@ active && echo "  Fold every item into the same candidate Stage 2 and one-boot t
   "arm a one-boot way back first, and reboot once or twice in total. This script does not reboot."
 listed 68 "boot-loader menu check, then snapshot-check after-menu"
 listed 53 "charge-limit status after a reboot (100 until the #1615 uevent fix is booted)"
-listed 72 "ATC0 left-back port trial (trial Stage 2 with K114S_R3_USB_ATC0), then k114s-atc0-plug-test.sh 90"
+listed 72 "ATC0 left-back port: promoted Stage B (d7602874, Aura 1.0.0b18+) enables it; on an ordinary boot run k114s-atc0-plug-test.sh --status, then k114s-atc0-plug-test.sh 90 with a USB device and charger"
 listed "37 38 39 40 75" "sound stage: Stage 2 with the /sound node, then the Section C audio checks (headphones only)"
 listed 67 "AOP sensors: the r3k kernel DTB enables them; on an ordinary boot run k114s-parity-check.sh sensors, cover the light sensor, open and close the lid, run it again"
 listed 62 "SD reader: the r3k kernel DTB carries it; on an ordinary boot run k114s-parity-check.sh sd, then insert a card you can lose (read, write)"

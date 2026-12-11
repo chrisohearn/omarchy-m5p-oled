@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Device tree lint for the K114s USB-C host ports.
 
-    tests/lint-usb-dtb.py K114S.dtb [...] [--reference K116S.dtb]
+    tests/lint-usb-dtb.py [--atc0] [--upstream] K114S.dtb [...] [--reference K116S.dtb]
 
 Checks, for the left-front (ATC1) and right (ATC2) ports of every tree given:
   - the port controller, its bus, the PHY, its mailbox, dwc3 and both DARTs are enabled, and so
@@ -18,6 +18,14 @@ Checks, for the left-front (ATC1) and right (ATC2) ports of every tree given:
     nub-spmi-a0). With --atc0-reference J716C.dtb its dwc3, PHY, mailbox and DART nodes are
     also compared with the J716c's ATC0 nodes (aurora-silicon/linux t6050-j716c-left-usb4.dtsi),
     property by property, except status, power-domain wiring and the graph port.
+With --upstream (implies --atc0, for upstream aurora-silicon/linux t6050-k114s.dts at r3k+ /
+aurora-silicon/linux#3598):
+  - allows the gen4 SPMI bus IRQ on nub-spmi-a0 and up to three register windows on nub-spmi-a1;
+  - accepts the 8-domain PHY power-domain list (usb-aon, common, wrapper, usb, dp0..dp3);
+  - verifies connector labels and the MagSafe 3 power-only PD controller (hpm5, usb-pd@8);
+  - with --reference K116S.dtb, checks all three ports + hpm5 while permitting only the documented
+    14-inch vs 16-inch differences (0x200 vs 0x0 CIO RX_TOP tunables on ATC0/ATC1 PHYs and
+    3-window vs 1-window reg on nub-spmi-a1).
 With --reference it also compares every one of those nodes, property by property, with the same
 node of the reference tree (phandles resolved to node paths). Built from aurora-silicon/linux,
 t6050-k116s.dtb is the tree whose USB-C ports Jens Axboe booted on a K116s.
@@ -44,6 +52,11 @@ ATC0 = ("left-back", SOC + "/spmi@28a188000", "usb-pd@c", "/soc/usb@2a2280000", 
         SOC + "/mailbox@2a3148000", ("/soc/iommu@2a2f00000", "/soc/iommu@2a2f80000"), 0)
 ATC0_JREF = {"/soc/usb@2a2280000": SOC + "/usb@2a2280000", "/soc/iommu@2a2f00000": SOC + "/iommu@2a2f00000",
              "/soc/iommu@2a2f80000": SOC + "/iommu@2a2f80000"}
+EXPECTED_LABELS = {
+    "left-front": b"USB-C Left-front\0",
+    "right": b"USB-C Right\0",
+    "left-back": b"USB-C Left-back\0",
+}
 CELLS = {"power-domains": "#power-domain-cells", "phys": "#phy-cells", "iommus": "#iommu-cells",
          "mboxes": "#mbox-cells", "resets": "#reset-cells", "remote-endpoint": None}
 
@@ -97,7 +110,7 @@ def closure(tree, start):
     return seen
 
 
-def lint(path, tree, ref, atc0=False, atc0_ref=None):
+def lint(path, tree, ref, atc0=False, atc0_ref=None, upstream=False):
     bad = []
 
     def need(cond, msg):
@@ -113,16 +126,22 @@ def lint(path, tree, ref, atc0=False, atc0_ref=None):
         before = len(bad)
         for n in (bus, usb, phy, mbox) + darts:
             need(enabled(tree, n), "%s: %s is missing or disabled" % (name, n))
-        need(pd in tree and tree[pd].get("compatible") == b"apple,sn201202x\0", "%s: no %s" % (name, pd))
+        need(enabled(tree, pd) and tree[pd].get("compatible") == b"apple,sn201202x\0",
+             "%s: %s is missing or disabled" % (name, pd))
         if len(bad) > before:
             continue
-        need("interrupts" not in tree[bus] and "interrupts-extended" not in tree[bus],
-             "%s: the bus has an interrupt, which the generation 4 SPMI driver refuses" % name)
-        need(len(tree[bus].get("reg", b"")) in (16, 32), "%s: the bus has %d register cells, expected 4 or 8"
-             % (name, len(tree[bus].get("reg", b"")) // 4))
+        if not upstream or bus != SOC + "/spmi@28a188000":
+            need("interrupts" not in tree[bus] and "interrupts-extended" not in tree[bus],
+                 "%s: the bus has an interrupt, which the generation 4 SPMI driver refuses" % name)
+        reg_lens = (16, 32, 48) if upstream else (16, 32)
+        need(len(tree[bus].get("reg", b"")) in reg_lens, "%s: the bus has %d register cells, expected %s"
+             % (name, len(tree[bus].get("reg", b"")) // 4, "4, 8 or 12" if upstream else "4 or 8"))
         need("interrupts" not in tree[pd] and "interrupts-extended" not in tree[pd],
              "%s: the port controller has interrupts; this bus is polled" % name)
         need(tree.get(con, {}).get("compatible") == b"usb-c-connector\0", "%s: no usb-c-connector" % name)
+        if upstream:
+            need(tree.get(con, {}).get("label") == EXPECTED_LABELS[name],
+                 "%s: connector label is %r" % (name, tree.get(con, {}).get("label")))
         # graph: connector port@0 <-> dwc3, connector port@1 <-> PHY
         for port, far, what in ((con + "/ports/port@0/endpoint", usb + "/port/endpoint", "USB2/role switch"),
                                 (con + "/ports/port@1/endpoint", phy + "/port/endpoint", "SuperSpeed/mux")):
@@ -142,9 +161,16 @@ def lint(path, tree, ref, atc0=False, atc0_ref=None):
             need(p in ph, "%s: PHY has no %s" % (name, p))
         need(ph.get("apple,port-index") == struct.pack(">I", index), "%s: PHY apple,port-index is not %d" % (name, index))
         need(ph.get("mboxes") == [(mbox, ())], "%s: PHY mailbox is not %s" % (name, mbox))
-        need(isinstance(ph.get("power-domains"), list) and len(ph["power-domains"]) == 4 and
-             ph.get("power-domain-names") == b"usb-aon\0common\0wrapper\0usb\0",
-             "%s: PHY does not name the four domains usb-aon, common, wrapper, usb" % name)
+        pds, pd_names = ph.get("power-domains"), ph.get("power-domain-names")
+        if upstream:
+            ok_pds = isinstance(pds, list) and (
+                (len(pds) == 4 and pd_names == b"usb-aon\0common\0wrapper\0usb\0")
+                or (len(pds) == 8 and pd_names == b"usb-aon\0common\0wrapper\0usb\0dp0\0dp1\0dp2\0dp3\0")
+            )
+            need(ok_pds, "%s: PHY does not name the four USB (or eight USB+DP) domains" % name)
+        else:
+            need(isinstance(pds, list) and len(pds) == 4 and pd_names == b"usb-aon\0common\0wrapper\0usb\0",
+                 "%s: PHY does not name the four domains usb-aon, common, wrapper, usb" % name)
         alias = tree.get("/aliases", {}).get("atcphy%d" % index, b"")
         need(alias == phy.encode() + b"\0", "%s: alias atcphy%d is %r" % (name, index, alias))
         nodes = [bus, pd, con, usb, phy, mbox, *darts]
@@ -158,9 +184,34 @@ def lint(path, tree, ref, atc0=False, atc0_ref=None):
                     bad.append("%s: %s is not in the reference tree" % (name, n))
                     continue
                 for k in sorted(set(tree[n]) | set(ref[n])):
-                    if tree[n].get(k) != ref[n].get(k):
+                    a, b = tree[n].get(k), ref[n].get(k)
+                    if a != b:
+                        if upstream and n in (SOC + "/phy@2a3000000", SOC + "/phy@2ab000000") and k in (
+                            "apple,tunable-lane0-rx-top-cio", "apple,tunable-lane1-rx-top-cio"
+                        ) and a == struct.pack(">III", 0x35c, 0xe00, 0x200) and b == struct.pack(">III", 0x35c, 0xe00, 0x0):
+                            continue
+                        if upstream and n == "/soc/spmi@28a1a8000" and k == "reg" and isinstance(a, bytes) and isinstance(b, bytes) and len(a) == 48 and len(b) == 16 and a[:16] == b:
+                            continue
                         bad.append("%s: %s %s differs from the reference tree" % (name, n, k))
                 compared += 1
+    if upstream:
+        hpm5 = SOC + "/spmi@28a188000/usb-pd@8"
+        need(enabled(tree, hpm5) and tree[hpm5].get("compatible") == b"apple,sn201202x\0",
+             "magsafe: %s is missing or disabled" % hpm5)
+        if hpm5 in tree:
+            need("interrupts" not in tree[hpm5] and "interrupts-extended" not in tree[hpm5],
+                 "magsafe: the port controller has interrupts; this bus is polled")
+            need("apple,no-liquid-detection" in tree[hpm5], "magsafe: %s has no apple,no-liquid-detection" % hpm5)
+            need(not any(c == hpm5 + "/connector" or c.startswith(hpm5 + "/connector/") for c in tree),
+                 "magsafe: %s unexpectedly has a connector node" % hpm5)
+            if ref is not None:
+                if hpm5 not in ref:
+                    bad.append("magsafe: %s is not in the reference tree" % hpm5)
+                else:
+                    for k in sorted(set(tree[hpm5]) | set(ref[hpm5])):
+                        if tree[hpm5].get(k) != ref[hpm5].get(k):
+                            bad.append("magsafe: %s %s differs from the reference tree" % (hpm5, k))
+                    compared += 1
     if atc0 and atc0_ref is not None:
         # Same values, other place: the J716c names its die node, this tree the SoC's /soc for the
         # inventory nodes. The J716c PHY also carries the DisplayPort and USB4 banks (an extra
@@ -203,7 +254,11 @@ def lint(path, tree, ref, atc0=False, atc0_ref=None):
 
 
 def main(argv):
-    args, ref, atc0, atc0_ref = argv[1:], None, False, None
+    args, ref, atc0, atc0_ref, upstream = argv[1:], None, False, None, False
+    if "--upstream" in args:
+        upstream = True
+        atc0 = True
+        args.remove("--upstream")
     if "--atc0" in args:
         atc0 = True
         args.remove("--atc0")
@@ -218,7 +273,7 @@ def main(argv):
     if not args:
         print(__doc__)
         return 64
-    bad = sum(lint(a, resolve(load(a)), ref, atc0, atc0_ref) for a in args)
+    bad = sum(lint(a, resolve(load(a)), ref, atc0, atc0_ref, upstream) for a in args)
     print("usb dtb lint:", "FAILED" if bad else "passed", "(%d trees)" % len(args))
     return 1 if bad else 0
 

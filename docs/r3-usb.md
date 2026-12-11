@@ -1,8 +1,12 @@
 # r3: USB-C host ports (left-front, right)
 
-Status: **diagnosed, nothing to fix found; the ports have never been plug-tested.** Written
+Status: **diagnosed, nothing to fix found; the ports have never been plug-tested.** Initially written
 2026-11-14 on the K114s itself, on the r1 kernel (`uname -v` contains `K114S-R1`, driver source
-aurora-silicon/linux `a34d26c255c2`).
+aurora-silicon/linux `a34d26c255c2`). **Update 2026-12-11 (promoted Stage B `d7602874` / `r3m.spk-1`):**
+upstream `aurora-silicon/linux#3598` and `aurora-silicon/aura#574` now enable the left-back port
+(ATC0, `hpm0`) and MagSafe 3 (`hpm5`, `POWER-ONLY` in `tests/k114s-usb-check.sh`) in the promoted
+boot stack — see [docs/r3-usb-atc0.md](r3-usb-atc0.md) and `tests/test-usb-base-dtb.sh`. All three
+ports remain plug-untested on this unit.
 
 ## Answer
 
@@ -261,3 +265,14 @@ publish the ADT itself.
   No DisplayPort over USB-C either (see the matrix: on 27.2 the K116s's `dcpext0` times out).
 - Status, checks and the owner steps: [docs/r3-usb4.md](r3-usb4.md) (issue #61). Order: USB host confirmed on both
   ports first, then the routers.
+
+## Promoted Stage B (`d7602874` / `r3k+`) update (2026-12-11)
+
+The historical `r1`/`r3a` records above predate `aurora-silicon/linux#3598` and `aurora-silicon/aura#574`.
+In the promoted Stage-B boot stack (`m1n1/boot-ctxr.bin` `26e16231`, Aura `1.0.0b18.r20261203-2`, Stage-B
+DTB `d7602874`, `r3k.spk-1` through `r3m.spk-1`), all three USB-C ports (`ATC0` left-back, `ATC1`
+left-front, `ATC2` right) plus the MagSafe 3 PD controller (`hpm5`, `usb-pd@8`, no USB connector) are
+enabled directly in upstream's `t6050-k114s.dts` (`tests/test-usb-base-dtb.sh KTREE`, `tests/lint-usb-dtb.py --upstream`).
+`tests/k114s-usb-check.sh` classifies `hpm5` as `POWER-ONLY` (exit `0`), and `tests/k114s-usb-root-probe.py adt`
+includes ATC0 in its ADT verdict. See [docs/r3-usb-atc0.md](r3-usb-atc0.md) for the left-back status and
+owner plug/charge checks.

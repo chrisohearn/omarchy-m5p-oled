@@ -171,28 +171,24 @@ def regs(t):
 # node: {address the Linux tree uses: what it is there}
 EXPECT_REG = {
     "/arm-io/nub-spmi-a0": {0x28a188000: "spmi@28a188000 reg[0]",
-                            0x28a184000: "fault queue (only with K114S_R3_USB_SPMI_FAULTS)"},
+                            0x28a184000: "fault queue (gen 4)"},
     "/arm-io/nub-spmi-a1": {0x28a1a8000: "spmi@28a1a8000 reg[0]",
-                            0x28a1a4000: "fault queue (only with K114S_R3_USB_SPMI_FAULTS)"},
+                            0x28a1a4000: "fault queue (gen 4)"},
+    "/arm-io/usb-drd0": {0x2a2280000: "usb@2a2280000 dwc3-core"},
     "/arm-io/usb-drd1": {0x2aa280000: "usb@2aa280000 dwc3-core"},
     "/arm-io/usb-drd2": {0x382280000: "usb@382280000 dwc3-core"},
+    "/arm-io/atc-phy0": {0x2a3000000: "phy@2a3000000 core"},
     "/arm-io/atc-phy1": {0x2ab000000: "phy@2ab000000 core"},
     "/arm-io/atc-phy2": {0x383000000: "phy@383000000 core"},
-}
-# The left-back port's values in dts/t6050-k114s-usb.dtsi (section K114S_R3_USB_ATC0). Reported
-# apart and never part of the verdict: the shipped trees do not describe this port.
-EXPECT_REG_ATC0 = {
-    "/arm-io/usb-drd0": {0x2a2280000: "usb@2a2280000 dwc3-core"},
-    "/arm-io/atc-phy0": {0x2a3000000: "phy@2a3000000 core"},
     "/arm-io/acio-phy-cpu0": {0x2a3148000: "mailbox@2a3148000"},
     "/arm-io/dart-usb0": {0x2a2f00000: "iommu@2a2f00000"},
 }
 # port controller: (bus, SPMI address, role in the Linux tree)
 EXPECT_HPM = {
-    "hpm0": ("nub-spmi-a0", 0x0c, "left-back port, the debug port: not described"),
+    "hpm0": ("nub-spmi-a0", 0x0c, "left-back port: usb-pd@c"),
     "hpm1": ("nub-spmi-a0", 0x0a, "left-front port: usb-pd@a"),
     "hpm2": ("nub-spmi-a1", 0x0c, "right port: usb-pd@c"),
-    "hpm5": ("nub-spmi-a0", 0x08, "MagSafe: not described"),
+    "hpm5": ("nub-spmi-a0", 0x08, "MagSafe: usb-pd@8 (power-only)"),
 }
 # Small values that identify a port, never a unit.
 PRINT_VALUES = ("port-type", "port-number", "features-supported")
@@ -273,15 +269,6 @@ def probe_adt(path, names=None):
             rc = 1
         else:
             print("  ok       %s on %s at 0x%02x  (%s)" % (name, bus, addr, what))
-    for path_, expect in EXPECT_REG_ATC0.items():
-        t = trail(root, path_)
-        if not t:
-            print("ATC0 draft: %s is not in the ADT" % path_)
-            continue
-        have = regs(t)
-        for addr, what in expect.items():
-            idx = [i for i, (a, _s) in enumerate(have) if a == addr]
-            print("ATC0 draft: %s 0x%x %s  (%s)" % (path_, addr, "is reg[%d]" % idx[0] if idx else "is NOT a reg entry", what))
     present = [p.rsplit("/", 1)[1] for p in PRESENCE if trail(root, p)]
     print("present in the ADT: %s" % " ".join(present))
     print("adt: %s" % ("every USB-C value of the K114s tree matches this machine" if rc == 0 else
