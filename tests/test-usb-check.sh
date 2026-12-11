@@ -24,6 +24,17 @@ mkport() {
   echo "host [device]" > "$r/devices/spmi/$ctl/typec/port$n/data_role"
   echo "source [sink]" > "$r/devices/spmi/$ctl/typec/port$n/power_role"
 }
+# mkpowerport ROOT N CTL [bound-ctl] : power-only PD controller (such as MagSafe hpm5, no connector)
+mkpowerport() {
+  local r=$1 n=$2 ctl=$3 bc=${4:-1}
+  mkdir -p "$r/devices/spmi/$ctl/typec/port$n" "$r/class/typec" "$r/drivers/sn201202x" \
+           "$r/bus/usb/devices" "$r/devices/spmi/$ctl/of_node"
+  ln -sfn "../../devices/spmi/$ctl/typec/port$n" "$r/class/typec/port$n"
+  ln -sfn "../.." "$r/devices/spmi/$ctl/typec/port$n/device"
+  [ "$bc" = 1 ] && ln -sfn "../../../drivers/sn201202x" "$r/devices/spmi/$ctl/driver"
+  echo "host [device]" > "$r/devices/spmi/$ctl/typec/port$n/data_role"
+  echo "source [sink]" > "$r/devices/spmi/$ctl/typec/port$n/power_role"
+}
 partner() { mkdir -p "$1/devices/spmi/$3/typec/port$2/port$2-partner"; echo "$4" > "$1/devices/spmi/$3/typec/port$2/data_role"; }
 xhci() { mkdir -p "$1/bus/platform/devices/$2/xhci-hcd.1.auto/usb1" "$1/bus/platform/devices/$2/xhci-hcd.1.auto/usb2"; }
 device() {
@@ -65,6 +76,33 @@ expect "PHY not bound" "$r" 1 '^port0 NOT-PROBED .*phy 2ab000000.phy \[-\]'
 
 r=$tmp/none; mkdir -p "$r/class/typec" "$r/bus/usb/devices"
 expect "no ports" "$r" 2 'no Type-C ports registered'
+
+r=$tmp/stageb
+mkport "$r" 0 1-0c 2a2280000.usb 2a3000000.phy
+mkport "$r" 1 1-0a 2aa280000.usb 2ab000000.phy
+mkport "$r" 2 2-0c 382280000.usb 383000000.phy
+mkpowerport "$r" 3 1-08 1
+expect "Stage B three USB-C ports plus MagSafe hpm5" "$r" 0 \
+  '^port0 IDLE ' '^port1 IDLE ' '^port2 IDLE ' \
+  '^port3 POWER-ONLY .*controller 1-08 \[sn201202x\], no USB connector'
+
+r=$tmp/atc0ok
+mkport "$r" 0 1-0c 2a2280000.usb 2a3000000.phy
+mkport "$r" 1 1-0a 2aa280000.usb 2ab000000.phy
+mkport "$r" 2 2-0c 382280000.usb 383000000.phy
+mkpowerport "$r" 3 1-08 1
+partner "$r" 0 1-0c "[host] device"; xhci "$r" 2a2280000.usb; device "$r" 2a2280000.usb
+expect "ATC0 enumerated alongside MagSafe hpm5" "$r" 0 \
+  '^port0 OK .*1 device' '^port1 IDLE ' '^port2 IDLE ' '^port3 POWER-ONLY '
+
+r=$tmp/magsafeunbound
+mkpowerport "$r" 0 1-08 0
+expect "unbound MagSafe hpm5" "$r" 1 '^port0 NOT-PROBED .*controller 1-08 \[-\]'
+
+r=$tmp/nosuppliers
+mkport "$r" 0 1-0c 2a2280000.usb 2a3000000.phy
+rm -f "$r/devices/spmi/1-0c/typec/port0"/supplier:platform:*
+expect "connector port missing USB/PHY suppliers" "$r" 1 '^port0 NOT-PROBED .*phy none \[-\], usb none \[-\]'
 
 [ $fail = 0 ] && echo "test-usb-check: all passed"
 exit $fail

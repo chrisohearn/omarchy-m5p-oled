@@ -31,6 +31,10 @@ jobs:
           bash tests/linux/test-r3-recovery.sh
           bash tests/linux/test-r3-release.sh
           bash tests/test-spk-kernel-patch.sh
+          bash tests/test-usb-check.sh
+          python3 -I tests/test-usb-root-probe.py
+          bash tests/test-usb-plug-test.sh
+          bash tests/hardware/test-atc0-plug-test.sh
       - name: Check macOS repair replicas
         run: |
           bash tests/macos/test-no-original-uki.sh

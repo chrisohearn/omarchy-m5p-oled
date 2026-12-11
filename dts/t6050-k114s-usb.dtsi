@@ -18,10 +18,13 @@
  *       a plug test fails with SPMI errors in the log. NOT booted on a K114s.
  *
  *   K114S_R3_USB_ATC0
+ *       SUPERSEDED (2026-12-11, issue #72): upstream aurora-silicon/linux#3598
+ *       (t6050-atc0-enable.dtsi) and aurora-silicon/aura#574 (v1.0.0b18+) enable ATC0 in the
+ *       promoted r3k+ / Stage-B DTB (d7602874). Kept only for old v272-base (a34d26c2) lint
+ *       fixtures in tests/test-usb-dtb.sh; do NOT include on r3k+.
  *       The left-back port (ATC0, hpm0 on nub-spmi-a0 0x0c) as a third USB-C host port (issue
  *       #72). A draft, flagged: it compiles and lints, and has NOT been booted. See the section
- *       below and docs/r3-usb-atc0.md for what else has to change before a boot means anything
- *       (the loader still treats port 0 as its debug link).
+ *       below and docs/r3-usb-atc0.md.
  *
  * Copyright The Asahi Linux Contributors
  */

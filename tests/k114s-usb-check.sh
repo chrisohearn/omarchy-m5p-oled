@@ -12,6 +12,7 @@
 #
 # Per port it prints one verdict:
 #   NOT-PROBED   a driver in the chain (port controller, PHY, dwc3-apple) is not bound
+#   POWER-ONLY   a power-only PD controller (such as MagSafe hpm5) with no USB connector
 #   IDLE         everything is bound, nothing is attached: ready, and no xHCI by design
 #   NOT-A-HOST   something is attached but this Mac is the USB device on the cable (a charger,
 #                another computer): T6050 ports are host-only, the port stays off by design
@@ -62,6 +63,11 @@ port_state() {
     case "$s" in *.usb) usbdev=${s##*:} ;; *.phy) phydev=${s##*:} ;; esac
   done
   local label; label=$(rd "$ctl/of_node/connector/label")
+  if [ "$(drv "$ctl")" != "-" ] && [ -d "$ctl/of_node" ] && [ ! -d "$ctl/of_node/connector" ] &&
+     [ -z "$usbdev" ] && [ -z "$phydev" ]; then
+    echo "POWER-ONLY|controller $(basename "$ctl") [$(drv "$ctl")], no USB connector (power-only PD), partner $partner, power ${prole:-?}"
+    return
+  fi
   local detail="${label:+\"$label\", }controller $(basename "$ctl") [$(drv "$ctl")]"
   detail="$detail, phy ${phydev:-none} [$( [ -n "$phydev" ] && drv "$SYS/bus/platform/devices/$phydev" || echo - )]"
   detail="$detail, usb ${usbdev:-none} [$( [ -n "$usbdev" ] && drv "$SYS/bus/platform/devices/$usbdev" || echo - )]"
