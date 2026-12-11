@@ -41,6 +41,17 @@ jobs:
           bash tests/test-usb-plug-test.sh
           bash tests/hardware/test-atc0-plug-test.sh
           bash tests/hardware/test-apple-display-brightness-check.sh
+          python3 -I tests/test-parity-ledger.py
+          bash tests/hardware/test-display-check.sh
+          bash tests/hardware/test-opencl-check.sh
+          bash tests/hardware/test-touch-check.sh
+          bash tests/hardware/test-parity-check.sh
+          bash tests/hardware/k114s-owner-session.sh --self-test
+          bash tests/linux/test-panel-off.sh
+          python3 -I tests/test-firmware-record.py
+          python3 -I tests/test-firmware-check.py
+          python3 -I tests/test-adt-dp-audio.py
+          python3 -I tests/k114s-adt-kiwi-facts.py --self-test
       - name: Check macOS repair replicas
         run: |
           bash tests/macos/test-no-original-uki.sh
