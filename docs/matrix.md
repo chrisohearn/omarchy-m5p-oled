@@ -1,16 +1,16 @@
 # Subsystem matrix: MacBook Pro 14-inch OLED, M5 Pro (Mac17,13, `apple,k114s`)
 
 One row per subsystem: what upstream has, whether it applies to the K114s, and where it stands
-here. Scope is the whole machine, not one feature. Last full pass: 2026-11-14. Selected live readings refreshed on 2026-12-10.
+here. Scope is the whole machine, not one feature. Last full pass: 2026-11-14. Selected live readings refreshed on 2026-12-11.
 
 **States**, in order: `evaluated` (source read, applicability decided) → `integrated` (in this
 repository's sources) → `built/tested` (builds, passes the software tests named) → `staged` (in an
 apply-ready bundle) → `applied` (written to the Mac) → `hardware-verified` (seen working on a
 K114s). A software test is never recorded as hardware proof.
 
-**Base in use** (updated 2026-12-10). Live signed Edge packages: `omarchy-dev` / `omarchy-settings-dev` `4.6.0.r8995.gb631a2b-1`, `aquamarine 0.16.0-1.7` (`checkupdates` clean), `wireplumber` / `libwireplumber` `0.5.21-1`, `mesa-aurora` / `vulkan-aurora` / `mesa-aurora-fex-guest` `1:26.3.0_devel.20261208.236031.78d870ebcc3-1`, `omarchy-mac 0.2.13-4` (`0003` retired; `0004` active), `hyprland-m5 0.57.2-14.1`, `omarchy-hyprland-titlebars 1:0.7.4+m5-3`, `plymouth 26.134.222-3.1`, Aurora `pipewire 1:1.6.11-2.5` (8 pinned packages, `pipewire-speaker-graph>=3`), `speakerguardd-v2 1.0.0alpha.2-24`, `aurora-speaker-upgrade 0.1-17`. Configured Stage 2 is `m1n1/boot-ctxr.bin` (`26e16231`, Aura `1.0.0b18.r20261203-2`, Stage-B DTB `d7602874`).
+**Base in use** (updated 2026-12-11). Live signed Edge packages: `omarchy-dev` / `omarchy-settings-dev` `4.6.0.r8996.gdfd2437-1`, `aquamarine 0.16.0-1.7`, `openai-codex 0.177.1-1`, `python-idna 3.22-1` (`checkupdates` clean at `2026-12-11T09:33:20Z`), `wireplumber` / `libwireplumber` `0.5.21-1`, `mesa-aurora` / `vulkan-aurora` / `mesa-aurora-fex-guest` `1:26.3.0_devel.20261208.236031.78d870ebcc3-1`, `omarchy-mac 0.2.13-4` (`0003` retired; `0004` active), `hyprland-m5 0.57.2-14.1`, `omarchy-hyprland-titlebars 1:0.7.4+m5-3`, `plymouth 26.134.222-3.1`, Aurora `pipewire 1:1.6.11-2.5` (7 installed + `alsa-card-profiles` pinned, `pipewire-speaker-graph>=3`), `speakerguardd-v2 1.0.0alpha.2-24`, `aurora-speaker-upgrade 0.1-17`. Configured Stage 2 is `m1n1/boot-ctxr.bin` (`26e16231`, Aura `1.0.0b18.r20261203-2`, Stage-B DTB `d7602874`).
 
-**Kernel** (updated 2026-12-10). `r3l.spk` (`linux-k114s-r3b 7.3.0.r3l.spk-1`, `7.3.0-17.v272-24-k114s-r3l-spk-ARCH`, `aurora-silicon/linux` `main` `f47b2bce56fe` plus `patches/linux/r3l-spk.series`) is promoted to **Main** with proven Stage B `r3k.spk` (`linux-k114s 7.3.0.r3k.spk-1`) in **Backup** (`r3l-kernel.md`); rollback sets are archived in `owner-session-r3l-spk` and `stage-b-20261209-promotion` (with Stage A `r3k-1`). [Nightly rollout](nightly-rollout.md)
+**Kernel** (updated 2026-12-11). `r3m.spk` (`linux-k114s-r3b 7.3.0.r3m.spk-1`, `7.3.0-17.v272-25-k114s-r3m-spk-ARCH`, `aurora-silicon/linux` `main` `38bfb6b2bd37` carrying merged `#3181` at `ae95d771c491` plus the 2-patch `patches/linux/r3m-spk.series`) is promoted to **Main** with proven Stage B `r3l.spk` (`linux-k114s 7.3.0.r3l.spk-1`, `7.3.0-17.v272-24-k114s-r3l-spk-ARCH`) in **Backup** ([r3m-kernel.md](r3m-kernel.md)); rollback sets are archived in `owner-session-r3m-spk`, `owner-session-r3l-spk`, and `stage-b-20261209-promotion`. [Nightly rollout](nightly-rollout.md)
 
 The 2026-11-26 r3g rollout verified Mesa and Vulkan at aurora-wip `822cf58723a`. Zink and Vulkan ran on the
 M5 Pro, the off-screen readback matched, and hardware H.264 decoding passed. [Package history](r3-package-batch.md)

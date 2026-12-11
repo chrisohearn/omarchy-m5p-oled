@@ -65,6 +65,14 @@ Promoted Stage B (`2026-12-10`): `linux-k114s-r3b 7.3.0.r3l.spk-1` (`7.3.0-17.v2
 Stage B matching Stage 2 `26e16231` / DTB `d7602874`, while Stage A `r3k-1` stays archived for rollback).
 `~/.local/state/k114s-recovery/owner-session-r3l-spk` and `stage-b-20261209-promotion` keep the rollback sets.
 
+Promoted Stage B (`2026-12-11`): `linux-k114s-r3b 7.3.0.r3m.spk-1` (`7.3.0-17.v272-25-k114s-r3m-spk-ARCH`,
+`aurora-silicon/linux` `main` `38bfb6b2bd37` carrying merged `#3181` at `ae95d771c491`, plus the 2-patch
+`patches/linux/r3m-spk.series`; [r3m-kernel.md](r3m-kernel.md)) is now **Main**, and proven Stage B `r3l.spk`
+(`linux-k114s 7.3.0.r3l.spk-1`, `7.3.0-17.v272-24-k114s-r3l-spk-ARCH`) is rotated into **Backup** (matching Stage 2
+`26e16231` / DTB `d7602874`). `~/.local/state/k114s-recovery/owner-session-r3m-spk`, `owner-session-r3l-spk`, and
+`stage-b-20261209-promotion` keep the rollback sets. Use PID-1 transient timers (`systemd-run --on-active=...`) rather
+than background `nohup ... &` subshells for unattended scheduled reboots so tool-session teardown cannot cancel them.
+
 **Gate for every kernel candidate after r3g.pr3461** (r3h and later): do not trial or promote a candidate unless its
 tree contains aurora-silicon/linux #3458 and #3461, either as carried patches or because its `main` base already has
 them. Without them the AirPods (HFP) microphone is lost. r3h (`docs/r3h-kernel.md`) now carries #3458 and #3461: it
