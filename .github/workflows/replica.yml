@@ -37,6 +37,7 @@ jobs:
           python3 -I tests/test-usb-root-probe.py
           bash tests/test-usb-plug-test.sh
           bash tests/hardware/test-atc0-plug-test.sh
+          bash tests/hardware/test-apple-display-brightness-check.sh
       - name: Check macOS repair replicas
         run: |
           bash tests/macos/test-no-original-uki.sh
