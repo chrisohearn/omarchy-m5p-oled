@@ -106,7 +106,7 @@ selftest_run() {
   out=$(K114S_OWNER_STATE=$t/state bash "$0" --dry-run </dev/null 2>&1); rc=$?
   [ "$rc" = 0 ] && ok "dry run exits 0" || { no "dry run exit $rc"; echo "$out" | tail -5; }
   echo "$out" | grep -q 'AFTER THE SUMMARY' && ok "session-ending steps are listed after the summary" || no "no end-of-session list"
-  for i in 7 18 23 24 26 27 28 29 30 31 32 33 34 37 38 39 40 41 43 44 46 47 48 49 51 52 53 54 55 56 57 58 59 60 61 62 67 68 69 70 71 72 74 75 89; do
+  for i in 7 18 19 23 24 26 27 28 29 30 31 32 33 34 37 38 39 40 41 43 44 46 47 48 49 51 52 53 54 55 56 57 58 59 60 61 62 67 68 69 70 71 72 74 75 89; do
     echo "$out" | grep -q "^#$i " || { no "summary lacks #$i"; bad=1; }
   done
   [ "$bad" = 0 ] && ok "summary has every issue"
@@ -326,6 +326,7 @@ step 26 "Vulkan check with vkcube" "Needs vulkan-tools (install it yourself firs
 step 55 "Thermal log under load (5 min)" "This step starts six bounded CPU loads itself." -- load 6 300 bash $hw/k114s-thermal-log.sh 5 60
 step 34 "GPU soak (10 min)" "Load the GPU yourself meanwhile (a WebGL demo or workspace animations). A GPU hang may need a forced power-off." -- sudo bash $hw/k114s-gpu-qualify.sh 5 120
 step 34 "GPU fault lines in the kernel log" "No lines is the pass." -- bash -c "sudo journalctl -k -b --no-pager | grep -i -E 'aurora.*(fault|timeout|hang|error)' || echo 'no aurora fault lines'"
+step 19 "Swap-paced VRR status (read-only)" "Optional visual check for low-rate OLED flicker decides misc:vrr 0 vs 1 (docs/r3-vrr.md section 8). Expect vrr_capable 1 and 0 DCP crash lines." -- sudo bash $hw/k114s-display-check.sh --expect published --vrr paced --wait 1 --hypr
 later 7 "CPU-rendered session, titlebars" "Run rm ~/.config/k114s-gpu-desktop, log out and in. Run bash $hw/k114s-titlebars-nested-check.sh <path to the 0.4.0+m5-1 aarch64 package>; Expect all three layers and 10 PASS on the rebuild. RESULT: INCONCLUSIVE (exit 3) means the retained stock report needs to be checked against issue #7 before qualification. Then touch ~/.config/k114s-gpu-desktop and log out and in. Arm the plugin with install.sh only after the attended evidence qualifies the rebuilt plugin."
 later 26 "Zink retry (session restart, no reboot)" "Follow docs/vulkan-clients.md 'Owner step 2' exactly (per-kernel opt-in, timed revert, restart from outside the session, rollback from Ctrl+Option+Fn+F2). Do not run it while a display-plan D1 window is open. Then: bash $hw/k114s-vulkan-check.sh --after-zink --vkcube"
 
@@ -360,25 +361,25 @@ section D "needs a reboot: listed only, folded into the display trial boots"
 active && echo "  Fold every item into the same candidate Stage 2 and one-boot trial as the display work," \
   "arm a one-boot way back first, and reboot once or twice in total. This script does not reboot."
 listed 68 "boot-loader menu check, then snapshot-check after-menu"
-listed 53 "charge-limit status after a reboot (100 until the #1615 uevent fix is booted)"
+listed 53 "charge-limit status after a reboot (80/75 verified across reboot on r3b.c2+; optional re-check on r3m.spk)"
 listed 72 "ATC0 left-back port: promoted Stage B (d7602874, Aura 1.0.0b18+) enables it; on an ordinary boot run k114s-atc0-plug-test.sh --status, then k114s-atc0-plug-test.sh 90 with a USB device and charger"
-listed "37 38 39 40 75" "wired jack parity on Stage B Main (r3m.spk) or Stage A Backup: plug headphones/headset and run Section C platform-data/audio checks"
-listed 67 "AOP sensors: the r3k kernel DTB enables them; on an ordinary boot run k114s-parity-check.sh sensors, cover the light sensor, open and close the lid, run it again"
-listed 62 "SD reader: the r3k kernel DTB carries it; on an ordinary boot run k114s-parity-check.sh sd, then insert a card you can lose (read, write)"
-listed 30 "AVD tree (K114S_R3_AVD), then k114s-parity-check.sh avd and k114s-avd-decode-test.sh"
-listed 51 "eDP tree with scale 2, then k114s-sleep-check.sh status"
-listed 61 "USB4 routers (a tree built on the r3j base or later), then k114s-usb4-check.sh"
-listed 33 "camera hand-off trial (K114S_R3_ISP), then k114s-camera-check.sh --capture"
+listed "37 38 39 40 75" "wired jack parity on Stage B Main (r3m.spk) or Stage B Backup (r3l.spk): plug headphones/headset and run Section C platform-data/audio checks"
+listed 67 "AOP sensors: ALS verified on r3l.spk-1 (las absent in ADT); optional k114s-parity-check.sh sensors cover test"
+listed 62 "SD reader: GL9755/mmc0 verified on r3l.spk-1; on an ordinary boot insert a card you can lose (read, write)"
+listed 30 "AVD hardware decode: H.264/HEVC/VP9 3/3 verified on r3l.spk-1; optional 10-bit or >1080p decode check (docs/r3-avd-decode.md)"
+listed 51 "lid-lock verified on r3c (2026-11-18) and s2idle verified on r3l.spk-1 (2026-12-10); optional overnight sleep drain check"
+listed 61 "USB4 routers (in upstream t6050-k114s.dts; Stage 2 alignment pending), then k114s-usb4-check.sh"
+listed 33 "camera: 1080p capture & OLED indicator verified on pre-promotion tree; optional re-check on Stage B d7602874 / r3m.spk (k114s-camera-check.sh --capture) and 2-way call"
 listed 55 "fan write test (K114S_R3B_FAN_MANUAL), owner-attended"
 listed 54 "PMP tunables trial (K114S_R3B_FAST_DIE, can hang)"
-listed 18 "notch check after the DCP hand-off (platform-data-check)"
+listed 18 "notch cutout: omarchy-mac 0.2.13-4 maps 3024x1986 natively; optional k114s-platform-data-check.sh"
 listed 32 "capture-check --script again after the DRM topology changes"
 listed 23 "USB-C monitor on left-front with plug-probe.sh 120 monitor-left-front"
-listed 24 "HDMI check with K114S_R3B_HDMI after the DCP hand-off"
+listed 24 "HDMI check on Stage-B card2-HDMI-A-1 (k114s-hdmi-check.sh)"
 listed 68 "snapshot boot trial once ESP space and a snapshot entry exist"
 listed 47 "click-strength tuning on the kernel with linux #1959"
 listed 48 "touchscreen finger events: sudo libinput debug-events while touching the screen, after the status step shows the driver bound (docs/r3-touchscreen.md)"
-listed 49 "SEP profile trial once upstream adds apple,k114s"
+listed 49 "Touch ID active since 2026-11-16; optional macOS Touch ID check at next macOS boot"
 
 section E "not runnable yet (no build or dependency)"
 listed 27 "after rusticl exists in a mesa-aurora build: k114s-opencl-check.sh, then media-smoke.sh"

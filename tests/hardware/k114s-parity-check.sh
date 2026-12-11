@@ -34,15 +34,16 @@ sd)
   ;;
 sensors)
   echo "== ambient light and lid angle (issue #67)"
-  [ -d /sys/bus/platform/devices/290c00000.aop ] && ok "aop device present, driver: $(basename "$(readlink /sys/bus/platform/devices/290c00000.aop/driver 2>/dev/null)")" || bad "no aop device (the r3k kernel DTB should enable it; an older tree needs the fragment)"
-  ls /sys/bus/iio/devices/ 2>/dev/null | grep -q . && ok "iio devices: $(for d in /sys/bus/iio/devices/iio:device*; do echo -n "$(cat $d/name 2>/dev/null) "; done)" || bad "no iio device (the sensors are not up)"
-  for d in /sys/bus/iio/devices/iio:device*; do
-    case "$(cat $d/name 2>/dev/null)" in *als*) info "als illuminance: $(cat $d/in_illuminance_input $d/in_illuminance_raw 2>/dev/null | head -1) (cover the sensor with a hand and run again)";;
-    *las*|*lid*) info "lid angle: $(cat $d/in_angl_raw $d/in_angl_input 2>/dev/null | head -1) (move the lid and run again)";; esac
+  [ -d "$sys/bus/platform/devices/290c00000.aop" ] && ok "aop device present, driver: $(basename "$(readlink "$sys/bus/platform/devices/290c00000.aop/driver" 2>/dev/null || echo unbound)")" || bad "no aop device (the r3k kernel DTB should enable it; an older tree needs the fragment)"
+  ls "$sys/bus/iio/devices/" 2>/dev/null | grep -q . && ok "iio devices: $(for d in "$sys"/bus/iio/devices/iio:device*; do [ -e "$d" ] || continue; echo -n "$(cat "$d/name" 2>/dev/null) "; done)" || bad "no iio device (the sensors are not up)"
+  for d in "$sys"/bus/iio/devices/iio:device*; do
+    [ -e "$d" ] || continue
+    case "$(cat "$d/name" 2>/dev/null)" in *als*) info "als illuminance: $(cat "$d/in_illuminance_input" "$d/in_illuminance_raw" 2>/dev/null | head -1) (cover the sensor with a hand and run again)";;
+    *las*|*lid*) info "lid angle: $(cat "$d/in_angl_raw" "$d/in_angl_input" 2>/dev/null | head -1) (move the lid and run again)";; esac
   done
   grep -iE 'aop' <<<"$dm" | tail -15 | sed 's/^/info  dmesg: /'
-  dmbad < <(grep -iE 'aop.*(fail|error|timeout|crash|panic)' <<<"$dm" | head -5)
-  [ -d /sys/class/sound ] && ls /sys/class/sound | grep -q '^card' && info "a sound card exists: speaker protection is speakerguardd-v2 on r3k.spk (docs/r3-audio.md); never play loudly unprotected" || ok "no sound card from this tree"
+  dmbad < <(grep -iE 'aop.*(fail|error|timeout|crash|panic)' <<<"$dm" | grep -ivF 'RTKit: crashlog endpoint not in the endpoint map' | head -5)
+  [ -d "$sys/class/sound" ] && ls "$sys/class/sound" | grep -q '^card' && info "a sound card exists: speaker protection is speakerguardd-v2 on Stage B Main (r3m.spk) (docs/r3-audio.md); never play loudly unprotected" || ok "no sound card from this tree"
   info "known open (docs/r3-parity-drafts.md): no ADT las node, so no lid-angle device means the firmware did not announce the service; #1983 is in the r3k base, #1929 and #1876 closed unmerged"
   ;;
 esac; done

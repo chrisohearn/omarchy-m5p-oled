@@ -8,39 +8,35 @@ has for this model and its siblings, adds the few K114s-specific pieces, and tur
 versioned bundles that are applied in place to an existing install. Scope is the whole machine:
 boot, input, radios, display, graphics, media, sound, power, updates.
 
-**Current boot pair.** Main is `r3k.spk` (`linux-k114s-r3b 7.3.0.r3k.spk-1`, Stage B with
-`speakerguardd-v2 1.0.0alpha.2-24`) and Backup is `r3k` (`linux-k114s 7.3.0.r3k-1`, Stage A),
-Stage 2 `26e16231` (DTB `d7602874`), promoted 2026-12-09 after passing boot, speaker protection,
-Tailscale, and Bluetooth checks. See the [subsystem matrix](docs/matrix.md) and
-[r3k kernel record](docs/r3k-kernel.md) for the current configuration and evidence.
+**Current boot pair.** Main is `r3m.spk` (`linux-k114s-r3b 7.3.0.r3m.spk-1`, Stage B with
+`speakerguardd-v2 1.0.0alpha.2-24`) and Backup is `r3l.spk` (`linux-k114s 7.3.0.r3l.spk-1`, Stage B;
+Stage A `r3k-1` archived in rollback), Stage 2 `26e16231` (DTB `d7602874`), promoted 2026-12-11
+after passing one-shot Backup and ordinary Main boot checks. See the [parity ledger](docs/parity.md),
+[subsystem matrix](docs/matrix.md), and [r3m kernel record](docs/r3m-kernel.md) for the current
+configuration and evidence.
 
-## Initial bring-up status (2026-11-15)
+## Hardware status (2026-12-11)
 
 Omarchy runs natively on this Mac from its encrypted NVMe, with the desktop composited on the
 Apple GPU. Evidence labels: *owner-observed* (seen by the owner on the Mac), *agent-run* (checked
-on the Mac by the AI agent). States not yet on the Mac (*integrated*, *built*, *staged*) are as defined in [docs/matrix.md](docs/matrix.md).
+on the Mac by the AI agent), *replica* (hardware-free test). States not yet verified on this unit
+are defined in [docs/matrix.md](docs/matrix.md) and tracked per-item in [docs/parity.md](docs/parity.md).
 
 | Area | State |
 | --- | --- |
-| Boot from encrypted NVMe, Limine, keyboard | working (owner-observed) |
-| Trackpad | working with aurora-silicon/linux #1568 (owner-observed) |
-| Wi-Fi | working (agent-run) |
-| Bluetooth controller | up (agent-run); RFCOMM and BNEP verified on r3a (agent-run); HFP call audio blocked on SCO upstream; pairing and A2DP are owner-pending |
-| GPU (G17S): OpenGL, Hyprland on the GPU | working (owner-observed, agent-run); Vulkan device enumerates, Vulkan clients not tested: [docs/r3-gpu-result.md](docs/r3-gpu-result.md) |
-| Battery, voltages, fans | reading (agent-run); fans read about 2200 and 2375 RPM at desktop load on r3a (agent-run); sustained-load run still open |
-| Updates on Omarchy's Edge channel | guarded after one bad refresh; updates run under the holds, and the space guard passes with 111 MB free against its 88 MB minimum (agent-run, 2026-11-15, after the r3a promotion): [incident](docs/incident-2026-11-14-edge-refresh.md), [what fills the partition](docs/esp-space.md) |
-| Microphones | working since 2026-11-17: dictation through the built-in microphones (owner-observed); the sound tree is the configured Stage 2, with no path to the speakers ([docs/r3-mics.md](docs/r3-mics.md)). The headphone jack's card exists, untested |
-| Native panel mode, 120 Hz, brightness | designed, not run (display coprocessor step: [docs/r3-display-gpu.md](docs/r3-display-gpu.md)) |
-| Suspend and lid | r3c admits this model for suspend-to-idle. Two attended suspend-to-idle passes on r3d (2026-11-24) passed. Lid close sleeps on battery and locks on external power on ordinary boots, never on a trial boot: written and tested in fake roots, not yet installed ([docs/r3-lid-sleep-battery.md](docs/r3-lid-sleep-battery.md)) |
-| Speakers | blocked upstream: no protection data for this model ([why](docs/r3-audio-protection.md)) |
-| USB-C data ports | in the booted device tree; both controllers bind to `dwc3-apple`, but no USB bus has appeared and no device has been plugged in yet (agent-run, re-checked on r3a 2026-11-15) |
-| Touch ID | working since 2026-11-16: the right index finger unlocks sudo, the lock screen and admin prompts (kernel r3b.c4; the Touch ID tree, and since 2026-11-17 the sound tree that carries it, in the Stage 2; [docs/r3-touchid.md](docs/r3-touchid.md)) |
-| Hardware video decode | working since 2026-11-17: H.264, HEVC and VP9 on the Apple Video Decoder, used by mpv by default (owner-observed playback; [docs/r3-avd-decode.md](docs/r3-avd-decode.md)); the browser stays on software decode |
-| Light sensor | working since 2026-11-17: reports lux with the factory calibration on both the trial and the normal r3c boot (agent-run). The cover test is pending ([docs/r3c-kernel.md](docs/r3c-kernel.md)) |
-| Startup disk (NVRAM) | the complete NVRAM partition reads on r3c (agent-run). Writes are disabled, and startup-disk selection is pending ([#64](https://github.com/chrisohearn/omarchy-m5p-oled/issues/64)) |
-| Camera, touchscreen, SD reader, Thunderbolt, external displays | drafted or ADT-checked offline, never booted (see [docs/matrix.md](docs/matrix.md)) |
+| Boot from encrypted NVMe, Limine, built-in keyboard | working (owner-observed) |
+| Trackpad, Force Touch haptics, top-row keys, power button | working (`aurora-silicon/linux#1568`, owner-observed; `#43`, `#44`, `#46`, `#47`, `#70`) |
+| Internal display (DCP `eDP-1` 3024×1986@120Hz), brightness, notch, P3/HDR, night light, OLED panel-off | working (`owner-observed` / `agent-run`; `r3m.spk-1` carries merged `#3181` 10-nit floor; swap-paced VRR live check passed 2026-12-10, owner low-rate flicker check open) |
+| GPU (G17S): OpenGL, Hyprland, Zink Vulkan, AVD hardware video decode, `grim` / `wf-recorder` | working (`owner-observed` / `agent-run`: H.264/HEVC/VP9 decode 3/3 on `r3l.spk-1`; G17S DVFS/power/temp unsupported upstream `#34`; Rusticl OpenCL unpackaged `#27`; Steam/FEX/muvm owner trial pending `#29`) |
+| Speakers and internal microphones | working (`owner-observed` / `agent-run`: Stage B `r3m.spk-1` + `speakerguardd-v2` + `AID49` tuning; headphone jack & wired headset everyday use `#37`/`#40`; plugged `#75` panel-name/no-pop check pending) |
+| Camera (Apple ISP) | working (`agent-run` capture + `owner-observed` OLED indicator on pre-promotion tree; Stage-B `d7602874` / 2-way call re-check optional) |
+| Wi-Fi (N1) and Bluetooth (A2DP + HFP mSBC mic) | working (`agent-run` / `owner-observed`: AirPods Pro HFP mic & A2DP playback verified 2026-11-30; 6 GHz AP join test pending `#58`) |
+| Touch ID, battery/charge limit, fans/thermals, `s2idle` suspend, lid lock, MagSafe & USB-C charging | working (`owner-observed` / `agent-run`: `s2idle` RTC cycle passed 2026-12-10 on `r3l.spk-1`; `80/75` charge limit reboot-tested `#53`) |
+| Updates on Omarchy's Edge channel & factory-reset gates | guarded (`agent-run` / `replica`: holds, `k114s-guard`, ESP space guard ~114.8 MB free vs 88 MB minimum, `tools/k114s-edge-update-check`, command gate `0005` active, menu gate `0010` ready; snapshots disabled on tight ESP `#68`) |
+| USB-C host/ATC0, SD card reader, AOP ambient light sensor | enabled on promoted Stage B (`agent-run`: GL9755/`mmc0` & `aop-sensors-als` live-checked; physical USB/ATC0 plug `#60`/`#72` & SD media `#62` tests pending) |
+| External displays, DP audio, Apple display brightness, touchscreen (`kiwi`), USB4 | prerequisites/DT in `r3m.spk-1` (`agent-run` / `upstream-reported`); physical hardware & per-unit touch firmware tests owner-pending (`#23`, `#24`, `#42`, `#48`, `#61`, `#74`) |
 
-Per-subsystem detail, sources and next steps are in [docs/matrix.md](docs/matrix.md).
+Per-subsystem detail, sources and next steps are in [docs/parity.md](docs/parity.md) and [docs/matrix.md](docs/matrix.md).
 
 ### What got it here
 
@@ -93,10 +89,12 @@ Exact revisions are in `pins/sources.json`; who wrote what is in [NOTICE.md](NOT
 
 | Path | What |
 | --- | --- |
+| `docs/parity.md` | M1/M2 parity ledger (`#76`): all 71 features, current evidence, and remaining owner/upstream checks |
 | `docs/matrix.md` | subsystem by subsystem: upstream fix, K114s applicability, state, next step |
 | `docs/upstream-applicability.md` | the detailed source review behind the matrix |
 | `docs/r3-gpu-result.md` | the GPU on the K114s: what ran, what was measured, how to install and undo it |
-| `docs/r3k-kernel.md` | r3k (Stage A) and promoted Stage B `r3k.spk` kernels, Stage 2 `26e16231`, and verification evidence |
+| `docs/r3m-kernel.md` | promoted Stage B `r3m.spk` Main (`r3l.spk` Backup), Stage 2 `26e16231`, and verification evidence |
+| `docs/r3k-kernel.md` | earlier Stage A `r3k` / Stage B `r3k.spk` kernel record and evidence |
 | `docs/nightly-rollout.md` | standing rules, current kernel state, and nightly rollout runbook |
 | `docs/r3-display-gpu.md` | the display coprocessor and GPU design (only the GPU step has run) |
 | `docs/edge-update-path.md` | how updates on the Edge channel are kept safe, and how that was tested |
