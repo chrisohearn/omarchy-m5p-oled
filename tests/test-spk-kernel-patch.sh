@@ -13,7 +13,7 @@ ok() { if [ "$2" = "$3" ]; then pass=$((pass+1)); echo "PASS $1"; else fail=$((f
 entry() { grep -E '^\+[[:space:]]*\{ \.compatible = "apple,k114-macaudio"' "$1" | sed -E 's/.*\.data = &([a-z0-9_]+).*/\1/'; }
 count() { grep -c -E -- "$2" "$1"; true; }
 
-for s in r3k r3k-spk; do
+for s in r3k r3k-spk r3l-spk; do
   while read -r p; do
     case $p in ''|'#'*) continue ;; esac
     ok "$s.series names an existing patch: $p" "$(test -f "$root/patches/linux/$s/$p"; echo $?)" 0
@@ -21,13 +21,16 @@ for s in r3k r3k-spk; do
 done
 
 A=$(ls "$root"/patches/linux/r3k/*speakers-off*.patch)
-B=$(ls "$root"/patches/linux/r3k-spk/*v2-only-speakers*.patch)
 ok "Stage A maps apple,k114-macaudio to macaudio_k114_cfg" "$(entry "$A")" macaudio_k114_cfg
 ok "Stage A config keeps enable_speakers = false" "$(count "$A" '^\+[[:space:]]*\.enable_speakers = false,')" 1
-ok "Stage B maps apple,k114-macaudio to macaudio_j716_cfg" "$(entry "$B")" macaudio_j716_cfg
-ok "Stage B removes the J714-config K114 entry" "$(count "$B" '^-[[:space:]]*\{ \.compatible = "apple,k114-macaudio", \.data = &macaudio_j714_cfg')" 1
-ok "Stage B never maps K114 to the J714 (legacy-unlock) config" "$(grep -E '^\+.*apple,k114-macaudio' "$B" | grep -c macaudio_j714_cfg)" 0
-ok "Stage B does not edit the shared J714/J716 configs" "$(grep -E '^[+-][[:space:]]*(static struct macaudio_platform_cfg|\.enable_speakers|\.unlock|\.speaker)' "$B" | wc -l | tr -d ' ')" 0
-ok "Stage B adds no k114.conf or legacy-daemon file" "$(grep -c -E '^\+\+\+ .*(k114\.conf|speakersafetyd)' "$B")" 0
+
+for s in r3k-spk r3l-spk; do
+  B=$(ls "$root"/patches/linux/"$s"/*v2-only-speakers*.patch)
+  ok "$s: Stage B maps apple,k114-macaudio to macaudio_j716_cfg" "$(entry "$B")" macaudio_j716_cfg
+  ok "$s: Stage B removes the J714-config K114 entry" "$(count "$B" '^-[[:space:]]*\{ \.compatible = "apple,k114-macaudio", \.data = &macaudio_j714_cfg')" 1
+  ok "$s: Stage B never maps K114 to the J714 (legacy-unlock) config" "$(grep -E '^\+.*apple,k114-macaudio' "$B" | grep -c macaudio_j714_cfg)" 0
+  ok "$s: Stage B does not edit the shared J714/J716 configs" "$(grep -E '^[+-][[:space:]]*(static struct macaudio_platform_cfg|\.enable_speakers|\.unlock|\.speaker)' "$B" | wc -l | tr -d ' ')" 0
+  ok "$s: Stage B adds no k114.conf or legacy-daemon file" "$(grep -c -E '^\+\+\+ .*(k114\.conf|speakersafetyd)' "$B")" 0
+done
 
 echo "$pass passed, $fail failed"; [ "$fail" -eq 0 ]

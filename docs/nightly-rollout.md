@@ -59,6 +59,12 @@ The 8 Aurora `pipewire 1:1.6.11-2.5` packages are pinned in `holds.list`, and `s
 protects `sgv2.voicing.k114` / `sgv2.mic.k114`. `~/.local/state/k114s-recovery/stage-b-20261209-promotion` keeps the
 prior Stage A Main/Backup packages, Stage 2 `b3ecc0b1`, `limine.conf`, `p9.sh`, and `holds.list` for rollback.
 
+Promoted Stage B (`2026-12-10`): `linux-k114s-r3b 7.3.0.r3l.spk-1` (`7.3.0-17.v272-24-k114s-r3l-spk-ARCH`,
+`aurora-silicon/linux` `main` `f47b2bce56fe` plus `patches/linux/r3l-spk.series`; [r3l-kernel.md](r3l-kernel.md)) is now
+**Main**, and proven Stage B `r3k.spk` (`linux-k114s 7.3.0.r3k.spk-1`) is rotated into **Backup** (both slots run
+Stage B matching Stage 2 `26e16231` / DTB `d7602874`, while Stage A `r3k-1` stays archived for rollback).
+`~/.local/state/k114s-recovery/owner-session-r3l-spk` and `stage-b-20261209-promotion` keep the rollback sets.
+
 **Gate for every kernel candidate after r3g.pr3461** (r3h and later): do not trial or promote a candidate unless its
 tree contains aurora-silicon/linux #3458 and #3461, either as carried patches or because its `main` base already has
 them. Without them the AirPods (HFP) microphone is lost. r3h (`docs/r3h-kernel.md`) now carries #3458 and #3461: it
@@ -104,7 +110,7 @@ print the unfiltered output, which includes the controller address (see docs/r3-
    Pick out the changes that touch the T6050, K114/K116, M5, G17 or AGX3 hardware, or code our series uses. If nothing
    relevant changed, skip steps 3 to 7 for the update and say so in the report, but still run step 8.
 3. **Kernel** (when relevant). Rebase the current series onto the new `main`:
-   - drop what main now carries and re-cut what conflicts, as `docs/r3e-kernel.md` sections 1 and 2 describe (Stage A `r3j`/`r3k` carry only the NOR write gates and speaker-off patches, while promoted Stage B `r3k.spk` carries NOR write gates, v2-only speakers, and `#3181`'s 10-nit floor in `patches/linux/r3k-spk.series` — upstream main now carries camera no-light/centered indicator, #2694 EDR, and #3105 brightness floor);
+   - drop what main now carries and re-cut what conflicts, as `docs/r3e-kernel.md` sections 1 and 2 describe (Stage A `r3j`/`r3k` carry only the NOR write gates and speaker-off patches, while promoted Stage B `r3k.spk`/`r3l.spk` carry NOR write gates, v2-only speakers, and `#3181`'s 10-nit floor in `patches/linux/r3l-spk.series` — upstream main now carries camera no-light/centered indicator, #2694 EDR, and #3105 brightness floor);
    - build with a new release name, and package it into the **Backup** slot (whichever of `linux-k114s` and
      `linux-k114s-r3b` is not Main);
    - add the PKGBUILD and `check-package.sh` cases, then run `validate-config.py`, the QEMU smoke test and
@@ -117,8 +123,7 @@ print the unfiltered output, which includes the controller address (see docs/r3-
    test file with the pinned tree and the configured trailer, and check that the same recipe rebuilds the configured
    file byte for byte.
 6. **Kits.** Copy the newest kits in `~/.local/state/k114s-recovery/`:
-   - `stage-b-20261209-promotion` (latest promotion/rollback kit: prior Stage A Main/Backup packages, Stage 2 `b3ecc0b1` / `26e16231`, `limine.conf`, `p9.sh`, and `holds.list`) alongside `owner-session-r3h` (one-shot Backup trial: stage, gate, check, return, restore) and `owner-session-r3h-promotion`
-     (slot move, P9 by atomic rename, postboot comparison) for a kernel. They carry the hardening from the 2026-11-30
+   - `owner-session-r3l-spk` and `stage-b-20261209-promotion` (latest Stage B promotion/rollback kits alongside `owner-session-r3h` one-shot Backup trial and `owner-session-r3h-promotion` slot move, P9 by atomic rename, postboot comparison) for a kernel. They carry the hardening from the 2026-11-30
      reviews: update locks before any reboot or transaction, exact menu acceptance (only the rebuilt entry's `path:` hash
      and `Kernel version:` comment may change), an atomic check receipt, and space guards on every restore path;
    - `owner-session-mesa2` for packages;
