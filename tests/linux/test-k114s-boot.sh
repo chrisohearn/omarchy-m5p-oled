@@ -45,7 +45,7 @@ mk "$t/f" 2; o=$(run "$t/f")
 want "$o" 'Main    Omarchy/linux-k114s ' "a numeric default resolves to its entry (index 2 = linux-k114s)"
 want "$o" 'note: default_entry is index 2, which is Omarchy/linux-k114s' "the index is explained"
 mk "$t/collapsed" 3
-sed -i '/^\/+Omarchy/i /Archive\n//+Nested\n///Old\ncomment: Kernel version: 7.3.0-archived' "$t/collapsed/esp/limine.conf"
+cp "$here/tests/fixtures/limine-collapsed.conf" "$t/collapsed/esp/limine.conf"
 o=$(run "$t/collapsed")
 want "$o" 'Main    Omarchy/linux-k114s ' "an index skips all descendants of a collapsed directory"
 sed -i 's#^default_entry: 3#default_entry: Archive/Nested/Old#' "$t/collapsed/esp/limine.conf"

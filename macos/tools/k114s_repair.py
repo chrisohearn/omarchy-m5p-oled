@@ -508,18 +508,27 @@ def live_state(esp, m):
 
 
 def limine_entries(text):
-    """[(index, path, efi)] in Limine's numbering (every entry line counts, folders too). The path joins the names
+    """[(visible index or None, path, efi)] in file order. The path joins the names
     with '/'; the '+' of an expanded folder is not part of a name, the name is the rest of the line after blanks, as
     Limine 12.9.6 reads it (common/lib/config.c). efi is the file of its path: line ('' for a folder)."""
     out, names = [], {}
+    visible = collapsed = 0
     for raw in text.split("\n"):
         line = raw.lstrip(" \t")
         if line.startswith("/"):
             depth = len(line) - len(line.lstrip("/"))
             name = line[depth:]
+            if depth <= collapsed:
+                collapsed = 0
+            index = None
+            if not collapsed:
+                visible += 1
+                index = visible
+                if not name.startswith("+"):
+                    collapsed = depth
             name = (name[1:] if name.startswith("+") else name).lstrip(" \t")
             names[depth] = name
-            out.append([len(out) + 1, "/".join(names[d] for d in range(1, depth + 1)), ""])
+            out.append([index, "/".join(names[d] for d in range(1, depth + 1)), ""])
         elif out and line.startswith("path:"):
             out[-1][2] = line[5:].strip().split("boot():/", 1)[-1]
     return out
@@ -538,7 +547,8 @@ def default_entry(text):
     if value is None:
         return None
     if value.isdigit():
-        return entries[int(value) - 1] if 0 < int(value) <= len(entries) else None
+        index = int(value)
+        return next((e for e in entries if e[0] == index), None)
     return next((e for e in entries if e[1] == value), None)
 
 
@@ -550,6 +560,8 @@ def default_text(text):
         return "%s -> NAMES NO ENTRY (Limine would stop at the menu)" % value
     if not hit[2]:
         return "%s -> a folder (Limine would stop at the menu)" % value
+    if hit[0] is None:
+        return "%s -> %s (under a collapsed directory)" % (value, hit[1].split("/")[-1])
     return "%s -> %s (entry %d)" % (value, hit[1].split("/")[-1], hit[0])
 
 
@@ -1085,6 +1097,10 @@ def switch_default(esp, m, choice):
             new = tool.limine_default(text, index)
             if index == 1:
                 check_repair_default(esp, new, m)
+            else:
+                hit = default_entry(new)
+                if hit is None or hit[2].split("#", 1)[0] != UKI:
+                    raise Stop("the proposed default does not boot the original image; nothing written")
             esp.put(LIMINE, new.encode("utf-8"))
         state = live_state(esp, m)
     finally:

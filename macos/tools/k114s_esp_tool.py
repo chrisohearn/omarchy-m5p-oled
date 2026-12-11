@@ -318,7 +318,7 @@ def limine_add(conf, entries, from_efi, timeout):
 def limine_default(conf, index):
     """The same limine.conf with default_entry set to INDEX (1-based)."""
     lines = conf.split("\n")
-    # Limine numbers every entry in file order, directories and their sub-entries included.
+    # File order gives an upper bound. The repair tool checks the visible target before writing.
     count = len([l for l in lines if l.lstrip().startswith("/")])
     if not 1 <= index <= count:
         fail("default entry %d is out of range" % index)
