@@ -1,0 +1,43 @@
+From 3607330c288c28d1c5f023b9ef914451ca0d5545 Mon Sep 17 00:00:00 2001
+From: k114s-integration <integration@localhost>
+Date: Wed, 9 Dec 2026 15:53:28 -0700
+Subject: [PATCH 2/2] K114s: enable v2-only speakers and 10-nit panel floor
+
+---
+ arch/arm64/boot/dts/apple/t6050-k114s.dts | 4 ++++
+ sound/soc/apple/macaudio.c                | 4 ++--
+ 2 files changed, 6 insertions(+), 2 deletions(-)
+
+diff --git a/arch/arm64/boot/dts/apple/t6050-k114s.dts b/arch/arm64/boot/dts/apple/t6050-k114s.dts
+index 6ce94a548c5c..77e49484e9c2 100644
+--- a/arch/arm64/boot/dts/apple/t6050-k114s.dts
++++ b/arch/arm64/boot/dts/apple/t6050-k114s.dts
+@@ -53,6 +53,10 @@ &isp0 {
+ /* The internal panel, handed over by the boot loader */
+ #include "t6050-k114-display.dtsi"
+ 
++&panel {
++	apple,min-brightness = <10>;
++};
++
+ /* Touch ID: the SEP and the Mesa sensor, with this Mac's own calibration and root key */
+ #define T6050_TOUCHID_FIRMWARE	"apple/mesacal-k114s.bin", "apple/msrk-k114s.bin"
+ #include "t6050-touchid.dtsi"
+diff --git a/sound/soc/apple/macaudio.c b/sound/soc/apple/macaudio.c
+index b522cf0ff672..23f771d71c02 100644
+--- a/sound/soc/apple/macaudio.c
++++ b/sound/soc/apple/macaudio.c
+@@ -5445,8 +5445,8 @@ static const struct of_device_id macaudio_snd_device_id[]  = {
+ 	{ .compatible = "apple,j716-macaudio", .data = &macaudio_j716_cfg },
+ 	/* k116    -       sn012776    15      2x 2W+1T (AOP-fed, V/I sense; the 16" PROLED chassis, J714's amps and frame) */
+ 	{ .compatible = "apple,k116-macaudio", .data = &macaudio_j714_cfg },
+-	/* k114    -       sn012776    15      2x 2W+1T (AOP-fed, V/I sense; the 14" PROLED chassis, J714's amps and frame) */
+-	{ .compatible = "apple,k114-macaudio", .data = &macaudio_j714_cfg },
++	/* k114    -       sn012776    15      2x 2W+1T (AOP-fed, V/I sense; the 14" PROLED chassis, v2-only protection) */
++	{ .compatible = "apple,k114-macaudio", .data = &macaudio_j716_cfg },
+ 	/* j713    -       sn012776    15      2x 1W+1T (AOP-fed, one serializer) */
+ 	{ .compatible = "apple,j713-macaudio", .data = &macaudio_j713_cfg },
+ 	/* The J713 jack runs on the AOP like the J616s one. */
+-- 
+2.56.1
+
