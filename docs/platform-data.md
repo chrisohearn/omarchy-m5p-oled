@@ -14,7 +14,7 @@ overlay that adds it. Issues #18, #75, #39 and #40. Evidence labels: **agent-run
 Nothing here is installed. The active `omarchy-mac` overlay is patch `0004` in `patches/omarchy/` (`0003` was retired on 2026-12-09 once `omarchy-mac 0.2.13-1+` shipped the cutout natively), put on and kept on
 by the existing `omarchy-patches-install` (see [omarchy-patches.md](omarchy-patches.md)); the installer, the
 update hook and the applier now accept files that `omarchy-mac` installed, as well as `omarchy` and
-`omarchy-dev`. Test: `bash tests/test-platform-data.sh` (44 checks; replica).
+`omarchy-dev`. Tests: `bash tests/test-platform-data.sh` (replica; runs against `/usr` or `K114S_PD_ROOT` when installed and falls back to `patches/omarchy/0004-*.base` offline/in CI, covering post-`#229` `asahi-audio-no-suspend.conf` compatibility, three-way merge, K-board rules, and K114 mic UCMs) and `bash tests/hardware/test-platform-data-check.sh` (replica of `k114s-platform-data-check.sh` across Stage A and Stage B fixtures).
 
 ## The display notch (#18)
 
@@ -47,29 +47,37 @@ connector-name prefix and an exact mode (4 px of slack), and `top` is physical r
 
 ## The microphone and the device names (#75, #39)
 
-**agent-run (file read):** the K114s cards are `AppleK114` (the jack) and `AppleK114HPAI` (the array); the
-filter-chain nodes (`linux/audio/share/mic.json`) are `effect_output.k114-mic` (mono source) and
-`audio_effect.k114-mic` (its capture side). omarchy-mac matches `jNNN` names:
+**agent-run (file read):** on Stage A (`r3k` Backup), the K114s cards are `AppleK114` (the jack) and
+`AppleK114HPAI` (before `aurora-silicon/linux#5132`) or `AppleK114Mic` (from `#5132` onwards); the filter-chain
+nodes (`linux/audio/share/mic.json`) are `effect_output.k114-mic` (mono source) and `audio_effect.k114-mic`
+(its capture side). On promoted Stage B Main (`r3m.spk-1`), `speakerguardd-v2` owns the loudspeaker and
+built-in microphone graphs (`sgv2.voicing.k114` and `sgv2.mic.k114`), while disabling WirePlumber's raw
+`hw:AppleK114,1`/`2` and `hw:AppleK114Mic,0` ALSA nodes via its generated rules (`60-sgv2-*` / `61-sgv2-mic-*`)
+and leaving the 3.5 mm jack PCM (`hw:AppleK114,0`) on the UCM/WirePlumber/PipeWire naming and no-suspend rules.
+omarchy-mac matches `jNNN` names:
 
-| Where | Pattern (before) | Effect on `effect_output.k114-mic` | Patch 0004 |
+| Where | Pattern (before) | Effect on K114 nodes | Patch 0004 |
 | --- | --- | --- | --- |
-| `omarchy-audio-asahi-mic-map`, `DSP` | `effect_output\.j[0-9]+-mic` | not found: no stereo source `omarchy_asahi_mic`; stereo clients get MONO | `[jk]` |
-| `audio.json` `replaced` | `effect_output\.j[0-9]+-mic` | the mono node is listed next to the (absent) stereo source | `[jk]` |
-| `audio.json` `hidden` | `audio_effect\.j[0-9]+-mic` | the raw capture node stays in the device list | `[jk]` |
-| `asahi-device-names.conf` | `^effect_output\.j[0-9]+-mic$` | no "MacBook Microphone (Mono)" name from this rule | `[jk]` |
-| `asahi-audio-no-suspend.conf` | `hw:AppleJ[0-9][0-9][0-9],[01]` | the jack sink (`hw:AppleK114,0`) suspends when idle: a pop | `Apple[JK]...` |
+| `omarchy-audio-asahi-mic-map`, `DSP` | `effect_output\.j[0-9]+-mic` | not found on Stage A: no stereo `omarchy_asahi_mic`; stereo clients get MONO (`sgv2.mic.k114` on Stage B is untouched) | `[jk]` |
+| `audio.json` `replaced` | `effect_output\.j[0-9]+-mic` | Stage A mono node stays listed next to `omarchy_asahi_mic` | `[jk]` |
+| `audio.json` `hidden` | `audio_effect\.j[0-9]+-mic` | Stage A raw capture node stays in the device list | `[jk]` |
+| `asahi-device-names.conf` | `^effect_output\.j[0-9]+-mic$` | no `"MacBook Microphone (Mono)"` name from this rule (`mic.json` names it too) | `[jk]` |
+| `asahi-audio-no-suspend.conf` | `hw:AppleJ[0-9][0-9][0-9],[01]` | jack sink (`hw:AppleK114,0`) suspends when idle: a pop (upstream `#229` adds a 5 s `hw:AppleJ604,1` exception after this rule; `0004` still applies cleanly and keeps `hw:AppleK114,0` at `0`) | `Apple[JK]...` |
 
-Two of these are already covered locally and the patch only makes omarchy-mac say the same: the graph names
-itself "MacBook Microphone (Mono)" (`mic.json`), and `82-k114-audio.conf` keeps `hw:AppleK114,0` open (a
-**replica** check asserts the two rules agree). Smallest fix chosen: option (c) with a local copy (the patch is
-the upstream change); option (a), naming the K114 nodes `j114`, would have worked with no patch but names a
-board that does not exist and changes names the tests and the rules here already use.
+Two of these are already covered locally and the patch makes omarchy-mac say the same: `mic.json` names itself
+`"MacBook Microphone (Mono)"`, and `linux/audio/wireplumber/82-k114-audio.conf` keeps `hw:AppleK114,0` open and
+disables `hw:AppleK114,1`/`2` and `hw:AppleK114Mic,1` (a **replica** check in `tests/test-platform-data.sh`
+asserts the two rules agree). Smallest fix chosen: option (c) with a local copy; option (a), naming the K114
+nodes `j114`, would have worked with no patch but names a board that does not exist and changes names the tests
+and the rules here already use.
 
-**Left alone:** the mapper's `ARRAY` regex (`AppleJ...HPAI`), which only decides whether to repair a missing
-asahi-audio graph, and which reads rules from `/usr/share/wireplumber` only, where the K114 rules do not live.
-The K114 graph is not asahi-audio's, so a repair would not apply anyway. The mapper also has not been run
-against the real card: **not proven** until the sound boot. **replica:** the mapper's own `find_dsp`, the
-shell's own `AudioNodesModel.js` and the rule files, parsed by `spa-json-dump`.
+**Left alone in local `0004`:** the mapper's `ARRAY` regex (`AppleJ...HPAI`), which only decides whether to
+repair a missing asahi-audio graph in `/usr/share/wireplumber/wireplumber.conf.d` (where the K114 rules do not
+live, and Stage B uses `sgv2.mic.k114`). Upstream `omacom/omarchy-mac-pkgs#157` review feedback asks to fold in
+`#260`'s `Apple[JK]` `ARRAY` widening for upstream asahi-audio K-series users (`AppleK114HPAI`/`AOP`).
+**replica:** the mapper's `find_dsp`, `AudioNodesModel.js` (and Python full-name fallback), rule files parsed
+via `spa-json-dump` (or strict Python SPA-JSON parser in CI), and `alsaucm` virtual cards for `AppleK114HPAI`
+and `AppleK114Mic`.
 
 ## The headset-mic rule (#40)
 
@@ -95,42 +103,37 @@ Needs GNU `patch`. Patch `0004` (and retired `0003`) changes only files `omarchy
 
 ## Owner at the Mac
 
-`bash tests/hardware/k114s-platform-data-check.sh` is read-only and prints what to check. Display: look at the
-notch against the bar; report the bar's height and whether windows peek out. Audio, after the r3a sound boot:
-a pop at headphone start and stop, the panel names, a headset record/unplug/replug. Never the loudspeakers.
+`bash tests/hardware/k114s-platform-data-check.sh` is read-only, exits non-zero on `BAD` findings, and
+adapts automatically to Stage B Main (`r3m.spk`, `sgv2.voicing.k114` / `sgv2.mic.k114`) or Stage A Backup
+(`r3k`, `effect_output.k114-mic` / `omarchy_asahi_mic`). Display: look at the notch against the bar; report
+the bar's height and whether windows peek out. Audio (with wired headphones or a TRRS headset plugged): verify
+`Headphones` (`alsa_output.platform-sound.HiFi__Headphones__sink`) with `session.suspend-timeout-seconds` `0`,
+`Headset Microphone` (`alsa_input.platform-sound.HiFi__Headset__source`) with `priority.session` `1`, Stage B
+`sgv2.voicing.k114` / `sgv2.mic.k114` (or Stage A `effect_output.k114-mic` / `omarchy_asahi_mic`), listen for
+any pop at headphone playback start/stop, and check panel device names and headset record/unplug/replug
+behavior.
 
-## Upstream draft: omacom/omarchy-mac-pkgs
+## Upstream PR: omacom/omarchy-mac-pkgs#157
 
-(Not filed. Send after the notch is measured and the audio names are seen on the card.)
+Submitted `2026-11-17`, rebased `2026-11-25` (`134` package tests ok; the `eDP` 3024×1986 `top: 96` notch
+cutout from retired `0003` already shipped natively in `omarchy-mac 0.2.13-1+`).
 
-> **Cover the K-board MacBook Pros (M5): display cutout and audio names**
->
-> The M5 MacBook Pro 14" and 16" are boards K114 and K116, not jNNN. Running Omarchy on a K114s (Mac17,13)
-> with a kernel that has the AOP audio and jack card, the cards are `AppleK114` and `AppleK114HPAI`, and the
-> microphone graph's nodes are `effect_output.k114-mic` and `audio_effect.k114-mic`. Several omarchy-mac
-> files match `j[0-9]+` only:
->
-> - `omarchy-audio-asahi-mic-map`: `DSP = effect_output\.j[0-9]+-mic`. The mono source is never found, so
->   there is no stereo `omarchy_asahi_mic`.
-> - `audio.json`: `hidden` `audio_effect\.j[0-9]+-mic` and `replaced` `effect_output\.j[0-9]+-mic`.
-> - `asahi-device-names.conf`: `^effect_output\.j[0-9]+-mic$`.
-> - `asahi-audio-no-suspend.conf`: `hw:AppleJ[0-9][0-9][0-9],[01]`: the jack sink suspends and pops.
->
-> This widens each to `[jk]` / `Apple[JK]`. The 3-digit K boards match the existing shape. No behaviour
-> change for J boards (replica: the mapper's `find_dsp` and the shell's `AudioNodesModel.js` run against
-> both names).
->
-> `display-cutouts.json`: K114s boot framebuffer 3024x1986, `asahi,show-notch` set; adds
-> `{ "connector": "eDP", "width": 3024, "height": 1986, "top": 96 }`. `top` is derived from the K116s's
-> 96-pixel notch at the same pixel density, **to be confirmed by a measurement on a K114s before merge**.
-> A mode with the notch hidden needs no entry. The K116s's modes (3472x2266, 3472x2170) are not added
-> here: we have no K116s to check them.
->
-> Tested: replica only (fake root, the shell's own `BarModel.js` and `AudioNodesModel.js`); not on a
-> sound-enabled K-board kernel yet. The speakers are not part of this change and stay unsupported on K boards.
+On `2026-12-07` (`CHANGES_REQUESTED`), maintainer `scottjones` requested two updates before CI approval and merge:
 
-The active patch to send is `patches/omarchy/0004-...` (`0003` was retired on 2026-12-09 once `omarchy-mac 0.2.13-1+` shipped the `eDP` cutout natively), rebased onto
-omarchy-mac's own tree layout (`/usr/share/...` paths are the package's `usr/share/...`).
+1. Drop the `asahi-audio-no-suspend.conf` (`AppleJ` -> `Apple[JK]`) hunk from `#157` unless K114 speaker/jack
+   power/pop evidence is supplied (`omacom/omarchy-mac-pkgs#229` measured ~257 mW idle power on J604 and
+   restored the 5-second idle suspend on `hw:AppleJ604,1`). Locally, `0004` + `82-k114-audio.conf` continue to
+   keep jack `hw:AppleK114,0` at `session.suspend-timeout-seconds = 0` while `hw:AppleK114,1` is disabled on
+   K114s by `speakerguardd-v2` / `82-k114-audio.conf` (and `0004` applies cleanly onto post-`#229`
+   `asahi-audio-no-suspend.conf`).
+2. Widen `ARRAY` in `omarchy-mac/bin/omarchy-audio-asahi-mic-map` to `Apple[JK][0-9]+(?:HPAI|AOP)` and add
+   K-series card/rule assertions to `omarchy-mac/test/mic-test.sh` (folding in `omacom/omarchy-mac-pkgs#260`,
+   crediting `@joshuaswarren`), and rebase onto current `main` (which carries `#229` and `#235`). Note: upstream
+   kernels from `aurora-silicon/linux#5132` also introduce `AppleK114Mic` alongside `AppleK114HPAI`; Stage B
+   uses `sgv2.mic.k114` on top of `speakerguardd-v2`.
+
+Local `patches/omarchy/0004-omarchy-mac-k-board-audio-names.patch` remains active on `omarchy-mac 0.2.13-4`
+and is kept rebased-compatible with `omarchy-mac` `main`.
 
 ## Display audio nodes in the ADT (#42)
 

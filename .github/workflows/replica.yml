@@ -32,6 +32,9 @@ jobs:
           bash tests/linux/test-r3-guard.sh
           bash tests/linux/test-r3-recovery.sh
           bash tests/linux/test-r3-release.sh
+          bash tests/test-platform-data.sh
+          bash tests/test-audio-speaker-names.sh
+          bash tests/hardware/test-platform-data-check.sh
           bash tests/test-spk-kernel-patch.sh
           bash tests/test-usb-check.sh
           python3 -I tests/test-usb-root-probe.py

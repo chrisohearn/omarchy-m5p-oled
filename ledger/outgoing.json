@@ -347,10 +347,12 @@
       },
       "not_claimed": "maintainer review",
       "state": "submitted",
-      "read_back": "comment read back, author chrisohearn (2026-11-25)",
-      "follow_up": "watch for review",
+      "read_back": "PR read back 2026-12-11: state OPEN, reviewDecision CHANGES_REQUESTED, mergeable MERGEABLE, head 74ab35f988e330ddd6ac259cec432f8afbaf8c48",
+      "follow_up": "update #157 per scottjones 2026-12-07 review: drop asahi-audio-no-suspend.conf hunk unless K114 jack/speaker evidence is provided, widen ARRAY to Apple[JK] and add mic-test.sh checks per #260 (crediting @joshuaswarren), and rebase onto main (carrying #229 and #235; note #5132 AppleK114Mic and Stage B sgv2.mic.k114)",
       "acknowledged": null,
-      "maintainer_feedback": []
+      "maintainer_feedback": [
+        "2026-12-07 scottjones (CHANGES_REQUESTED): drop asahi-audio-no-suspend.conf hunk unless K114 speaker/jack evidence is supplied (#229 measured ~257 mW on J604 and restored 5 s suspend); widen ARRAY in omarchy-audio-asahi-mic-map to Apple[JK] and add K-series checks to mic-test.sh (folding in #260, crediting @joshuaswarren), then rebase onto main for CI approval"
+      ]
     },
     {
       "id": "omarchy-mac-pkgs-153-evidence-2026-11-25",
