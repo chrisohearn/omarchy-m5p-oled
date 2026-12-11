@@ -106,7 +106,7 @@ selftest_run() {
   out=$(K114S_OWNER_STATE=$t/state bash "$0" --dry-run </dev/null 2>&1); rc=$?
   [ "$rc" = 0 ] && ok "dry run exits 0" || { no "dry run exit $rc"; echo "$out" | tail -5; }
   echo "$out" | grep -q 'AFTER THE SUMMARY' && ok "session-ending steps are listed after the summary" || no "no end-of-session list"
-  for i in 7 18 23 24 26 27 28 29 30 31 32 33 34 37 38 39 40 41 43 44 46 47 48 49 51 52 53 54 55 56 57 58 59 60 61 62 67 68 69 70 71 72 75 89; do
+  for i in 7 18 23 24 26 27 28 29 30 31 32 33 34 37 38 39 40 41 43 44 46 47 48 49 51 52 53 54 55 56 57 58 59 60 61 62 67 68 69 70 71 72 74 75 89; do
     echo "$out" | grep -q "^#$i " || { no "summary lacks #$i"; bad=1; }
   done
   [ "$bad" = 0 ] && ok "summary has every issue"
@@ -310,6 +310,7 @@ step 32 "Screen-capture check" "The script records your whole screen for 4 s and
 step 28 "Chromium GPU report, hardware" "Optional, headless. Expect PASS lines and exit 0." -- bash $hw/chromium-gpu-report.sh
 step 28 "Chromium GPU report, software" "Optional, headless. Expect PASS lines and exit 0." -- bash $hw/chromium-gpu-report.sh --software
 step 29 "Steam/FEX/muvm read-only probe" "Installs nothing." -- bash $hw/k114s-steam-fex-probe.sh
+step 74 "External Apple display brightness prerequisites (read-only)" "Checks kernel USB_HIDDEV, displays.conf, asdcontrol, sudoers policy, DRM DDC nodes, and any attached Apple HID display. Writes nothing." -- bash $hw/k114s-apple-display-brightness-check.sh
 
 section B "pressing keys or watching (about 15 min)"
 KEY=power step 70 "Power-key policy" "Expect POWER-KEY POLICY: ok. The next step is offered only if this passes." -- bash $hw/k114s-input-capture.sh status
@@ -382,6 +383,7 @@ listed 49 "SEP profile trial once upstream adds apple,k114s"
 section E "not runnable yet (no build or dependency)"
 listed 27 "after rusticl exists in a mesa-aurora build: k114s-opencl-check.sh, then media-smoke.sh"
 listed 29 "after Vulkan proof and a go: muvm, FEX-Emu and omarchy-steam-fex, then a Steam launch"
+listed 74 "if an Apple Studio Display or Pro Display XDR is available, after USB-C host/DP output is verified: plug in over USB-C, rerun k114s-apple-display-brightness-check.sh, and test brightness keys, OSD and Monitor panel slider (docs/r3-external-apple-display-brightness.md)"
 
 traversed=1
 finish
