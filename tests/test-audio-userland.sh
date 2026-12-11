@@ -455,7 +455,8 @@ fi
 s=/usr/share/wireplumber/wireplumber.conf.d
 [ -f "$s/99-asahi.conf" ] && ! grep -q "Apple\[JK\]\|AppleK" "$s/99-asahi.conf" &&
   note "the installed asahi-audio rules match AppleJ... cards only: the K114 rules here are needed"
-[ -f "$s/asahi-audio-no-suspend.conf" ] && note "omarchy-mac's no-suspend rule matches AppleJ... only: the K114 jack sink suspends when idle"
+[ -f "$s/asahi-audio-no-suspend.conf" ] && ! grep -q "Apple\[JK\]\|AppleK" "$s/asahi-audio-no-suspend.conf" &&
+  note "omarchy-mac's no-suspend rule matches AppleJ... only: the K114 jack sink suspends when idle"
 for f in "/usr/share/alsa/ucm2/conf.d/macaudio/$model.conf" "/usr/share/alsa/ucm2/conf.d/aop_audio/$mic_long.conf"; do
   [ -e "$f" ] && note "already on this system: $f ($(cmp -s "$f" /dev/null; pacman -Qqo "$f" 2>/dev/null || echo 'no package'))"
 done

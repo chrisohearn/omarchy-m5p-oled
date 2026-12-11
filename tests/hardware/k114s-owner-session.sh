@@ -348,7 +348,7 @@ step "41 59" "A2DP for 60 s" "Make sure the HEADSET is the output, never the spe
 step 59 "Keyboard or mouse" "Check a Bluetooth keyboard or mouse works and reconnects after a power-cycle of the device."
 step "41 59" "Hands-free profile" "pactl set-card-profile <card> headset-head-unit, then record or call on the headset. Note whether the HFP mic works. Expect failure (no SCO); record it as owner-observed."
 step 40 "Platform data check" "Checks the headset source exists with priority.session 1. Needs a boot with a sound card." -- bash $hw/k114s-platform-data-check.sh
-step 75 "Audio node names" "Same report: confirm alsa_output.platform-sound.HiFi__Headphones__sink, alsa_input.platform-sound.HiFi__Headset__source and effect_output.k114-mic. Needs speakerguardd #188 or a headphone-only trial." -- bash $hw/k114s-platform-data-check.sh
+step 75 "Audio node names" "Same report with wired headphones/headset plugged: confirm alsa_output.platform-sound.HiFi__Headphones__sink ('Headphones', session.suspend-timeout-seconds 0), alsa_input.platform-sound.HiFi__Headset__source ('Headset Microphone', priority.session 1), and Stage B sgv2.voicing.k114 / sgv2.mic.k114 (or Stage A effect_output.k114-mic)." -- bash $hw/k114s-platform-data-check.sh
 step 40 "Headset with a mic" "Record 5 s with pw-record --target <headset source>, unplug, replug. With it unplugged the default input must be the built-in array. Press the headset buttons and note what happens."
 step 75 "Pop on headphones" "Headphones only: listen for a pop when playback starts and stops. Check the device names in the Omarchy audio panel."
 step 37 "Headphone jack" "At low volume (wpctl set-volume @DEFAULT_AUDIO_SINK@ 0.2) plug headphones in and out. Confirm Headphone Jack toggles (amixer -c AppleK114 controls, with headphones in and out, or the r3a --listen step below), the speakers stay silent and card AppleK114 appears."
@@ -362,7 +362,7 @@ active && echo "  Fold every item into the same candidate Stage 2 and one-boot t
 listed 68 "boot-loader menu check, then snapshot-check after-menu"
 listed 53 "charge-limit status after a reboot (100 until the #1615 uevent fix is booted)"
 listed 72 "ATC0 left-back port: promoted Stage B (d7602874, Aura 1.0.0b18+) enables it; on an ordinary boot run k114s-atc0-plug-test.sh --status, then k114s-atc0-plug-test.sh 90 with a USB device and charger"
-listed "37 38 39 40 75" "sound stage: Stage 2 with the /sound node, then the Section C audio checks (headphones only)"
+listed "37 38 39 40 75" "wired jack parity on Stage B Main (r3m.spk) or Stage A Backup: plug headphones/headset and run Section C platform-data/audio checks"
 listed 67 "AOP sensors: the r3k kernel DTB enables them; on an ordinary boot run k114s-parity-check.sh sensors, cover the light sensor, open and close the lid, run it again"
 listed 62 "SD reader: the r3k kernel DTB carries it; on an ordinary boot run k114s-parity-check.sh sd, then insert a card you can lose (read, write)"
 listed 30 "AVD tree (K114S_R3_AVD), then k114s-parity-check.sh avd and k114s-avd-decode-test.sh"
