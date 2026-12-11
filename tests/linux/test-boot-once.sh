@@ -180,6 +180,10 @@ has "a one-shot can still target a descendant of a collapsed directory" "$(run c
 sed -i 's#^default_entry: 4#default_entry: Archive/Nested/Old#' "$W/collapsed/esp/limine.conf"
 out=$(run collapsed check)
 has "a path default can still name a descendant of a collapsed directory" "$out" "ok    default_entry is Archive/Nested/Old (.*id Archive.Nested.Old"
+cp "$H/../fixtures/limine-collapsed.conf" "$W/collapsed/esp/limine.conf"
+out=$(run collapsed entries)
+has "the shared menu numbers Main as 3" "$out" "^ *3  Omarchy\.linux-k114s "
+has "the shared menu numbers Backup as 4" "$out" "^ *4  Omarchy\.linux-k114s-r3b "
 
 mk d; sed -i 's/^default_entry: 1/default_entry: 2/' $W/d/esp/limine.conf; EXP="names a directory"; refuse "default_entry names the Omarchy directory" d arm Omarchy/linux-k114s
 mk d2; sed -i 's/^default_entry: 1/default_entry: 9/' $W/d2/esp/limine.conf; EXP="is past the last entry"; refuse "default_entry past the last entry" d2 arm Omarchy/linux-k114s

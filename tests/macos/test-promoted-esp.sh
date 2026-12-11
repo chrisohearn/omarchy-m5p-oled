@@ -82,6 +82,17 @@ PY
 R="python3 -I $B/tools/k114s_repair.py"
 def() { sed -n 's/^default_entry: //p' "$E/limine.conf"; }
 
+mkesp window
+cp "$H/../fixtures/limine-collapsed.conf" "$E/limine.conf"
+out=$($R status --esp-dir "$E" 2>&1)
+has "numeric defaults skip collapsed descendants" "$out" "3 -> linux-k114s (entry 3)"
+sed -i 's|^default_entry: .*|default_entry: Archive/Nested/Old|' "$E/limine.conf"
+out=$($R status --esp-dir "$E" 2>&1)
+has "hidden path defaults have no visible number" "$out" "Archive/Nested/Old -> Old (under a collapsed directory)"
+sed -i 's/^default_entry: .*/default_entry: 5/' "$E/limine.conf"
+out=$($R status --esp-dir "$E" 2>&1)
+has "numeric defaults cannot run past the visible menu" "$out" "5 -> NAMES NO ENTRY"
+
 # --- before step P5: the repair entry is still first, the default is the path (steps P2 to P4) -----------------------
 mkesp before
 out=$($R status --esp-dir "$E" 2>&1); has "before P5: status reads the path default" "$out" "Limine default entry:  Omarchy/linux-k114s -> linux-k114s (entry 3)"
@@ -92,6 +103,17 @@ ok "a Stage 2 whose hash is listed is named, before the loader check" "$(cd "$B/
 r.LOCAL_STAGE2[hashlib.sha256(b"gpu-file").hexdigest()] = "r3-gpu (test)"; print(r.stage2_state(b"gpu-file", {"stage2_sha256": {}}))')" "r3-gpu (test)"
 out=$($R default repair --esp-dir "$E" 2>&1); has "before P5: default repair works over a path default" "$out" "Default boot entry changed"; ok "before P5: default repair writes 1" "$(def)" 1
 out=$($R default k114s --esp-dir "$E" 2>&1); has "before P5: default k114s puts the path back" "$out" "Default boot entry changed"; ok "before P5: the path is written" "$(def)" "Omarchy/linux-k114s"
+
+# The saved original was visible entry 2. With the repair prepended it should be 3.
+printf 'original' > "$E/EFI/Linux/omarchy_linux-aurora.efi"
+sed -i '/^\/+Omarchy/a //linux-aurora\n  protocol: efi\n  path: boot():/EFI/Linux/omarchy_linux-aurora.efi' "$E/limine.conf"
+out=$($R default original --esp-dir "$E" 2>&1)
+has "original is still visible after repair" "$out" "3 -> linux-aurora (entry 3)"
+sed -i 's|^/+Omarchy|/Omarchy|; s/^default_entry: .*/default_entry: 1/' "$E/limine.conf"
+before=$(sum "$E")
+out=$($R default original --esp-dir "$E" 2>&1)
+has "do not select a now-hidden original by number" "$out" "does not boot the original image"
+ok "hidden original refusal writes nothing" "$(sum "$E")" "$before"
 
 # --- after step P5: no repair image, no original image: only the r3a image --------------------------------------------
 mkesp after; before=$(sum "$E")

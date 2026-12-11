@@ -116,20 +116,25 @@ standard_uki_rel() { echo "EFI/Linux/$(uki_prefix)_${1:-linux-aurora}.efi"; }
 limine_default() { # the value as written: an index or a path. The option name in any case, as Limine and k114s-boot-once read it
   awk 'tolower(substr($0, 1, 14)) == "default_entry:" { v = substr($0, 15); sub(/^[ \t]+/, "", v); print v; exit }' "$1"
 }
-limine_paths() { # one line per entry, in Limine's numbering: INDEX<TAB>PATH
+limine_paths() { # physical entry number, visible number (or -), path, separated by tabs
+  # Editors count every entry. Numeric defaults skip descendants of collapsed folders.
   awk '{ line = $0; sub(/^[[:space:]]+/, "", line) }
-    line ~ /^\// { n++; match(line, /^\/+/); d = RLENGTH; name = substr(line, d + 1); sub(/^\+/, "", name); sub(/^[ \t]+/, "", name)
-      nm[d] = name; p = nm[1]; for (i = 2; i <= d; i++) p = p "/" nm[i]; print n "\t" p }' "$1"
+    line ~ /^\// { n++; match(line, /^\/+/); d = RLENGTH; name = substr(line, d + 1)
+      if (collapsed && d <= collapsed) collapsed = 0
+      idx = collapsed ? "-" : ++visible
+      if (!collapsed && name !~ /^\+/) collapsed = d
+      sub(/^\+/, "", name); sub(/^[ \t]+/, "", name)
+      nm[d] = name; p = nm[1]; for (i = 2; i <= d; i++) p = p "/" nm[i]; print n "\t" idx "\t" p }' "$1"
 }
-limine_default_index() { # the number of the entry default_entry names; nothing if it names none (or uses an escape)
+limine_default_index() { # physical entry named by default_entry, or nothing if unresolved
   local value
   value=$(limine_default "$1")
-  if [[ $value =~ ^[0-9]+$ ]]; then echo "$value"; return 0; fi
   [[ -n $value && $value != *[\\#]* ]] || return 0
-  limine_paths "$1" | awk -F'\t' -v want="$value" '$2 == want { print $1; exit }'
+  limine_paths "$1" | awk -F'\t' -v want="$value" '
+    (want ~ /^[0-9]+$/ ? $2 == want : $3 == want) { print $1; exit }'
 }
 limine_path_of() { # the entry path of entry INDEX; nothing if a name needs an escape (/, \ or #)
-  limine_paths "$1" | awk -F'\t' -v want="$2" '$1 == want { if ($2 !~ /[\\#]/) print $2; exit }'
+  limine_paths "$1" | awk -F'\t' -v want="$2" '$1 == want { if ($3 !~ /[\\#]/) print $3; exit }'
 }
 limine_entry_of() { # the number of the entry whose path names EFI file REL; nothing if none or several
   awk -v want="$2" '
@@ -141,12 +146,15 @@ limine_title_of() { awk -v want="$2" '/^[[:space:]]*\// { n++; if (n == want) { 
 limine_set_default() { # point default_entry at entry INDEX, in place, through a temp file on the same filesystem
   # A default written as a path stays a path (the path of that entry), so that an entry the hook adds in front later
   # cannot move it; a numeric default stays a number.
-  local conf=$1 index=$2 count tmp value
-  count=$(grep -c -E '^[[:space:]]*/' "$conf" || true)
-  [[ $index =~ ^[0-9]+$ ]] && ((index >= 1 && index <= count)) || return 1
+  local conf=$1 index=$2 tmp value
+  [[ $index =~ ^[1-9][0-9]*$ ]] || return 1
   grep -q -i '^default_entry:' "$conf" || return 1
-  value=$index
-  if [[ ! $(limine_default "$conf") =~ ^[0-9]+$ ]]; then value=$(limine_path_of "$conf" "$index"); [[ -n $value ]] || return 1; fi
+  if [[ $(limine_default "$conf") =~ ^[0-9]+$ ]]; then
+    value=$(limine_paths "$conf" | awk -F'\t' -v want="$index" '$1 == want && $2 != "-" { print $2 }')
+  else
+    value=$(limine_path_of "$conf" "$index")
+  fi
+  [[ -n $value ]] || return 1
   tmp=$conf.k114s-new
   K114S_VALUE=$value awk 'tolower(substr($0, 1, 14)) == "default_entry:" && !done { print "default_entry: " ENVIRON["K114S_VALUE"]; done = 1; next } { print }' "$conf" > "$tmp" &&
     [[ $(limine_default_index "$tmp") == "$index" ]] && sync "$tmp" && mv -f "$tmp" "$conf" || { rm -f "$tmp"; return 1; }

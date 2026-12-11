@@ -706,4 +706,17 @@ sed -i 's#^default_entry: .*#Default_Entry: Omarchy/linux-k114s#' "$c"
 ok "limine_default reads the option name in any case, as Limine and k114s-boot-once do" "$(lt limine_default "$c") $(lt limine_default_index "$c")" "Omarchy/linux-k114s 3"
 lt limine_set_default "$c" 2; ok "limine_set_default rewrites a mixed-case default line, keeping the path form" "$(lt limine_default "$c") $(grep -c -i '^default_entry:' "$c")" "Omarchy/linux-aurora 1"
 
+# Release edits use file positions. Limine addresses visible entries by number.
+cp "$(dirname "$0")/../fixtures/limine-collapsed.conf" "$c"
+ok "visible default 3 selects physical entry 5" "$(lt limine_default_index "$c")" 5
+lt limine_set_default "$c" 6
+ok "write the visible number for the backup" "$? $(lt limine_default "$c") $(lt limine_default_index "$c")" "0 4 6"
+before=$(sum "$c")
+ok "a hidden target has no numeric default, leave the menu unchanged" "$(lt limine_set_default "$c" 3; status) $(sum "$c")" "1 $before"
+sed -i 's/^default_entry: .*/default_entry: 5/' "$c"
+ok "a number past the visible menu resolves to nothing" "$(lt limine_default_index "$c")" ""
+sed -i 's|^default_entry: .*|default_entry: Omarchy/linux-k114s|' "$c"
+lt limine_set_default "$c" 3
+ok "a path can still name a hidden target" "$? $(lt limine_default "$c") $(lt limine_default_index "$c")" "0 Archive/Nested/Old 3"
+
 finish "r3 release tests"
