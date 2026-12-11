@@ -174,9 +174,11 @@ Evidence labels as above. Nothing here has been booted; the Mac was not used. Th
 2. Check the stale mask: `ls /sys/module/appledrm/parameters` has no `fw27_panel_vrr`, and `journalctl -b -k | grep -i 'unknown
    parameter'` finds nothing for `appledrm`. If the module fails to load because of the old option, remove
    `/etc/modprobe.d/aurora-m5-vrr.conf` (the file only ever held the mask).
-3. Turn VRR on live: `hyprctl keyword misc:vrr 1`, play a 24 or 30 fps clip in mpv for 20 s, then `hyprctl keyword misc:vrr 0`.
-   `hyprctl monitors` shows `vrr: true` while on. The owner says whether the panel stayed lit and whether it flickered
-   (OLED VRR can flicker at low rates, so also watch dark scenes and a white-on-black cursor).
+3. Turn VRR on live: on Hyprland `0.57.2+` (Lua config; `hyprctl keyword misc:vrr` returns `unknown request`), run
+   `hyprctl eval 'hl.config({ misc = { vrr = 1 } })'`, play a 24 or 30 fps clip in mpv for 20 s, then restore with
+   `hyprctl eval 'hl.config({ misc = { vrr = 0 } })'`. `hyprctl monitors` shows `vrr: true` while on. The owner says whether
+   the panel stayed lit and whether it flickered (OLED VRR can flicker at low rates, so also watch dark scenes and a
+   white-on-black cursor).
 4. `journalctl -b -k | grep -i -E 'dcp has crashed|co-processor has crashed|video_mode_main_init'` finds nothing.
 
 | Result | Reading | Next |
@@ -184,4 +186,6 @@ Evidence labels as above. Nothing here has been booted; the Mac was not used. Th
 | Lit, no crash, no flicker | VRR works on the K114s OLED | Record `owner-observed`, set `misc:vrr` as the Omarchy default only if the owner wants it, close #19 |
 | Lit, no crash, flicker at low rates | Works, with an OLED artefact | Keep `misc:vrr` off by default, report the artefact upstream, leave #19 open |
 | `DCP has crashed` | Swap-paced VRR still modesets on this firmware | Reboot; keep `misc:vrr` 0; report with the log kept root-only (H1 again) |
+
+**Live check (2026-12-10, `r3l.spk-1` Main, agent-run):** `tests/hardware/k114s-display-check.sh --expect published --vrr paced --wait 1 --hypr` confirmed `vrr_capable 1` and no `fw27_panel_vrr`; `hyprctl eval 'hl.config({ misc = { vrr = 1 } })'` activated `vrr: true` on `eDP-1` (`3024x1986@120.00000`) through a 20 s 24 fps `mpv` `testsrc2` clip (`libva-v4l2request` on `/dev/video14 [avd]`), restored `misc:vrr = 0` (`vrr: false`), and `journalctl -b -k` logged 0 DCP/co-processor crash lines. Owner visual confirmation of whether low-rate OLED flicker occurred decides keeping `misc:vrr` at `0` vs `1`.
 
