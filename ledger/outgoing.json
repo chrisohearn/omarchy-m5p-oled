@@ -577,22 +577,22 @@
     },
     {
       "id": "linux-k114s-min-brightness-2026-11-26",
-      "destination": "aurora-silicon/linux (new draft PR)",
+      "destination": "aurora-silicon/linux #3181",
       "url": "https://github.com/aurora-silicon/linux/pull/3181",
       "posted": "2026-11-26T02:15:21Z",
       "account": "chrisohearn",
-      "kind": "draft PR",
-      "result": "K114s panel apple,min-brightness = <10>, the device tree user for #3105; stacked on #2009 and #3105",
+      "kind": "PR (ready for review; originally draft)",
+      "result": "K114s panel apple,min-brightness = <10>, the device tree user for #3105; forward-merged onto aurora-silicon/linux main f47b2bce56fe at b82e21a08aeadc30bfe0015c06f0ca894ef28ee3 and hardware-confirmed on Stage B r3l.spk-1 Main (2026-12-10/11: probe floor 10 nits, sysfs writes 0/1/9 -> readback 10, post-s2idle write 1 -> readback 10, DTB dtc <0x0a>, 0 failed units, 0 DCP crash lines)",
       "tested_revisions": {
-        "kernel": "none (device tree only; build-checked, not booted)",
-        "loader": "n/a",
-        "device_tree": "t6050-k114s.dts at 1b7a3bec5ba7 (on #2009 de86dd32b8b9 + #3105)",
-        "firmware": "n/a"
+        "kernel": "linux-k114s-r3b 7.3.0.r3l.spk-1 (7.3.0-17.v272-24-k114s-r3l-spk-ARCH, aurora-silicon/linux main f47b2bce56fe + #3181 unchanged + macaudio_j716_cfg + boot-NOR write-gate patch)",
+        "loader": "m1n1/boot-ctxr.bin (26e16231, Aura 1.0.0b18.r20261203-2)",
+        "device_tree": "t6050-k114s.dtb built cleanly at b82e21a08aeadc30bfe0015c06f0ca894ef28ee3; live Stage-B DTB d7602874",
+        "firmware": "OS firmware 27.2, system firmware 27.3 beta"
       },
-      "not_claimed": "a boot at this head with the display hand-off; a write of 0; luminance at the floor; suspend",
+      "not_claimed": "luminance measurement at floor 10 with a meter; hardware other than this K114s (Mac17,13)",
       "state": "submitted",
-      "read_back": "PR forward-merged onto aurora-silicon/linux main c5ae4a8583a9 as acd4229d3126132215093901898d26dcc929178b (#issuecomment-7538736852); draft True, MERGEABLE (2026-12-09)",
-      "follow_up": "sole open draft PR; attended boot at acd4229d3126 during an owner-at-Mac window",
+      "read_back": "PR forward-merged onto f47b2bce56fe at b82e21a08aeadc30bfe0015c06f0ca894ef28ee3, marked Ready for Review, state OPEN, isDraft False, mergeable MERGEABLE; hardware row comment https://github.com/aurora-silicon/linux/pull/3181#issuecomment-7606532867 read back (2026-12-11)",
+      "follow_up": "awaiting upstream review/merge on aurora-silicon/linux#3181",
       "acknowledged": null,
       "maintainer_feedback": []
     },
@@ -634,6 +634,27 @@
       "state": "submitted",
       "read_back": "comment read back, author chrisohearn, 1993 chars (2026-11-26); PR closed 2026-12-05T01:02:19Z (read back 2026-12-09)",
       "follow_up": "none: PR closed 2026-12-05",
+      "acknowledged": null,
+      "maintainer_feedback": []
+    },
+    {
+      "id": "linux-k114-macaudio-v2-only-2026-12-11",
+      "destination": "aurora-silicon/linux #5595",
+      "url": "https://github.com/aurora-silicon/linux/pull/5595",
+      "posted": "2026-12-11T01:30:36Z",
+      "account": "chrisohearn",
+      "kind": "PR",
+      "result": "Switch apple,k114-macaudio from &macaudio_j714_cfg to &macaudio_j716_cfg for v2-only speaker protection with AID49 / speakerguardd-v2; W=1 compile clean (0 warnings in macaudio.c); live Stage B r3l.spk-1 Main verified speakerguardd-gate v2=1, speakerguardd-selfcheck verify PASS (AppleK114: v2 interface only, wiring cbba18ec53f0a442, 512-frame quantum locked, 5 pilot starts 0 xruns), owner-heard stereo playback, 3 mics at 48000 Hz, and post-s2idle thaw re-qualification PASS",
+      "tested_revisions": {
+        "kernel": "linux-k114s-r3b 7.3.0.r3l.spk-1 (7.3.0-17.v272-24-k114s-r3l-spk-ARCH, aurora-silicon/linux main f47b2bce56fe + 506e928f8f02 unchanged + #3181 + boot-NOR write-gate patch)",
+        "loader": "m1n1/boot-ctxr.bin (26e16231, Aura 1.0.0b18.r20261203-2)",
+        "device_tree": "Stage-B DTB d7602874",
+        "firmware": "OS firmware 27.2, system firmware 27.3 beta"
+      },
+      "not_claimed": "J714 / K116 / J716 hardware; legacy v1 speakersafetyd; wired headphone jack on this revision",
+      "state": "submitted",
+      "read_back": "PR read back: state OPEN, isDraft False, mergeable MERGEABLE, head 506e928f8f022f02611f151ab58ef522d1967726 (2026-12-11)",
+      "follow_up": "awaiting upstream review/merge on aurora-silicon/linux#5595",
       "acknowledged": null,
       "maintainer_feedback": []
     }
