@@ -300,9 +300,9 @@ echo "K114s owner session. Log: $LOG"
 
 section A "no hardware handling (about 5 min)"
 step 89 "P6d before and after blocks" "P6d is merged. At the next attended 'omarchy update' run the P6d before and after blocks as merged. Report whether both behaved."
-step 69 "Install the factory-reset gate" "In another terminal run: sudo bash linux/omarchy-patches-install   (an install: you do it, not this script)"
-step 69 "Check the gate" "" -- bash -c "grep -q 'K114s local change: a factory reset' /usr/bin/omarchy-system-factory-reset && echo gated"
-step 69 "Hide the reset menu row" "Add \"setup.reset\": {\"when\": \"false\"} to ~/.config/omarchy/extensions/omarchy-menu.jsonc. Do NOT run a reset until docs/platform-audit.md 'Qualifying it later' is met."
+step 69 "Install the factory-reset gates" "In another terminal run: sudo bash linux/omarchy-patches-install   (an install: you do it, not this script; installs command gate 0005 and menu gate 0010)"
+step 69 "Check the gates" "" -- bash -c "grep -q 'K114s local change: a factory reset' /usr/bin/omarchy-system-factory-reset && grep -q 'apple,k114s' /usr/share/omarchy/default/omarchy/omarchy-menu.jsonc && echo gated"
+step 69 "Confirm the reset menu row is hidden" "Open the Omarchy menu and verify Remove > Factory Reset (remove.factory-reset) is absent (0010 hides it automatically; optional user extension fallback: \"remove.factory-reset\": {\"when\": \"false\"} in ~/.config/omarchy/extensions/omarchy-menu.jsonc). Do NOT run a reset until docs/platform-audit.md 'Qualifying it later' is met."
 step 49 "Touch ID read-only check (optional)" "" -- bash $hw/k114s-touchid-check.sh
 step 48 "Touchscreen status (read-only)" "Reports the kiwi node, firmware file, driver, kernel log and idle dockchannel interrupts. Do not touch the screen during the 5 s idle window. Finger events are a separate attended check: docs/r3-touchscreen.md." -- sudo bash $hw/k114s-touch-check.sh
 step 58 "Wi-Fi status" "" -- bash $hw/k114s-wifi-check.sh status

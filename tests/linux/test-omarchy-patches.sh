@@ -276,6 +276,20 @@ ok "settings greeter Lua applies and records ownership" \
 out=$(inst "$r" "$patches" --undo); rc=$?
 ok "settings greeter Lua undoes to stock" \
   "$rc:$(cmp -s "${patch_file%.patch}.base/$greeter" "$r/usr/$greeter" && echo stock)" "0:stock"
+# The settings package also authorizes the default menu JSONC for factory-reset suppression.
+r=$(mk); d=$r/var/lib/pacman/local/omarchy-settings-dev-1-1
+menu=share/omarchy/default/omarchy/omarchy-menu.jsonc
+patches=$BASE/menu-src; mkdir "$patches" "$d" -p "$r/usr/${menu%/*}"
+patch_file=$(printf '%s\n' "$P"/0010-*.patch)
+cp -r "$patch_file" "${patch_file%.patch}.base" "$patches/"
+cp "${patch_file%.patch}.base/$menu" "$r/usr/$menu"
+echo "./usr/$menu sha256digest=$(sha256sum < "$r/usr/$menu" | cut -c1-64)" | gzip > "$d/mtree"
+out=$(inst "$r" "$patches"); rc=$?
+ok "settings menu JSONC applies and records ownership" \
+  "$rc:$(grep -c 'apple,k114s' "$r/usr/$menu"):$(markers "$r")" "0:1:0010-factory-reset-menu-off-on-k114s-until-qualified.applied "
+out=$(inst "$r" "$patches" --undo); rc=$?
+ok "settings menu JSONC undoes to stock" \
+  "$rc:$(cmp -s "${patch_file%.patch}.base/$menu" "$r/usr/$menu" && echo stock)" "0:stock"
 # A file omarchy-mac owns (the platform data and audio rules): accepted, and applied.
 r=$(mk); d=$r/var/lib/pacman/local/omarchy-mac-1-1; mkdir -p "$d"
 echo "./usr/bin/omarchy-unowned time=1.0 size=2 sha256digest=$(printf 'a\n' | sha256sum | cut -c1-64)" | gzip > "$d/mtree"
@@ -720,6 +734,7 @@ if [ -n "${2:-}" ]; then
   out=$(K114S_ROOT=$O K114S_OMARCHY_PATCHES_SRC=$R bash "$INSTALL" --undo 2>&1)
   same=same; diff -r "$2/bin" "$O/usr/bin" >/dev/null || same=differs
   [ -d "$2/shell" ] && { diff -r "$2/shell" "$O/usr/share/omarchy/shell" >/dev/null || same=differs; }
+  [ -d "$2/default" ] && { diff -r "$2/default" "$O/usr/share/omarchy/default" >/dev/null || same=differs; }
   ok "real patches: undo gives the shipped files" "$same" same
   ok "real patches: no .orig or .rej" "$(leftovers "$O")" 0
 fi

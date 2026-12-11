@@ -18,7 +18,7 @@ Versions read: `omarchy-mac` 0.2.3-2, `omarchy-mac-boot` 20261104-1, `aurora-ble
 | #63 first boot | setup-system ran to its last line, first boot and owner provisioning both finished, no step failed. Two effects the baseline expects are not delivered on this Mac, none by a failure: Electron wrappers (the runtime has no helper), the Wi-Fi resume fix (the chip test cannot match the N1). | **verified** (agent-run with sudo reads 2026-11-15, 0 FAIL); the remaining WARN is the Electron wrapper steps, skipped because the runtime lacks `omarchy-cmd-electron-gl-wrap` and `omarchy-cmd-desktop-exec-repair` (an omacom runtime item). The `installer/` patch audit against upstream is still not done |
 | #64 startup disk | `aurora-bless` needs `/dev/mtd/by-name/nvram`. The booted tree has no flash node and no `nvram` alias; the K114s ADT has the NVRAM region, identical to the J775D's. Not the J714s or K116s: neither carries the node in this kernel base. | cause **found**; node **drafted, not built**; the write test is **blocked on the owner** |
 | #68 snapshots | Limine has **no** snapshot entry, so no Snapshots boot is possible today. Each would cost a 75.7 MiB UKI; the ESP has 111 MB free after the r3a promotion (the repair image is gone) and 167.5 MB is needed (one k114s UKI plus the guard). `LIMIT_USAGE_PERCENT=85` is what refuses them. | a Snapshots boot is **not safe to enable** here; keep the limit at 85 |
-| #69 factory reset | `@factory` exists. The reset would replace the Limine menu with the stock template (dropping the K114s repair entry), rebuild the boot files from the image, and erase the system. Its own kernel check should refuse here first, but only after several steps. | **Patch 0005 gate present** in the installed command on `omarchy-mac` (read-only, 2026-11-20). Menu visibility remains unverified and a real reset remains unqualified. |
+| #69 factory reset | `@factory` exists. Traced `omarchy-mac-boot`'s `factory-reset.sh` and `provision.sh` against the Stage B dual-slot K114s layout: `omarchy-mac-kernel` selects held stock `linux-aurora` (not `linux-k114s*`), `reset_limine_menu` drops all existing Limine entries (Main, Backup, repair), `rebuild_factory_boot` rebuilds release-3 `linux-aurora` without K114s guards, and the root swap drops all K114s kernels, holds, hooks, `speakerguardd-v2` provisioning, and patches while leaving Stage-B Stage 2/DTB on the ESP. | **Patch `0005` gate present** in `/usr/bin/omarchy-system-factory-reset` on `omarchy-mac` (read-only, 2026-11-20); **patch `0010` menu suppression built and replica-tested offline** (pending `omarchy-patches-install` on `omarchy-mac`). Real reset remains unqualified. |
 
 ## First boot: omarchy-mac-setup-system and -setup-user (#63)
 
@@ -270,60 +270,41 @@ proceeds in this order:
    `@factory` in place** (account scrub) and adds a temporary unlock key;
 6. calls `reset-prepare`, `reset-verify`, swaps `@` for the clone, then `reset-commit`.
 
-### What omarchy-mac-boot does against the K114s layout (inferred from the scripts; none of it run)
+### What `omarchy-mac-boot` (`factory-reset.sh` and `provision.sh`) does against the K114s layout (inferred from upstream `omacom/omarchy-mac-pkgs` source; none of it run)
 
-| Step | K114s consequence |
-| --- | --- |
-| `factory_kernel_coherent` | needs the factory root's `linux-aurora` `vmlinuz` byte-identical to `/boot/vmlinuz-linux-aurora`. `/boot` holds this Mac's own kernel, so for an image-built `@factory` it should **fail and refuse** ("The factory system's kernel differs"). Snapshot #1 (taken from the image) differs from `/boot`; `@factory` itself could not be read without a mount, so this is inferred. `--mount-factory` in the verifier answers it |
-| `reset_limine_menu` | copies the stock `limine.conf` template over `/boot/efi/limine.conf`. The `### K114s repair` block (the repair entry that is this Mac's recovery route) is **dropped**; only the old machine-id's history directory is removed |
-| `rebuild_factory_boot` | `mkinitcpio -P` and `omarchy-mac-boot-update` inside the factory root: new initramfs and UKI from the image's package set, with a kernel command line derived from the **factory** root's `/etc/default/grub`. This Mac's own kernel command-line edits (the K114s boot arguments) are local and would not be in it |
-| `backup_live_boot_files` | copies `EFI/Linux` (187 MiB) and the initramfs to `/run` (tmpfs) for rollback; the ESP then needs room for a new UKI with 84 MiB free |
-| `reset-verify` | checks the Limine menu names a matching UKI and, on an encrypted root, that the factory root's boot configuration will unlock the disk at the next boot (not evaluated here; inferred from the script) |
-| kept | m1n1 and U-Boot ("a reset replaces neither firmware nor device trees"), so the Stage 2, `boot-ctxr.bin` and the pinned DTB survive |
-| lost with `@` | everything local in the root: pacman holds and hooks (`00-k114s-hold-guard`, `01-k114s-esp-space`, `03-k114s-omarchy-patches`, `96-omarchy-j714s-boot-ctxr`), the `k114s-*` units, `/usr/local/lib/omarchy-k114s`, the local `/etc/default/grub` edit, the K114s package state. The ESP side stays, so the ESP and the root disagree afterwards |
-| data | the reset scrubs the accounts, provisioning is armed with `wipe-pending`, and the prompt says it erases the system: treat it as losing the owner's accounts and data |
+On the current Stage B dual-slot K114s layout (`linux-k114s-r3b` Main, `linux-k114s` Backup, held stock `linux-aurora`, configured Stage 2 `m1n1/boot-ctxr.bin` with Stage-B DTB `d7602874`, `speakerguardd-v2`, and 8 pinned PipeWire packages), the four `omarchy-lifecycle-dispatch` entrypoints (`reset-prepare`, `reset-verify`, `reset-commit`, `reset-rollback`) and post-reset provisioning (`provision-prepare`, `provision-commit`, `provision-verify`) behave as follows:
+
+| Step / Function | Upstream behaviour (`factory-reset.sh` / `provision.sh`) | K114s consequence |
+| --- | --- | --- |
+| `omarchy-mac-kernel` & `factory_kernel_coherent` | Queries `pacman -Qq \| awk '/^linux-(asahi\|aurora)$/'` on the running root (`linux-aurora`, ignoring `linux-k114s-r3b` and `linux-k114s`) and requires `$next/usr/lib/modules/*/vmlinuz` for that package to be byte-identical to `/boot/vmlinuz-linux-aurora`. | In the 2026-11-15 baseline `/boot/vmlinuz-linux-aurora` differed from snapshot #1; on the Stage B layout `linux-aurora` is held and unbooted while Main and Backup boot `linux-k114s-r3b` / `linux-k114s`. `@factory` itself has not been mounted to compare (`--mount-factory` in the verifier answers it). If the two differ, `reset-prepare` refuses after setting up `/run/omarchy-mac-boot/reset`; if they ever matched, it would proceed with `linux-aurora` and drop both K114s kernels. |
+| `backup_live_boot_files` | Copies `initramfs-*.img`, `grub`, `limine.conf`, `EFI/Linux`, `EFI/BOOT/BOOTAA64.EFI`, and `EFI/<machine-id>` dirs into `/run/omarchy-mac-boot/reset/boot` (tmpfs). | Copies the dual-slot K114s UKIs (`omarchy_linux-k114s-r3b.efi` and `omarchy_linux-k114s.efi`, ~160 MiB) and initramfs images into tmpfs; ESP still needs room during rebuild for a rebuilt `linux-aurora` UKI alongside existing ESP files. |
+| `stage_reset_unlock` (encrypted Macs) | On encrypted Macs, copies live `/etc/crypttab` and `/etc/default/grub` into `$next`, removes `x-systemd.growfs` from `/` in `$next/etc/fstab`, and writes `rd.luks.key=` into `$next/etc/default/grub`. (Only unencrypted Macs retain `@factory`'s `/etc/default/grub`.) | Keeps the live root's `/etc/default/grub` flags for the first post-reset boot, though any local kernel or root-side hook assumptions in `@factory` are unchanged. |
+| `reset_limine_menu` | Overwrites `/boot/efi/limine.conf` with `$next`'s stock template (`usr/share/omarchy/install/assets/limine/limine.conf` or `default/limine/limine.conf`) and deletes old `machine-id` directories on the ESP. | Drops all existing Limine entries — K114s Main (`linux-k114s-r3b`), Backup (`linux-k114s`), and any K114s repair entry — leaving only the single stock `linux-aurora` entry `limine-update` later adds. |
+| `rebuild_factory_boot` | Bind-mounts `/proc`, `/sys`, `/dev`, `/run`, `/boot` into `$next`, runs `chroot "$next" mkinitcpio -P` and `chroot "$next" omarchy-mac-boot-update` (which calls `omarchy-mac-limine-cmdline`, `limine-update`, and `omarchy-mac-limine-deploy`). | Builds initramfs and a `linux-aurora` UKI from `@factory`'s betizzel release-3 package set without any K114s ESP space guard (`01-k114s-guard-esp.hook` / `00-k114s-boot-rebuild-guard`) or `initramfs-no-appledrm-k114s` check, and overwrites `EFI/BOOT/BOOTAA64.EFI` with `@factory`'s Limine binary if it differs. |
+| `reset-verify` | Checks `factory_kernel_coherent`, `initramfs_orders_firmware` on `/boot/initramfs-linux-aurora.img`, `rd.luks.key=` in `$next/etc/default/grub` and `/etc/default/limine`, and `limine_menu_boots` (`machine-id` and UKI blake2b hashes in `limine.conf`). | Only verifies that release-3 `linux-aurora` matches its menu hash and unlocks LUKS; does not check Stage-B Stage 2/DTB compatibility, K114s kernel slots, or speaker protection. |
+| `reset-commit` & `reset-rollback` | On commit (after `@` is swapped for `@omarchy-reset-next`), writes the throwaway unlock key to `/boot/omarchy/luks-key` and deletes `/run/omarchy-mac-boot/reset`. On failure before commit, `reset-rollback` restores the manifest-listed boot files (removing rebuilt files first if the ESP is tight) and `encrypt.state`. | If `reset-prepare` fails before activation, `reset-rollback` restores the prior ESP files, while `@factory` has already been stripped of first-boot/provisioning markers in place. |
+| `provision.sh` (`provision-prepare`, `provision-commit`, `provision-verify`) | On the first boot after reset, `provision_prepare` checks `encrypt.state`, `luks_root_device`, `initramfs_orders_firmware`, and `esp_selected`; `provision_commit` runs `apple_rekey_boot` (`grub_drop_rd_luks_key`, `mkinitcpio -P`, `omarchy-mac-boot-update`), `boot_image_check_layout` on `EFI/Linux/omarchy_linux-aurora.efi`, shreds `/boot/omarchy/luks-key`, and writes `encrypt.state` `phase=finished`; `provision_verify` checks key removal and `phase=finished`. | All post-reset boot verification and rebuilds operate solely on `omarchy-mac-kernel` (`linux-aurora`) without K114s guards, leaving the Stage-B `m1n1/boot-ctxr.bin` (Stage-B DTB `d7602874`) paired against a release-3 `linux-aurora` root. |
+| Kept on ESP | `reset_boot_file_owned` skips `m1n1/`, `vendorfw/`, `asahi/`, `k114s-repair/`, and `aura-try` ("a reset replaces neither firmware nor device trees"). | Configured Stage 2 `m1n1/boot-ctxr.bin` (Stage-B DTB `d7602874`), `m1n1/boot.bin`, `vendorfw/`, `asahi/`, and `k114s-repair/` remain on the ESP, mismatched with `@`'s release-3 kernel and userland. |
+| Lost with `@` | Swapping `@` for the `@factory` clone leaves every local root-side customization behind in `@omarchy-old-*`. | Drops `linux-k114s-r3b` and `linux-k114s` packages/modules, pacman holds and guards (`00-k114s-guard-*`, `01-k114s-guard-esp`, `03-k114s-omarchy-patches`), `/usr/local/lib/omarchy-k114s`, `k114s-*` units, `speakerguardd-v2` provisioning/params, the 8 pinned PipeWire packages, and Omarchy patches `0001`–`0010`. |
+| Data | Scrubs `uid >= 1000` accounts and machine identity in both `$next` and `@factory`, and arms `wipe-pending`. | Erases the owner's accounts, SSH/network/Tailscale state, and home data. |
 
 ### Decision: hide it until qualified
 
-Yes. It is destructive, has never run on this Mac, and its likely behaviour on this layout is either
-a refusal after steps have already been taken (cloned `@factory`, edited the baseline, added an unlock
-key, all rolled back by the script when it fails) or, if the kernel check were ever satisfied, a
-boot menu without the repair entry. No part of it is a feature the owner is missing today.
+Yes. It is destructive, has never run on this Mac, and on the K114s layout it either fails midway after modifying `@factory` and copying ~160 MiB of UKIs into `/run` or leaves a Stage-B Stage 2/DTB mismatched against an unguarded release-3 `linux-aurora` root with K114s kernel slots, repair menu entries, holds, hooks, and speaker protection dropped. No part of it is a feature the owner is missing today.
 
 How, in the style of docs/omarchy-patches.md:
 
-- **Patch** `patches/omarchy/0005-factory-reset-off-on-k114s-until-qualified.patch`. It stops
-  `omarchy-system-factory-reset` (an `omarchy-dev` file) when `/proc/device-tree/compatible`
-  lists `apple,k114s` and `/etc/omarchy-k114s/factory-reset-qualified` does not exist, before sudo,
-  before the top-level mount and before any question, with a message and exit 1. Only the K114s is
-  affected. Create the marker, as root, after a qualified reset only.
-- **The gate holds only while the patch still fits.** `linux/omarchy-patches-apply` prints "does not
-  fit this Omarchy build ... Nothing was written" and exits 0 when an `omarchy-dev` update moves the
-  lines around it. The command is then stock again, and the menu row would run the real reset. So
-  the menu-row user extension below is a required companion step, not an optional one, and 0005
-  should be re-checked after every Omarchy update (the verifier has no 0005 check; read the
-  `sudo bash linux/omarchy-patches-install` output for "applied", or run
-  `grep -q 'K114s local change: a factory reset' /usr/bin/omarchy-system-factory-reset`).
-- **The menu row cannot be patched**, because the mechanism refuses files owned by
-  `omarchy-settings-dev`. Omarchy has a user extension for exactly this. To hide the row, put this
-  in `~/.config/omarchy/extensions/omarchy-menu.jsonc` (OWNER; not applied by this pass):
+- **Command patch:** `patches/omarchy/0005-factory-reset-off-on-k114s-until-qualified.patch`. It stops `omarchy-system-factory-reset` (an `omarchy`/`omarchy-dev` file) when `/proc/device-tree/compatible` lists `apple,k114s` and `/etc/omarchy-k114s/factory-reset-qualified` does not exist, before sudo, before the top-level mount and before any question, with a message and exit 1. Only the K114s is affected. Create the marker, as root, after a qualified reset only.
+- **Menu suppression patch:** `patches/omarchy/0010-factory-reset-menu-off-on-k114s-until-qualified.patch` (with `.base/` at `omarchy-settings-dev 4.6.0.r8996.gdfd2437-1`). `linux/omarchy-patches-lib.sh` authorizes `share/omarchy/default/omarchy/omarchy-menu.jsonc` alongside `greeter.lua` from `omarchy-settings` / `omarchy-settings-dev`, and `tools/k114s-edge-update-check` preflights `0010` against `omarchy-settings-dev` archives. The patch updates `remove.factory-reset`'s `when` guard so it stays hidden whenever `/proc/device-tree/compatible` matches `apple,k114s` (`grep -Fxqz apple,k114s`) and `/etc/omarchy-k114s/factory-reset-qualified` is absent — sharing the same qualification marker as `0005`.
+- **Both gates hold only while their patches still fit or merge cleanly.** If an update conflicts, `linux/omarchy-patches-apply` prints that nothing was written and raises a desktop notification, leaving stock behaviour back until refreshed. As an optional extra fallback layer that survives package updates independently, the owner can also keep this in `~/.config/omarchy/extensions/omarchy-menu.jsonc`:
 
   ```jsonc
   "remove.factory-reset": {"when": "false"}
   ```
 
-  The extension controls menu visibility independently of the command gate.
-- **Test** `tests/linux/test-factory-reset-gate.sh` (10 checks, replica: the patched copy of the
-  installed command, with the device-tree and marker paths pointed at fixtures; the gate sits before
-  sudo, a K114s without the marker stops with exit 1 and the message, with the marker or on another
-  Mac or with no device tree it falls through to the next check). Also checked by hand in a fake
-  root: `linux/omarchy-patches-install` installs 0005 as "applied" and `--undo` gives back the
-  shipped file byte for byte (agent-run); `tests/linux/test-omarchy-patches.sh linux` passes (67).
+- **Tests:** `tests/linux/test-factory-reset-gate.sh` (replica: checks `0005` against `/usr/bin/omarchy-system-factory-reset` or its base, checks `0010` against `omarchy-menu.jsonc` including JSONC parsing, `bash -euo pipefail` evaluation of the `when` expression across K114s/qualified/other-Mac/lookalike/missing-DT/ext4 cases, `MenuModel.js` visibility when installed, and a fake-root `omarchy-patches-install` + three-way-merge `omarchy-patches-apply` + `--undo` round-trip with both `0005` and `0010`); `tests/linux/test-omarchy-patches.sh linux` also covers `0010` under `omarchy-settings-dev`.
 
-On 2026-11-20, read-only inspection on `omarchy-mac` confirmed the patch 0005 gate in
-`/usr/bin/omarchy-system-factory-reset`, `apple,k114s` in the live compatible list and the absence of
-`/etc/omarchy-k114s/factory-reset-qualified`. Menu visibility remains unverified. A real reset
-remains unqualified.
+On 2026-11-20, read-only inspection on `omarchy-mac` confirmed the patch `0005` gate in `/usr/bin/omarchy-system-factory-reset`, `apple,k114s` in the live compatible list, and the absence of `/etc/omarchy-k114s/factory-reset-qualified`. Patch `0010` is built and replica-tested offline (`agent-run` 2026-12-11) and awaits `sudo bash linux/omarchy-patches-install` on `omarchy-mac`. A real reset remains unqualified.
 
 ### Qualifying it later (OWNER; not run)
 
