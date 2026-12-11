@@ -590,9 +590,9 @@
         "firmware": "OS firmware 27.2, system firmware 27.3 beta"
       },
       "not_claimed": "luminance measurement at floor 10 with a meter; hardware other than this K114s (Mac17,13)",
-      "state": "submitted",
-      "read_back": "PR forward-merged onto f47b2bce56fe at b82e21a08aeadc30bfe0015c06f0ca894ef28ee3, marked Ready for Review, state OPEN, isDraft False, mergeable MERGEABLE; hardware row comment https://github.com/aurora-silicon/linux/pull/3181#issuecomment-7606532867 read back (2026-12-11)",
-      "follow_up": "awaiting upstream review/merge on aurora-silicon/linux#3181",
+      "state": "merged",
+      "read_back": "PR forward-merged onto f47b2bce56fe at b82e21a08aeadc30bfe0015c06f0ca894ef28ee3, marked Ready for Review, hardware row comment https://github.com/aurora-silicon/linux/pull/3181#issuecomment-7606532867 read back; merged into aurora-silicon/linux main at 2026-12-11T02:53:42Z as ae95d771c491eda502eb65c186151e6036b2d8a8 and retired from patches/linux/r3m-spk.series in r3m.spk-1 (38bfb6b2bd37)",
+      "follow_up": "none: merged into aurora-silicon/linux main (ae95d771c491); carried natively in r3m.spk-1",
       "acknowledged": null,
       "maintainer_feedback": []
     },
@@ -653,10 +653,12 @@
       },
       "not_claimed": "J714 / K116 / J716 hardware; legacy v1 speakersafetyd; wired headphone jack on this revision",
       "state": "submitted",
-      "read_back": "PR read back: state OPEN, isDraft False, mergeable MERGEABLE, head 506e928f8f022f02611f151ab58ef522d1967726 (2026-12-11)",
-      "follow_up": "awaiting upstream review/merge on aurora-silicon/linux#5595",
+      "read_back": "PR read back: state OPEN, isDraft False, mergeable MERGEABLE, head 506e928f8f022f02611f151ab58ef522d1967726 (2026-12-11); DjDeveloperr posted merge requirements at https://github.com/aurora-silicon/linux/pull/5595#issuecomment-7607831269",
+      "follow_up": "awaiting owner DCO (git commit --amend -s), Tested:/Risk: lines in PR body, and K114s hardware row comment at the new head SHA",
       "acknowledged": null,
-      "maintainer_feedback": []
+      "maintainer_feedback": [
+        "2026-12-11T02:37:58Z DjDeveloperr: commit 506e928f lacks Signed-off-by (DCO); amend with git commit --amend -s and push, add Tested: and Risk: lines to PR body, and post K114s hardware row at the new head (waiting CI runs approved for single-file macaudio.c change)"
+      ]
     }
   ]
 }
