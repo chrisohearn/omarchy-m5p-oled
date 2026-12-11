@@ -27,6 +27,8 @@ jobs:
       - name: Check Linux update and recovery replicas
         run: |
           bash tests/linux/k114s-syntax.sh
+          bash tests/linux/test-factory-reset-gate.sh
+          bash tests/linux/test-omarchy-patches.sh linux
           bash tests/linux/test-r3-guard.sh
           bash tests/linux/test-r3-recovery.sh
           bash tests/linux/test-r3-release.sh

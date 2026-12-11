@@ -1,0 +1,25 @@
+Factory reset menu: hidden on the K114s until qualified.
+
+Local change for this machine, not an upstream fix. Companion to patch 0005:
+omarchy-settings-dev's default menu shows Remove > Factory Reset (remove.factory-reset)
+on any btrfs root. On the K114s a stock factory reset is unqualified, so hide the
+menu row whenever /proc/device-tree/compatible lists apple,k114s and
+/etc/omarchy-k114s/factory-reset-qualified does not exist.
+
+Both 0005 and this patch gate on /etc/omarchy-k114s/factory-reset-qualified, so
+creating that marker after a qualified reset restores both the menu row and the
+command.
+
+Based on omarchy-settings-dev 4.6.0.r8996.gdfd2437-1. Paths are relative to /usr.
+
+--- a/share/omarchy/default/omarchy/omarchy-menu.jsonc
++++ b/share/omarchy/default/omarchy/omarchy-menu.jsonc
+@@ -425,7 +425,7 @@
+   "remove.windows": {"icon":"󰍲","label":"Windows","when":"[[ -f $HOME/.local/share/applications/windows-vm.desktop ]]","action":"omarchy-launch-floating-terminal-with-presentation 'omarchy-windows-vm remove'"},
+   "remove.preinstalls": {"icon":"󰏓","label":"Preinstalls","when":"[[ ! -f $HOME/.local/state/omarchy/preinstalls-removed ]]","action":"omarchy-launch-floating-terminal-with-presentation omarchy-remove-preinstalls"},
+   "remove.security": {"icon":"","label":"Security","title":"Remove"},
+-  "remove.factory-reset": {"icon":"󰑓","label":"Factory Reset","when":"[[ $(findmnt -no FSTYPE /) == btrfs ]]","action":"omarchy-launch-floating-terminal-with-presentation omarchy-system-factory-reset"},
++  "remove.factory-reset": {"icon":"󰑓","label":"Factory Reset","when":"[[ $(findmnt -no FSTYPE /) == btrfs ]] && { [[ -e ${K114S_RESET_QUALIFIED:-/etc/omarchy-k114s/factory-reset-qualified} ]] || ! grep -Fxqz apple,k114s \"${K114S_DT_COMPATIBLE:-/proc/device-tree/compatible}\" 2>/dev/null; }","action":"omarchy-launch-floating-terminal-with-presentation omarchy-system-factory-reset"},
+   "remove.security.fingerprint": {"icon":"󰈷","label":"Fingerprint","when":"omarchy-pkg-present fprintd","action":"omarchy-launch-floating-terminal-with-presentation 'omarchy-security-fingerprint --disable'"},
+   "remove.security.fido2": {"icon":"","label":"Security Key","when":"omarchy-pkg-present pam-u2f","action":"omarchy-launch-floating-terminal-with-presentation 'omarchy-security-fido2 --disable'"},
+   "remove.security.sudoless-docker": {"icon":"󰡨","label":"Sudoless Docker","when":"! omarchy-sudo-docker --configured","action":"omarchy-launch-floating-terminal-with-presentation 'omarchy-security-sudoless-docker --disable'"},
