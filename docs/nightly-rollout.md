@@ -73,6 +73,13 @@ Promoted Stage B (`2026-12-11`): `linux-k114s-r3b 7.3.0.r3m.spk-1` (`7.3.0-17.v2
 `stage-b-20261209-promotion` keep the rollback sets. Use PID-1 transient timers (`systemd-run --on-active=...`) rather
 than background `nohup ... &` subshells for unattended scheduled reboots so tool-session teardown cannot cancel them.
 
+Promoted Stage B (`2026-12-12`): `linux-k114s-r3b 7.3.0.r3n.spk-1` (`7.3.0-17.v272-26-k114s-r3n-spk-ARCH`,
+`aurora-silicon/linux` `main` `b81fad6814df` + 2-patch `patches/linux/r3n-spk.series`; [r3n-kernel.md](r3n-kernel.md))
+is now **Main**, and proven Stage B `r3m.spk` (`linux-k114s 7.3.0.r3m.spk-1`, `7.3.0-17.v272-25-k114s-r3m-spk-ARCH`)
+is rotated into **Backup** (matching Stage 2 `26e16231` / DTB `d7602874`). Mesa Train 2
+(`1:27.0.0_devel.20261211.242281.b55088aa4ee-1`) is verified on Zink/G17S. `~/.local/state/k114s-recovery/owner-session-r3n-spk`,
+`nightly-20261212-mesa`, `owner-session-r3m-spk`, and `stage-b-20261209-promotion` keep the rollback sets.
+
 **Gate for every kernel candidate after r3g.pr3461** (r3h and later): do not trial or promote a candidate unless its
 tree contains aurora-silicon/linux #3458 and #3461, either as carried patches or because its `main` base already has
 them. Without them the AirPods (HFP) microphone is lost. r3h (`docs/r3h-kernel.md`) now carries #3458 and #3461: it
@@ -191,9 +198,10 @@ print the unfiltered output, which includes the controller address (see docs/r3-
    Ensure v2-only speaker protection holds (`speakerguardd-gate explain --wait 0`, `speakerguardd-selfcheck verify`,
    active `speakerguardd-v2` units) on Stage B kernels/DTs, and run `speaker-readiness.sh` on Stage A trials.
 9. **Docs.** Update the status lines of the docs that changed (kernel, Stage 2, camera, matrix rows) through a docs PR.
-10. **Report** in the morning to **T3 Ops inbox** (`omarchy-pc`) and the **K114s bring-up thread**. List concisely what
-    was promoted or staged, what was tried and failed (with the failing gates), what was skipped and why, what is new
-    upstream, and anything that needs the owner.
+10. **Report** in the morning to the **K114s bring-up thread**, and post to **T3 Ops inbox** (`omarchy-pc`) only for
+    blockers, escalations, or new owner decisions (never routine completions or informational closeouts per
+    `home-repo/AGENTS.md`). List concisely what was promoted or staged, what was tried and failed (with the failing
+    gates), what was skipped and why, what is new upstream, and anything that needs the owner.
 11. **Verify and settle.** Run final live hardware/unit safety checks (`speakerguardd-gate explain --wait 0`,
     `speakerguardd-selfcheck verify --params /var/lib/speakerguardd/params.bin`, `p9.sh`, `systemctl --failed`,
     `systemctl --user --failed`, filtered `k114s-boot status`) and settle this thread when done (`t3_thread_organize` `settle`).
