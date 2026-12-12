@@ -35,7 +35,7 @@
 # -k114s-r3b-t1-ARCH release keep its boot names and module directory separate from r3b.
 #
 # This file does not compile anything. It packages a finished build:
-#   K114S_CAND  the candidate, r3a, r3b, r3b-b1, r3b-c1 to r3b-c4, r3b-t1, r3c, r3d, r3e, r3e1, r3f, r3g, r3h, r3i, r3j, r3k, r3k.spk, r3k.spk-main, r3l.spk, r3l.spk-main, r3m.spk, r3m.spk-main, pr3104, pr3105   (default r3a, the one the runbook docs/r3-integration.md names;
+#   K114S_CAND  the candidate, r3a, r3b, r3b-b1, r3b-c1 to r3b-c4, r3b-t1, r3c, r3d, r3e, r3e1, r3f, r3g, r3h, r3i, r3j, r3k, r3k.spk, r3k.spk-main, r3l.spk, r3l.spk-main, r3m.spk, r3m.spk-main, r3n.spk, r3n.spk-main, pr3104, pr3105   (default r3a, the one the runbook docs/r3-integration.md names;
 #               r3b: docs/r3b-kernel.md, K114S_CAND=r3b makepkg ...; r3b-b1: D5a, K114S_CAND=r3b-b1 makepkg ...;
 #               r3b-c1: docs/r3-hdr.md, K114S_CAND=r3b-c1 makepkg ...; r3b-c2: docs/r3b-kernel.md,
 #               K114S_CAND=r3b-c2 makepkg ...; r3b-c3: docs/r3-vrr.md, K114S_CAND=r3b-c3 makepkg ...;
@@ -43,12 +43,14 @@
 #               r3d: docs/r3d-kernel.md, K114S_CAND=r3d makepkg ...; r3e: docs/r3e-kernel.md, K114S_CAND=r3e makepkg ...;
 #               r3f: docs/r3f-kernel.md; r3g: docs/r3g-kernel.md; r3h: docs/r3h-kernel.md; r3i: docs/r3i-kernel.md;
 #               r3j: docs/r3j-kernel.md; r3k, r3k.spk, r3k.spk-main: docs/r3k-kernel.md;
-#               r3l.spk, r3l.spk-main: docs/r3l-kernel.md; r3m.spk, r3m.spk-main: docs/r3m-kernel.md; pr3105: attended Backup trial)
+#               r3l.spk, r3l.spk-main: docs/r3l-kernel.md; r3m.spk, r3m.spk-main: docs/r3m-kernel.md;
+#               r3n.spk, r3n.spk-main: docs/r3n-kernel.md; pr3105: attended Backup trial)
 #               r3f-backup and r3g-main reproduce the 2026-11-26 slot names.
 #               r3g.pr3461 and r3g.pr3461-main use the same kernel in the Backup and Main slots.
 #               r3k.spk and r3k.spk-main package the Stage B v2-only speaker kernel in the Backup and Main slots.
 #               r3l.spk and r3l.spk-main package the 2026-12-10 Stage B v2-only speaker rebase in Backup and Main.
 #               r3m.spk and r3m.spk-main package the 2026-12-11 Stage B v2-only speaker rebase (with #3181 upstream) in Backup and Main.
+#               r3n.spk and r3n.spk-main package the 2026-12-12 Stage B v2-only speaker rebase onto Aurora Linux main b81fad6814df in Backup and Main.
 #   K114S_SRC   the kernel source tree      (default $K114S_BUILD_ROOT/src/<candidate>)
 #   K114S_OUT   its output directory        (default $K114S_BUILD_ROOT/build/<candidate>)
 # with the toolchain of $K114S_BUILD_ROOT (default ~/k114s-build; env.sh and bin/kmake there).
@@ -108,11 +110,14 @@ case $_cand in
   # r3m.spk rebases Stage B v2-only speakers onto Aurora Linux main 38bfb6b2bd37 (carrying #3181 upstream).
   r3m.spk) pkgname=linux-k114s; _kcand=r3m-spk; _ver=r3m.spk; _rel=1 ;;
   r3m.spk-main) pkgname=linux-k114s-r3b; _kcand=r3m-spk; _ver=r3m.spk; _rel=1 ;;
+  # r3n.spk rebases Stage B v2-only speakers onto Aurora Linux main b81fad6814df.
+  r3n.spk) pkgname=linux-k114s; _kcand=r3n-spk; _ver=r3n.spk; _rel=1 ;;
+  r3n.spk-main) pkgname=linux-k114s-r3b; _kcand=r3n-spk; _ver=r3n.spk; _rel=1 ;;
   # Attended #3104 trial in the r3e1 Backup slot. Main stays r3f.
   pr3104) pkgname=linux-k114s; _kcand=pr3104; _ver=r3f.pr3104; _rel=1 ;;
   # Attended #3105 trial in the r3e1 Backup slot. Main stays r3f.
   pr3105) pkgname=linux-k114s; _kcand=pr3105; _ver=r3f.pr3105; _rel=1 ;;
-  *) echo "K114S_CAND must be r3a, r3b, r3b-b1, r3b-c1 to r3b-c4, r3b-t1, r3c, r3d, r3e, r3e1, r3f, r3f-backup, r3g, r3g-main, r3g.pr3461, r3g.pr3461-main, r3h, r3i, r3j, r3k, r3k.spk, r3k.spk-main, r3l.spk, r3l.spk-main, r3m.spk, r3m.spk-main, pr3104 or pr3105" >&2; exit 1 ;;
+  *) echo "K114S_CAND must be r3a, r3b, r3b-b1, r3b-c1 to r3b-c4, r3b-t1, r3c, r3d, r3e, r3e1, r3f, r3f-backup, r3g, r3g-main, r3g.pr3461, r3g.pr3461-main, r3h, r3i, r3j, r3k, r3k.spk, r3k.spk-main, r3l.spk, r3l.spk-main, r3m.spk, r3m.spk-main, r3n.spk, r3n.spk-main, pr3104 or pr3105" >&2; exit 1 ;;
 esac
 pkgbase=$pkgname
 pkgver=7.3.0.$_ver
@@ -413,7 +418,7 @@ package() {
       ! grep -q 'fw27_panel_edr_max_nits' "$_src/drivers/gpu/drm/apple/dcp.c" ||
       { echo "$_src differs from the pinned r3k source or violates a K114s safety/configuration invariant" >&2; return 1; }
   fi
-  if [[ $_kcand == r3k-spk || $_kcand == r3l-spk || $_kcand == r3m-spk ]]; then
+  if [[ $_kcand == r3k-spk || $_kcand == r3l-spk || $_kcand == r3m-spk || $_kcand == r3n-spk ]]; then
     # Pin Stage B Aurora Linux rebases with NOR write gates, v2-only macaudio_j716_cfg, and #3181's 10-nit floor.
     if [[ $_kcand == r3k-spk ]]; then
       local base=f0e5ba150b9c3b2ad34ce7bd0c5c46f6fa374c10
@@ -423,10 +428,14 @@ package() {
       local base=f47b2bce56fe53c3bcbc980b7ccb6f1836b2c719
       local tree=a656d2a6bf3134dedbf355bcda4c2da675696409
       local want_pkgrel='-17.v272-24-k114s-r3l-spk'
-    else
+    elif [[ $_kcand == r3m-spk ]]; then
       local base=38bfb6b2bd3762d3524abd68f20247e12650d38d
       local tree=169e1344fcae6a741cb5d46f7d32ec5559dd71c4
       local want_pkgrel='-17.v272-25-k114s-r3m-spk'
+    else
+      local base=b81fad6814df7cfda6497d5c48f3eeb16badb6d9
+      local tree=4a2d42f0fdbdb70f44d4504db28bfe6b1a05b8c9
+      local want_pkgrel='-17.v272-26-k114s-r3n-spk'
     fi
     local pr3458=625fd0f156875e90ad8561c5dc5ae1b4e17cd5e7
     local pr3461=0042866636a609694ab0f99b433711b0a12baedc

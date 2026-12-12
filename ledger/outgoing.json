@@ -655,7 +655,7 @@
       },
       "not_claimed": "J714 / K116 / J716 hardware; legacy v1 speakersafetyd; wired headphone jack on this revision",
       "state": "submitted",
-      "read_back": "PR read back: state OPEN, isDraft False, mergeable MERGEABLE, head 506e928f8f022f02611f151ab58ef522d1967726 (2026-12-11); DjDeveloperr posted merge requirements at https://github.com/aurora-silicon/linux/pull/5595#issuecomment-7607831269",
+      "read_back": "PR read back: state OPEN, isDraft False, mergeable MERGEABLE, head 506e928f8f022f02611f151ab58ef522d1967726 (2026-12-11; re-checked 2026-12-12, unchanged, verified unchanged in Stage B r3n.spk-1 Main 7.3.0-17.v272-26-k114s-r3n-spk-ARCH); DjDeveloperr posted merge requirements at https://github.com/aurora-silicon/linux/pull/5595#issuecomment-7607831269",
       "follow_up": "awaiting owner DCO (git commit --amend -s), Tested:/Risk: lines in PR body, and K114s hardware row comment at the new head SHA",
       "acknowledged": null,
       "maintainer_feedback": [
