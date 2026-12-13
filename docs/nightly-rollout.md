@@ -80,6 +80,14 @@ is rotated into **Backup** (matching Stage 2 `26e16231` / DTB `d7602874`). Mesa 
 (`1:27.0.0_devel.20261211.242281.b55088aa4ee-1`) is verified on Zink/G17S. `~/.local/state/k114s-recovery/owner-session-r3n-spk`,
 `nightly-20261212-mesa`, `owner-session-r3m-spk`, and `stage-b-20261209-promotion` keep the rollback sets.
 
+Promoted Stage B (`2026-12-13`): `linux-k114s-r3b 7.3.0.r3o.spk-1` (`7.3.0-17.v272-27-k114s-r3o-spk-ARCH`,
+`aurora-silicon/linux` `main` `c703963fe2fe` + 2-patch `patches/linux/r3o-spk.series`; [r3o-kernel.md](r3o-kernel.md))
+is now **Main**, and proven Stage B `r3n.spk` (`linux-k114s 7.3.0.r3n.spk-1`, `7.3.0-17.v272-26-k114s-r3n-spk-ARCH`)
+is rotated into **Backup** (matching Stage 2 `26e16231` / DTB `d7602874`). `mesa-aurora` / `vulkan-aurora`
+`1:27.0.0_devel.20261211.242281.b55088aa4ee-2` is verified on Zink/G17S, and PMP/PMC/CLPC live DT & drivers verified
+(`apple,static-voters` `0 1 3`). `~/.local/state/k114s-recovery/owner-session-r3o-spk`, `nightly-20261213-mesa`,
+`owner-session-r3n-spk`, and `stage-b-20261209-promotion` keep the rollback sets.
+
 **Gate for every kernel candidate after r3g.pr3461** (r3h and later): do not trial or promote a candidate unless its
 tree contains aurora-silicon/linux #3458 and #3461, either as carried patches or because its `main` base already has
 them. Without them the AirPods (HFP) microphone is lost. r3h (`docs/r3h-kernel.md`) now carries #3458 and #3461: it
