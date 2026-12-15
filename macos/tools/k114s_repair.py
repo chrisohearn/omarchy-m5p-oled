@@ -19,6 +19,9 @@ Linux-side files go to k114s-repair/r2c.
               promotion (docs/r3a-promotion.md): k114s | aurora (written as an entry path)
   rollback    restore from the ESP backup:  rollback stage2  (device tree only)
               or  rollback all  (limine.conf and Stage 2; removes the repair kernel)
+              or  rollback configured  (the configured Stage 2 set kept in k114s-repair/configured/, below)
+              When k114s-repair/configured/ exists, rollback stage2 restores it (and only it, never the pre-r1
+              backup): the verified Stage 2 and pinned tree the Linux side last configured, plus aura-try spent
   restore-repair [--check] [IMAGE]
               after the r3a promotion (docs/r3a-promotion.md): put the static repair image back (IMAGE, default
               promotion/omarchy_linux-aurora-k114s.efi in this bundle, checked against the ESP's record) with the
@@ -75,7 +78,8 @@ PATH_DEFAULTS = {"k114s": ("Omarchy/linux-k114s", K114S_UKI), "aurora": ("Omarch
 # Stage 2 files built on this Mac outside the bundle (docs/r3-gpu-result.md, docs/r3-integration.md), named in status.
 LOCAL_STAGE2 = {"9825a10317866865b49d26bc1df2d0d04a818d385ca62c1a3ce81d96f3d6b8fc": "r3-gpu (GPU tree, not in this bundle)",
                 "5164bb1e1be1fba39aee64229863b2f835828edd8b4f90e8cfa91e71a6fd8cd9": "r3a (r3a tree, not in this bundle)",
-                "90b351377d6fcbad00ddc4c2fb74fce4313dd7fa5f4978ba895a7c41be523e30": "r3-display (pin loader + brightness tree, not in this bundle)"}
+                "90b351377d6fcbad00ddc4c2fb74fce4313dd7fa5f4978ba895a7c41be523e30": "r3-display (pin loader + brightness tree, not in this bundle)",
+                "26e16231569dc6e615d6fc29ae077938118d0dbe568f8eb4a4ca7db8831d1d27": "stage-b-20261209 (Aura b18 + Stage-B tree d7602874, configured since 2026-12-09)"}
 # A Stage 2 is  <loader> <device tree> <gzip U-Boot>  and the tree starts where the loader ends, so each loader has its
 # own prefix length. A Stage 2 is known when its prefix is a loader below (or the manifest's, "installed") and its tail is a
 # U-Boot below (or the manifest's): both are exact sha256 matches, so a loader or tail that is not listed is never guessed.
@@ -87,12 +91,29 @@ KNOWN_LOADERS = (
     ("aura-b13", 3932160, "4742dd6a11884e25c7817616a6a14ace98f82cf292904c58220545e77babe994"),
     # the self-built Aura b15 of docs/r3d-stage2.md, listed so a promoted b15 stays recognisable
     ("aura-b15", 3932160, "788277b6e5987034546e8eaeeefe29f5251379aaba4535f800270c9a1e710f94"),
+    # the aura 1.0.0b18.r20261203-2 package loader, the configured Stage B Stage 2's since 2026-12-09 (docs/stage2-b21.md)
+    ("aura-b18", 3850240, "8bddf13b69111304cf2a93c1d9cf165e69784bcab1b6d23f9cbc6720582020e1"),
+    # Aura v1.0.0b21 (4dbe902be7f3), built natively by build/native/k114s-build-stage2: the b21 trial (docs/stage2-b21.md)
+    ("aura-b21", 4161536, "8a734aa9320128d415567038708351685592212c79844f614734f664a52b2914"),
 )
 # (name, sha256 of the gzip U-Boot tail after the device trees)
-KNOWN_TRAILERS = (("aurora9", "6ee8bd9f81e5d409973b6f5cab69d67aa2ff292e0f570e3d97dd69e722b667af"),)
+KNOWN_TRAILERS = (("aurora9", "6ee8bd9f81e5d409973b6f5cab69d67aa2ff292e0f570e3d97dd69e722b667af"),
+                  # uboot-aurora 2026.07.aurora12-1, the tail of the configured Stage 2 since 2026-12-09
+                  ("aurora12", "25817df46db35588fb2b37ac876a29c4d76ec1f02d7783f4ff8abe66e573e2f5"))
 # More of both, from k114s-repair/known-loaders.json on the ESP: root writes it with tools/k114s-repair-tool-install, by hand, after a Stage 2 promotion:
 # {"loaders": [{"name", "bytes", "sha256"}], "trailers": [{"name", "sha256"}]}. It only adds to the lists above.
 KNOWN_JSON = "k114s-repair/known-loaders.json"
+# The configured Stage 2 set: a whole copy of the configured m1n1/boot-ctxr.bin and the pinned tree it carries, kept on the
+# ESP by the Linux kit that configured or trialled it (docs/stage2-b21.md). rollback stage2 and rollback configured put both
+# back. Only a pair listed here is restored: (name, Stage 2 sha256, tree sha256, loader name from KNOWN_LOADERS, tail name
+# from KNOWN_TRAILERS). The Stage 2 must be exactly <loader> <that tree> <that U-Boot tail>.
+CONFIGURED_DIR = "k114s-repair/configured"
+CONFIGURED_SETS = (
+    # Stage B since 2026-12-09: aura b18 package loader + Stage-B tree d7602874 + aurora12 U-Boot (docs/nightly-rollout.md)
+    ("stage-b-20261209", "26e16231569dc6e615d6fc29ae077938118d0dbe568f8eb4a4ca7db8831d1d27",
+     "d7602874173abcb69b31a175493748009bf9e2a512e975f30546e1c25158cf3c", "aura-b18", "aurora12"),
+)
+TRIAL_MARKER = "aura-try"
 # Stage 2 files kept in the bundle's promotion/ folder (copied from the ESP's k114s-repair/promotion/ by the owner's macOS
 # agent, D9): choice -> (file, tree file, sha256 of the file, sha256 of the tree, loader). Checked here, not in manifest.json,
 # because the manifest belongs to the bundle and these files do not.
@@ -193,7 +214,7 @@ def is_omarchy_esp(mount, stage2_recovery=False):
     # Only Stage 2 recovery accepts an absent live file, and requires the verified
     # backup before the discovery scan can include that partition.
     return have(STAGE2) or (stage2_recovery and not os.path.lexists(os.path.join(mount, STAGE2))
-                            and has_verified_stage2_backup(mount))
+                            and (has_verified_stage2_backup(mount) or configured_set_at(mount)[0] is None))
 
 
 # A replacement is written beside its target under this suffix, read back, then renamed over it.
@@ -438,6 +459,35 @@ def split_known(data, m, esp=None):
         if sha(prefix) == digest and sha(trailer) in tails:
             return name, prefix, trees, trailer
     return None
+
+
+def configured_set_at(mount):
+    """(None, name, Stage 2, tree) when CONFIGURED_DIR under mount holds a pair listed in CONFIGURED_SETS whose Stage 2 is
+    exactly <its loader> <its tree> <its U-Boot tail>, the tree one apple,k114s blob, the whole within Aura's 16 MiB slot;
+    else (why, None, None, None). Absent: why is "absent"."""
+    folder = os.path.join(mount, CONFIGURED_DIR)
+    if not os.path.isdir(folder):
+        return "absent", None, None, None
+    try:
+        data, dtb = read(os.path.join(folder, "boot-ctxr.bin")), read(os.path.join(folder, "k114s.dtb"))
+    except OSError as error:
+        return "%s/ is incomplete (%s)" % (CONFIGURED_DIR, error.strerror), None, None, None
+    hit = [entry for entry in CONFIGURED_SETS if entry[1] == sha(data) and entry[2] == sha(dtb)]
+    if not hit:
+        return ("%s/ holds Stage 2 %s... and tree %s..., a pair this tool does not list"
+                % (CONFIGURED_DIR, sha(data)[:8], sha(dtb)[:8])), None, None, None
+    name, _, _, loader_name, tail_name = hit[0]
+    loader = [entry for entry in KNOWN_LOADERS if entry[0] == loader_name]
+    tail = [entry for entry in KNOWN_TRAILERS if entry[0] == tail_name]
+    try:
+        prefix, trees, trailer = tool.stage2_split(data, loader[0][1])
+        compatible = tool.fdt_root_compatible(dtb)[0]
+    except (SystemExit, Exception):
+        return "%s/boot-ctxr.bin does not parse as <loader> <tree> <gzip U-Boot>" % CONFIGURED_DIR, None, None, None
+    if sha(prefix) != loader[0][2] or trees != [dtb] or sha(trailer) != tail[0][1] or compatible != "apple,k114s" \
+            or len(data) > (16 << 20):
+        return "%s/ is not the %s set this tool knows" % (CONFIGURED_DIR, name), None, None, None
+    return None, name, data, dtb
 
 
 def stage2_state(data, m, esp=None):
@@ -835,9 +885,51 @@ def apply(esp, m, stage2_choice, variant, work, assume_yes):
     return summary
 
 
+def rollback_configured(esp, explicit):
+    """Put the configured Stage 2 set back: aura-try spent first (so no armed trial outlives the rollback), then the pinned
+    tree, then the Stage 2, each written beside its target, read back and renamed; all checked again at the end."""
+    why, name, data, dtb = configured_set_at(esp.mount)
+    if why:
+        raise Stop("%s. Nothing written%s" % (why, "" if explicit else
+                   " (rollback stage2 never falls back to the pre-r1 backup while %s/ exists)" % CONFIGURED_DIR))
+    pinned = REPAIR_DIR + "/k114s.dtb"
+    marker = None
+    if esp.has(TRIAL_MARKER):
+        lines = esp.get(TRIAL_MARKER).split(b"\n")
+        if lines[0].strip() == b"armed":
+            marker = b"\n".join([b"spent"] + lines[1:])
+    need = sum(clusters(len(d), esp.cluster()) for rel, d in ((STAGE2, data), (pinned, dtb))
+               if not (esp.has(rel) and sha(esp.get(rel)) == sha(d)))
+    if esp.free() - need < RESERVE:
+        raise Stop("the ESP has %.1f MB free; restoring needs %.1f MB plus %.1f MB kept free. Nothing written"
+                   % (esp.free() / 1e6, need / 1e6, RESERVE / 1e6))
+    done = []
+    if marker is not None:
+        esp.put(TRIAL_MARKER, marker)
+        done.append(TRIAL_MARKER + " (spent)")
+    for rel, want in ((pinned, dtb), (STAGE2, data)):
+        if esp.has(rel) and sha(esp.get(rel)) == sha(want):
+            continue
+        esp.put(rel, want)
+        done.append(rel)
+    if sha(esp.get(STAGE2)) != sha(data) or sha(esp.get(pinned)) != sha(dtb) or \
+            (esp.has(TRIAL_MARKER) and esp.get(TRIAL_MARKER).split(b"\n")[0].strip() == b"armed"):
+        raise Stop("the restored files do not verify: run  rollback configured  again")
+    return name, done
+
+
 def rollback(esp, m, what):
-    esp.open(True, stage2_recovery=(what == "stage2"))
+    esp.open(True, stage2_recovery=(what in ("stage2", "configured")))
     try:
+        if what == "configured" or (what == "stage2" and os.path.isdir(esp.path(CONFIGURED_DIR))):
+            name, done = rollback_configured(esp, what == "configured")
+            state = live_state(esp, m)
+            say("Rolled back to the configured Stage 2 set %s: %s" % (name, ", ".join(done) or "already in place, nothing written"))
+            say("In Linux, before any package update: drop a loader override the trial or promotion left "
+                "(/usr/lib/asahi-boot/m1n1-ctxr.bin) and put %s back as /usr/local/lib/omarchy-k114s/k114s.dtb, "
+                "or the next kernel install rebuilds Stage 2 from them (docs/stage2-b21.md)." % (REPAIR_DIR + "/k114s.dtb"))
+            show(state)
+            return
         if not esp.has(BACKUP_DIR + "/backup.json"):
             raise Stop("the ESP has no %s: nothing to roll back to" % BACKUP_DIR)
         record = json.loads(esp.get(BACKUP_DIR + "/backup.json").decode())

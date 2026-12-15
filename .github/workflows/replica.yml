@@ -56,4 +56,5 @@ jobs:
         run: |
           bash tests/macos/test-no-original-uki.sh
           bash tests/macos/test-promoted-esp.sh
+          bash tests/macos/test-configured-rollback.sh
           bash tests/macos/test-repair-tool-install.sh

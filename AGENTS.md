@@ -21,7 +21,7 @@ in place.
 - Linux replicas: `bash tests/linux/k114s-syntax.sh`, `bash tests/linux/test-r3-guard.sh`,
   `bash tests/linux/test-r3-recovery.sh`, `bash tests/linux/test-r3-release.sh`
 - macOS replicas: `bash tests/macos/test-no-original-uki.sh`, `bash tests/macos/test-promoted-esp.sh`,
-  `bash tests/macos/test-repair-tool-install.sh`
+  `bash tests/macos/test-repair-tool-install.sh`, `bash tests/macos/test-configured-rollback.sh`
 
 ## Safety and publishability boundaries
 
