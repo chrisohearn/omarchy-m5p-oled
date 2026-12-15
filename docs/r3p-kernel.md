@@ -40,8 +40,14 @@ The r3o `.config` plus `olddefconfig`, with exactly four resolved changes: `CONF
 `SPI_APPLE_QSPI=m`, and `DRM_APPLE` / `DRM_APPLE_FABRIC_CORE` exactly `m` (built-in would break the early-boot
 display guard).
 
-The new `k114s-required.config` lines apply to every candidate's validation. Configs from r3o and earlier lack them,
-so `validate-config.py` (and `check-package.sh` re-run on those packages) now fails for them.
+Both the build and package checks pass the kernel release to `validate-config.py --k114s-release`.
+The known r3g through r3o packages retain their original 385 requirements. r3p and unrecognized releases
+use all 388, including both capture privacy settings and NTSYNC. Passing the fragments directly still checks
+every line. To check a saved image, use the release from its module directory, regardless of the active slot.
+
+```sh
+python3 build/validate-config.py --k114s-release "$release" --image "$image" "$config"
+```
 
 ## Offline gates (agent-run, 2026-12-14)
 

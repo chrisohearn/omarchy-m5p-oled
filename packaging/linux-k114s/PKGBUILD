@@ -291,8 +291,7 @@ package() {
       git -C "$_src" diff --quiet HEAD -- ||
       { echo "$_src differs from the pinned $_kcand source" >&2; return 1; }
     grep -Fxq '# CONFIG_APPLE_SOC_SLEEP is not set' "$_out/.config" &&
-      python3 "$repo/build/validate-config.py" "$_out/.config" \
-        "$repo/patches/linux/config/k114s-required.config" "$repo/patches/linux/config/k114s-r3.config" ||
+      python3 "$repo/build/validate-config.py" --k114s-release "$kernel_release" "$_out/.config" ||
       { echo "$_out/.config must satisfy the K114s requirements with Apple SoC sleep disabled" >&2; return 1; }
   fi
   if [[ $_cand == r3h ]]; then
@@ -312,8 +311,7 @@ package() {
       git -C "$_src" diff --quiet HEAD -- &&
       [[ $(<"$_src/localversion.10-pkgrel") == '-17.v272-19-k114s-r3h' ]] &&
       grep -Fxq '# CONFIG_APPLE_SOC_SLEEP is not set' "$_out/.config" &&
-      python3 "$repo/build/validate-config.py" "$_out/.config" \
-        "$repo/patches/linux/config/k114s-required.config" "$repo/patches/linux/config/k114s-r3.config" &&
+      python3 "$repo/build/validate-config.py" --k114s-release "$kernel_release" "$_out/.config" &&
       grep -q 'static bool read_only = true;' "$_src/drivers/spi/spi-apple-qspi.c" &&
       ! grep -q 'apple,k114s' "$_src/drivers/spi/spi-apple-qspi.c" &&
       ! grep -q '0xc8, 0x83, 0x17' "$_src/drivers/spi/spi-apple-qspi-policy.h" &&
@@ -344,8 +342,7 @@ package() {
       git -C "$_src" diff --quiet HEAD -- &&
       [[ $(<"$_src/localversion.10-pkgrel") == '-17.v272-20-k114s-r3i' ]] &&
       grep -Fxq '# CONFIG_APPLE_SOC_SLEEP is not set' "$_out/.config" &&
-      python3 "$repo/build/validate-config.py" "$_out/.config" \
-        "$repo/patches/linux/config/k114s-required.config" "$repo/patches/linux/config/k114s-r3.config" &&
+      python3 "$repo/build/validate-config.py" --k114s-release "$kernel_release" "$_out/.config" &&
       grep -q 'static bool read_only = true;' "$_src/drivers/spi/spi-apple-qspi.c" &&
       ! grep -q 'apple,k114s' "$_src/drivers/spi/spi-apple-qspi.c" &&
       ! grep -q '0xc8, 0x83, 0x17' "$_src/drivers/spi/spi-apple-qspi-policy.h" &&
@@ -374,8 +371,7 @@ package() {
       git -C "$_src" diff --quiet HEAD -- &&
       [[ $(<"$_src/localversion.10-pkgrel") == '-17.v272-21-k114s-r3j' ]] &&
       grep -Fxq '# CONFIG_APPLE_SOC_SLEEP is not set' "$_out/.config" &&
-      python3 "$repo/build/validate-config.py" "$_out/.config" \
-        "$repo/patches/linux/config/k114s-required.config" "$repo/patches/linux/config/k114s-r3.config" &&
+      python3 "$repo/build/validate-config.py" --k114s-release "$kernel_release" "$_out/.config" &&
       grep -q 'static bool read_only = true;' "$_src/drivers/spi/spi-apple-qspi.c" &&
       ! grep -q 'apple,k114s' "$_src/drivers/spi/spi-apple-qspi.c" &&
       ! grep -q '0xc8, 0x83, 0x17' "$_src/drivers/spi/spi-apple-qspi-policy.h" &&
@@ -404,8 +400,7 @@ package() {
       git -C "$_src" diff --quiet HEAD -- &&
       [[ $(<"$_src/localversion.10-pkgrel") == '-17.v272-22-k114s-r3k' ]] &&
       grep -Fxq '# CONFIG_APPLE_SOC_SLEEP is not set' "$_out/.config" &&
-      python3 "$repo/build/validate-config.py" "$_out/.config" \
-        "$repo/patches/linux/config/k114s-required.config" "$repo/patches/linux/config/k114s-r3.config" &&
+      python3 "$repo/build/validate-config.py" --k114s-release "$kernel_release" "$_out/.config" &&
       grep -q 'static bool read_only = true;' "$_src/drivers/spi/spi-apple-qspi.c" &&
       ! grep -q 'apple,k114s' "$_src/drivers/spi/spi-apple-qspi.c" &&
       ! grep -q '0xc8, 0x83, 0x17' "$_src/drivers/spi/spi-apple-qspi-policy.h" &&
@@ -486,8 +481,7 @@ package() {
       git -C "$_src" diff --quiet HEAD -- &&
       [[ $(<"$_src/localversion.10-pkgrel") == "$want_pkgrel" ]] &&
       grep -Fxq '# CONFIG_APPLE_SOC_SLEEP is not set' "$_out/.config" &&
-      python3 "$repo/build/validate-config.py" "$_out/.config" \
-        "$repo/patches/linux/config/k114s-required.config" "$repo/patches/linux/config/k114s-r3.config" &&
+      python3 "$repo/build/validate-config.py" --k114s-release "$kernel_release" "$_out/.config" &&
       grep -q 'static bool read_only = true;' "$_src/drivers/spi/spi-apple-qspi.c" &&
       ! grep -q 'apple,k114s' "$_src/drivers/spi/spi-apple-qspi.c" &&
       ! grep -q '0xc8, 0x83, 0x17' "$_src/drivers/spi/spi-apple-qspi-policy.h" &&

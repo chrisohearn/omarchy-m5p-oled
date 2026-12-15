@@ -15,7 +15,7 @@
 #     (r3f: the Display P3 default and a cap parameter whose default is 0, as upstream's EDR value #2694 wants)
 #   - from r3b.c3, appledrm also has fw27_panel_vrr_min with its default of 24 (vrr 0001)
 #   - from r3b.c4, apple-sep admits the K114s to its T6050 profile (sep 0001, Touch ID)
-#   - r3g/r3h/r3i satisfy both K114s config fragments, keep deep sleep off and supply the K114 macaudio alias
+#   - from r3g, satisfy the release's K114s config, keep deep sleep off and supply the K114 macaudio alias
 # usage: check-package.sh PACKAGE [OTHER-KERNEL-PACKAGE=linux-aurora] [Module.symvers]
 # Run it once per other kernel (linux-aurora, and linux-k114s for an r3b package): each must be installed.
 # The symbol check needs the build's Module.symvers (default under the canonical candidate's build directory); without it only plain depmod -a runs.
@@ -219,8 +219,7 @@ esac
 if [[ $rel == *-k114s-r3g-ARCH || $rel == *-k114s-r3g-pr3461-ARCH || $rel == *-k114s-r3h-ARCH || $rel == *-k114s-r3i-ARCH || $rel == *-k114s-r3j-ARCH || $rel == *-k114s-r3k-ARCH || $rel == *-k114s-r3k-spk-ARCH || $rel == *-k114s-r3l-spk-ARCH || $rel == *-k114s-r3m-spk-ARCH || $rel == *-k114s-r3n-spk-ARCH || $rel == *-k114s-r3o-spk-ARCH || $rel == *-k114s-r3p-spk-ARCH ]]; then
   config="$w/usr/share/$name/config-$rel"
   if grep -Fxq '# CONFIG_APPLE_SOC_SLEEP is not set' "$config" &&
-     python3 "$here/../../build/validate-config.py" --image "$m/vmlinuz" "$config" \
-       "$here/../../patches/linux/config/k114s-required.config" "$here/../../patches/linux/config/k114s-r3.config"; then
+     python3 "$here/../../build/validate-config.py" --k114s-release "$rel" --image "$m/vmlinuz" "$config"; then
     ok "$ver embeds the packaged K114s config with Apple SoC sleep disabled"
   else
     no "$ver config requirements or Apple SoC sleep exclusion"

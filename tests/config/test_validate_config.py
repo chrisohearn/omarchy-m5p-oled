@@ -35,7 +35,7 @@ def run(*argv):
     return code, out.getvalue(), err.getvalue()
 
 
-class Checker(unittest.TestCase):
+class ConfigTestCase(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.TemporaryDirectory()
         self.addCleanup(self.dir.cleanup)
@@ -46,6 +46,8 @@ class Checker(unittest.TestCase):
         path.write_text(text)
         return path
 
+
+class Checker(ConfigTestCase):
     def test_pass_and_module_or_better(self):
         config = self.write('.config', 'CONFIG_A=y\nCONFIG_B=y\nCONFIG_C=m\n# CONFIG_D is not set\n'
                                        'CONFIG_S="-ARCH"\nCONFIG_N=5\n')
@@ -130,6 +132,70 @@ class Checker(unittest.TestCase):
         self.assertEqual(run(config, junk)[0], 2)
         self.assertEqual(run(self.tmp / 'absent', one)[0], 2)
         self.assertEqual(run(self.write('empty', '# nothing\n'), one)[0], 2)
+
+
+class ReleaseRequirements(ConfigTestCase):
+    backup = '7.3.0-17.v272-27-k114s-r3o-spk-ARCH'
+    current = '7.3.0-17.v272-28-k114s-r3p-spk-ARCH'
+    additions = {'CONFIG_CAPTURE_PRIVACY', 'CONFIG_CAPTURE_PRIVACY_DEFAULT_MODE', 'CONFIG_NTSYNC'}
+
+    def check_release(self, release, omit=(), *, image=False):
+        lines = (REQUIRED.read_text() + '\n' + DELTA.read_text()).splitlines()
+        config = self.write('.config', '\n'.join(s for s in lines if s.split('=')[0] not in omit))
+        args = ['--k114s-release', release, '--json', config]
+        if image:
+            kernel = self.tmp / 'Image'
+            kernel.write_bytes(b'IKCFG_ST' + gzip.compress(config.read_bytes()) + b'IKCFG_ED')
+            args.extend(['--image', kernel])
+        code, out, err = run(*args)
+        report = json.loads(out)
+        self.assertEqual(code, 0 if report['pass'] else 1, err)
+        return report['checked'], {f['option'] for f in report['failures']}
+
+    def test_backup_build_and_image(self):
+        for image in (False, True):
+            self.assertEqual(self.check_release(self.backup, self.additions, image=image), (385, set()))
+            self.assertEqual(self.check_release(self.current, image=image), (388, set()))
+
+    def test_older_package_variants(self):
+        for suffix in ('18-k114s-r3g', '18-k114s-r3g-pr3461', '22-k114s-r3k', '23-k114s-r3k-spk'):
+            with self.subTest(suffix=suffix):
+                self.assertEqual(self.check_release(f'7.3.0-17.v272-{suffix}-ARCH', self.additions),
+                                 (385, set()))
+
+    def test_new_requirements_are_individually_mandatory(self):
+        for option in self.additions:
+            with self.subTest(option=option):
+                self.assertEqual(self.check_release(self.current, {option}), (388, {option}))
+
+    def test_current_release_rejects_upstream_privacy_default(self):
+        mode = 'CONFIG_CAPTURE_PRIVACY_DEFAULT_MODE'
+        config = self.write('.config', REQUIRED.read_text().replace(f'{mode}=1', f'{mode}=0')
+                            + '\n' + DELTA.read_text())
+        code, out, _ = run('--k114s-release', self.current, '--json', config)
+        self.assertEqual(code, 1)
+        self.assertEqual([f['option'] for f in json.loads(out)['failures']], [mode])
+
+    def test_common_requirement_still_enforced(self):
+        for release, count in ((self.backup, 385), (self.current, 388)):
+            self.assertEqual(self.check_release(release, {'CONFIG_LOCALVERSION'}),
+                             (count, {'CONFIG_LOCALVERSION'}))
+
+    def test_unrecognized_releases_keep_all_requirements(self):
+        for release in ('7.3.0-17.v272-29-k114s-r3q-spk-ARCH', 'unknown', self.backup + '-new',
+                        self.backup.replace('v272-27', 'v272-28')):
+            with self.subTest(release=release):
+                self.assertEqual(self.check_release(release, self.additions), (388, self.additions))
+
+    def test_explicit_fragments_still_apply_in_full(self):
+        config = self.write('.config', 'CONFIG_LOCALVERSION="-ARCH"\n')
+        code, out, _ = run('--json', config, REQUIRED, DELTA)
+        self.assertEqual(code, 1)
+        self.assertEqual(json.loads(out)['checked'], 388)
+        for args in ((config,), ('--k114s-release', self.backup, config, REQUIRED)):
+            with self.assertRaises(SystemExit) as error:
+                run(*args)
+            self.assertEqual(error.exception.code, 2)
 
 
 class Fragments(unittest.TestCase):
