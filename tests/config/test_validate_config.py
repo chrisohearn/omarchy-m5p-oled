@@ -175,6 +175,10 @@ class Fragments(unittest.TestCase):
         # The release string and module compatibility are requirements, never changes.
         self.assertEqual(required['CONFIG_LOCALVERSION'], '"-ARCH"')
         self.assertEqual(required['CONFIG_MODVERSIONS'], 'n')
+        # Upstream's Kconfig default leaves the capture privacy indicator off; K114s kernels
+        # keep strict mode 1 (#5295, owner's choice 2026-12-14).
+        self.assertEqual(required['CONFIG_CAPTURE_PRIVACY'], 'y')
+        self.assertEqual(required['CONFIG_CAPTURE_PRIVACY_DEFAULT_MODE'], '1')
         for name in ('CONFIG_LOCALVERSION', 'CONFIG_MODVERSIONS', 'CONFIG_HZ', 'CONFIG_PREEMPT',
                      'CONFIG_SECURITY_LOCKDOWN_LSM', 'CONFIG_MODULE_SIG', 'CONFIG_DEBUG_INFO_BTF'):
             self.assertNotIn(name, delta)
