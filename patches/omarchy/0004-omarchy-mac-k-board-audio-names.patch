@@ -49,7 +49,7 @@ the K114 graph is not asahi-audio's. See docs/platform-data.md.
        update-props = {
 --- a/share/wireplumber/wireplumber.conf.d/asahi-audio-no-suspend.conf
 +++ b/share/wireplumber/wireplumber.conf.d/asahi-audio-no-suspend.conf
-@@ -8,7 +8,7 @@
+@@ -18,7 +18,7 @@
  monitor.alsa.rules = [
    {
      matches = [

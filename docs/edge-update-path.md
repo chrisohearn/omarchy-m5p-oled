@@ -3,6 +3,34 @@
 What keeps the K114s boot chain intact through package updates, and how that was tested.
 Written 2026-11-14 for bundle r2.
 
+## December 14, 2026 adoption
+
+Owner-approved after the 2026-12-14 two-provider review (agent-run on the live Mac, `r3o.spk-1` Main):
+
+- **`omarchy-mac 0.2.14-1`** (held; installed by name). Its new `91-omarchy-mac-notch-initramfs.hook` runs
+  `omarchy-mac-boot-update` (re-derives the Limine command line, rebuilds UKIs and redeploys Limine) when it retires
+  `/usr/lib/modprobe.d/asahi-notch.conf`. K114s kernels have no `show_notch` and keep `appledrm` out of the initramfs,
+  so `/etc/pacman.conf` now carries `NoExtract = usr/share/libalpm/hooks/91-omarchy-mac-notch-initramfs.hook` (outside
+  the managed holds block). Patch `0004` applied (offset only) and was refreshed with its base; all 9 patches in place;
+  P9 holds; 0 failed units.
+- **`aurora-audio 4.1.aurora5-1` + `alsa-ucm-conf-aurora 10.aurora5-1`** (held pair, upgraded together). The new
+  universal `aop_audio.conf` is not used on this Mac: the locally owned long-name UCM files
+  (`MacBook Pro Microphones.conf`, `MacBook Pro K114.conf`) take precedence. Speaker gate `v2=1`, self-check
+  (voicing, graph, mic) pass, one speaker sink and one microphone source. Roll back with the `aurora4-1` archives in
+  the pacman cache.
+- **`speakerguardd-v2 1.0.0alpha.2-27`** (signed `alarm-aurora` `testing-20261214.3`, signature checked in an isolated
+  GnuPG home against the archived Aurora key `A33623FB30665BEFAA0FFB6DE35EC749219B20F7`, plus `SHA256SUMS`). It
+  replaces the local Dec 9 build of `-24`; our `patches/speakerguardd-v2/0001` is upstream (`6a64b6c`). Wiring
+  `cbba18ec53f0a442`, raw-PCM rule `hw:AppleK114,1`/`,2`. `aurora-speaker-upgrade` stays at `0.1-17` (`0.1-0.43`
+  sorts lower and its files are byte-identical). The 8 PipeWire holds are unchanged.
+- **Mesa** stays on Edge: `alarm-aurora` testing versions (`202612130948.*`) sort above every future Edge build.
+- **Local fixes:** `sshd.service.d/20-omarchy-tailnet.conf` adds `ExecStartPre=-/usr/bin/timeout 30 /usr/bin/tailscale
+  wait` (tailscaled signals ready ~6 s before the tailnet address exists, so sshd failed to bind twice per boot);
+  `bluetooth.service.d/20-k114s-noplugin.conf` runs `bluetoothd --noplugin=hfp,bap` (BlueZ's own Hands-Free unit took
+  RFCOMM channel 7 from WirePlumber's, and LE Audio needs ISO sockets this kernel lacks; A2DP and the AirPods HFP
+  microphone stay with WirePlumber); the installed `esp-space-guard` now fails closed (the repository version) with a
+  95,000,000-byte minimum in `01-k114s-esp-space.hook`.
+
 ## December 2, 2026 adoption
 
 The held package set can be updated selectively. Each transaction uses the signed

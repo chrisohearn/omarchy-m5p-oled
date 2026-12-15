@@ -473,7 +473,10 @@ if command -v alsaucm >/dev/null && [ -f "$ucm_conf" ]; then
     # card, so the verb file is copied with the K114s card id put in. The verb is the one the packaged jack
     # profile includes; the card file is this repository's.
     mkdir -p "$U/conf.d/macaudio/cs42l84"
-    sed "s/\${CardId}/$card_id/g" "$ucm" > "$U/conf.d/macaudio/cs42l84/HiFi-jack.conf"
+    # Since alsa-ucm-conf-aurora 10.aurora5 the verb tests ControlExists 'Speaker Playback Mux', which a virtual
+    # card cannot answer: take the branch a K114 card (which has that mux) takes.
+    sed -e "s/\${CardId}/$card_id/g" -e 's/^\([[:space:]]*\)Type ControlExists$/\1Type String\n\1String1 "k114"\n\1String2 "k114"/' \
+      -e "/^[[:space:]]*Control \"name='Speaker Playback Mux'\"$/d" "$ucm" > "$U/conf.d/macaudio/cs42l84/HiFi-jack.conf"
     cp "$here/linux/audio/ucm2/macaudio-k114.conf" "$U/conf.virt.d/k114jack.conf"
     devs=$(ALSA_CONFIG_UCM2=$U alsaucm -c k114jack list _devices/HiFi 2>/dev/null | sed -n 's/^ *[0-9]*: //p' | grep -v ' ' || true)
     # The ACP names a UCM node alsa_<output|input>.<card device name>.<verb>__<device>__<sink|source>; the card's
