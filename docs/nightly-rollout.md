@@ -127,7 +127,7 @@ print the unfiltered output, which includes the controller address (see docs/r3-
 2. **Upstream deltas** against what is running:
    - aurora-silicon/linux `main` (the base in the newest `patches/linux/r3*.series` header);
    - aurora-silicon/mesa `aurora-wip` (the installed `mesa-aurora` version names the commit);
-   - aurora-silicon/aura `main`, against the configured loader Aura `1.0.0b18.r20261203-2` with the K114s camera row;
+   - aurora-silicon/aura `main`, against the configured loader Aura `1.0.0b18.r20261203-2`;
    - omacom/omarchy-mac-pkgs, and the omacom/omarchy-pkgs `pkgbuilds/` for the packages we install.
 
    Pick out the changes that touch the T6050, K114/K116, M5, G17 or AGX3 hardware, or code our series uses. If nothing
@@ -142,9 +142,9 @@ print the unfiltered output, which includes the controller address (see docs/r3-
 4. **Mesa** (when relevant). Build `mesa-aurora` and `vulkan-aurora` at the new `aurora-wip`, as the
    `~/k114s-build/build/mesa-*` builds did. `meson test` must show 0 failures.
 5. **Loader** (when Aura has relevant changes and `main` builds as an ESP Stage 2; aura#509 and #511). Build Aura `main`
-   with the K114s camera row (`patches/aura/camera-b15/0001`, re-placed if needed) and the Omarchy logo. Assemble a Stage 2
-   test file with the pinned tree and the configured trailer, and check that the same recipe rebuilds the configured
-   file byte for byte.
+   with the Omarchy logo. Do not apply the old K114s camera-row patch (`patches/aura/camera-b15/0001`): it is obsolete,
+   because Aura b18 and later read the T6050 ISP id from the ADT. Assemble a Stage 2 test file with the pinned tree and
+   the configured trailer, and check that the same recipe rebuilds the configured file byte for byte.
 6. **Kits.** Copy the newest kits in `~/.local/state/k114s-recovery/`:
    - `owner-session-r3l-spk` and `stage-b-20261209-promotion` (latest Stage B promotion/rollback kits alongside `owner-session-r3h` one-shot Backup trial and `owner-session-r3h-promotion` slot move, P9 by atomic rename, postboot comparison) for a kernel. They carry the hardening from the 2026-11-30
      reviews: update locks before any reboot or transaction, exact menu acceptance (only the rebuilt entry's `path:` hash

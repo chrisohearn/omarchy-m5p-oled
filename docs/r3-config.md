@@ -245,7 +245,7 @@ systemctl is-active ufw systemd-oomd
 | `HZ`, preemption model, `NO_HZ_FULL`, cpuidle and thermal governors, the soft lockup detector | Scheduling, power and debugging policy; this delta changes none | The lead's decision |
 | Lockdown, Yama, AppArmor, module signing | Security policy. Note the base's `CONFIG_LSM` string already names `lockdown` and `yama` although neither is built; only `capability,landlock` are active | The lead's decision |
 | `DEBUG_INFO_BTF` (bpftrace, CO-RE tools) | Larger image and longer build | |
-| USB Wi-Fi and DVB/TV adapters, ebtables, ipset, extra `ip_vs` schedulers, NFS server, iSCSI, software RAID, LVM thin/snapshot targets, `ZSWAP`, `LRU_GEN`, `USERFAULTFD`, `NTSYNC`, `FS_ENCRYPTION`, `TLS`, `MPTCP`, `USBIP`, `USB_PRINTER` (CUPS uses libusb) | No consumer on this machine | |
+| USB Wi-Fi and DVB/TV adapters, ebtables, ipset, extra `ip_vs` schedulers, NFS server, iSCSI, software RAID, LVM thin/snapshot targets, `ZSWAP`, `LRU_GEN`, `USERFAULTFD`, `FS_ENCRYPTION`, `TLS`, `MPTCP`, `USBIP`, `USB_PRINTER` (CUPS uses libusb) | No consumer on this machine | |
 | `USB4_NET`, `TYPEC_TBT_ALTMODE`, `HOTPLUG_PCI_PCIE` (PCIe devices behind Thunderbolt) | USB4 is not working on the K114s yet | With the USB4 candidate |
 
 One existing setting the sleep work should know about, unchanged here: `DPM_WATCHDOG=y` with
