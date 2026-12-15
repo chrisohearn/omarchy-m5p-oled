@@ -88,6 +88,14 @@ is rotated into **Backup** (matching Stage 2 `26e16231` / DTB `d7602874`). `mesa
 (`apple,static-voters` `0 1 3`). `~/.local/state/k114s-recovery/owner-session-r3o-spk`, `nightly-20261213-mesa`,
 `owner-session-r3n-spk`, and `stage-b-20261209-promotion` keep the rollback sets.
 
+Promoted Stage B (`2026-12-14`, owner-attended): `linux-k114s-r3b 7.3.0.r3p.spk-1` (`7.3.0-17.v272-28-k114s-r3p-spk-ARCH`,
+`aurora-silicon/linux` `main` `fdd6cec08843` + `patches/linux/r3p-spk.series`, strict capture-privacy mode 1 and
+`NTSYNC=m`; [r3p-kernel.md](r3p-kernel.md)) is **Main**, and proven `r3o.spk` (`linux-k114s 7.3.0.r3o.spk-1`) is
+**Backup**, on Stage 2 `26e16231` / DTB `d7602874`. `omarchy-mac-boot 20261213-1` is installed. The Aura b21 + r3p-tree
+Stage 2 test file is staged (`m1n1/boot-ctxr-b21-r3p-20261214.bin`, [stage2-b21.md](stage2-b21.md)) and must only be
+armed with the owner at the Mac. `~/.local/state/k114s-recovery/owner-session-r3p-spk` and `owner-session-r3o-spk` keep
+the rollback sets.
+
 **Gate for every kernel candidate after r3g.pr3461** (r3h and later): do not trial or promote a candidate unless its
 tree contains aurora-silicon/linux #3458 and #3461, either as carried patches or because its `main` base already has
 them. Without them the AirPods (HFP) microphone is lost. r3h (`docs/r3h-kernel.md`) now carries #3458 and #3461: it
