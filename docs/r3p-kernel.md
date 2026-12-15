@@ -1,4 +1,4 @@
-# r3p.spk kernel candidate (built, not yet trialed, 2026-12-14)
+# r3p.spk kernel (promoted Stage B Main, 2026-12-14)
 
 `r3p.spk` rebases the Stage B K114s kernel series onto Aurora Silicon Linux `main` at
 [`fdd6cec08843`](https://github.com/aurora-silicon/linux/commit/fdd6cec08843210c3d6ad31358c17c5b83c58d7c)
@@ -64,6 +64,27 @@ so `validate-config.py` (and `check-package.sh` re-run on those packages) now fa
 | Config | `70647efb281084696a9e84b502e36999ccbc293c041d0663d95a5abe76f82ef6` |
 | Packaged `t6050-k114s.dtb` | `4a481d025d6abd1845137711a90e07c3d97fce89afc4bea5cfaf90c61ece7745` |
 
+## Live slot layout and boot verification (agent-run, 2026-12-14)
+
+- **Backup one-shot trial (`00:45Z`):** `linux-k114s 7.3.0.r3p.spk-1` staged into Backup (Stage 2 rebuilt by hook 96
+  to the same `26e16231`), armed with `k114s-boot-once arm Omarchy/linux-k114s`. All gates in
+  `owner-session-r3p-spk/postboot-check.sh` passed: `aurora,trial` absent, `speakerguardd-gate` `v2=1`,
+  `speakerguardd-selfcheck verify`, `sgv2.voicing.k114` / `sgv2.mic.k114` defaults, QSPI disabled with no flash child or
+  `nvram` alias, `capture_privacy` `mode=1`, `ntsync` loaded, `eDP-1` 120 Hz, Zink renders with 0 GPU/DRM faults,
+  0 failed system/user units, sshd up with 0 failed starts (the new `tailscale wait`), Tailscale 443 -> `3773`,
+  Bluetooth powered, `wlan0` up, P9.
+- **Promotion (`00:53Z`):** one transaction installed `linux-k114s-r3b 7.3.0.r3p.spk-1` (**Main**), put proven
+  `linux-k114s 7.3.0.r3o.spk-1` back as **Backup**, and installed `omarchy-mac-boot 20261213-1` (Retina Plymouth text,
+  under `allow-coupled-update`). P9's slot pins and `/etc/omarchy-mac-boot/owner-boot-chain` were updated. Stage 2 stays
+  `26e16231` / DTB `d7602874`.
+- **Ordinary Main boot (`00:55Z`):** every gate above passed again. 0 Plymouth coredumps; the owner reported the
+  new password screen looked right. The PMP "refused auxiliary buffer" count and the `apple-sio` probe error
+  (`CONFIG_APPLE_SOC_SLEEP` off) are tracked separately.
+- **Rollback:** `~/.local/state/k114s-recovery/owner-session-r3p-spk` (pre-trial UKIs, `limine.conf`, P9,
+  owner marker, holds, the r3n package and the installed `omarchy-mac-boot 20261206-1` files), with the r3o packages in
+  `owner-session-r3o-spk`.
+
 ## Not yet done
 
-No live trial. Nothing has been installed, staged or booted, and no Stage 2 has been built with this tree.
+The Aura b21 + r3p-tree Stage 2 trial ([stage2-b21.md](stage2-b21.md)) is staged on the ESP but not armed. It waits for an
+attended window.
