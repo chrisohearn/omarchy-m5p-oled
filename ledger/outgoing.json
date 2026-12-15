@@ -656,11 +656,29 @@
       "not_claimed": "J714 / K116 / J716 hardware; legacy v1 speakersafetyd; wired headphone jack on this revision",
       "state": "submitted",
       "read_back": "PR read back: state OPEN, isDraft False, mergeable MERGEABLE, head 506e928f8f022f02611f151ab58ef522d1967726 (2026-12-11; re-checked 2026-12-12 and 2026-12-13, unchanged, verified unchanged in Stage B r3o.spk-1 Main 7.3.0-17.v272-27-k114s-r3o-spk-ARCH); DjDeveloperr posted merge requirements at https://github.com/aurora-silicon/linux/pull/5595#issuecomment-7607831269",
-      "follow_up": "awaiting owner DCO (git commit --amend -s), Tested:/Risk: lines in PR body, and K114s hardware row comment at the new head SHA",
+      "follow_up": "2026-12-14: DCO sign-off added (git commit --amend --no-edit --signoff), new head 83028afdd6ea, tree unchanged 8e54da887466; comment https://github.com/aurora-silicon/linux/pull/5595#issuecomment-7718614591; awaiting re-review",
       "acknowledged": null,
       "maintainer_feedback": [
         "2026-12-11T02:37:58Z DjDeveloperr: commit 506e928f lacks Signed-off-by (DCO); amend with git commit --amend -s and push, add Tested: and Risk: lines to PR body, and post K114s hardware row at the new head (waiting CI runs approved for single-file macaudio.c change)"
       ]
+    },
+    {
+      "id": "linux-apple-sio-t6050-eopnotsupp-2026-12-14",
+      "destination": "aurora-silicon/linux issue #6270",
+      "url": "https://github.com/aurora-silicon/linux/issues/6270",
+      "posted": "2026-12-15T01:15:00Z",
+      "account": "chrisohearn",
+      "kind": "bug report",
+      "result": "apple-sio probe fails with -EOPNOTSUPP on T6050 when CONFIG_APPLE_SOC_SLEEP=n: the commit_stop apple_sleep_coproc_register() error is fatal while the sleep stub always returns -EOPNOTSUPP; suggested treating it like the stop_at_commit path",
+      "tested_revisions": {
+        "kernel": "linux-k114s-r3b 7.3.0.r3p.spk-1 (aurora-silicon/linux main fdd6cec08843 plus patches/linux/r3p-spk.series)"
+      },
+      "not_claimed": "DP/HDMI audio playback impact (untested); a fix",
+      "state": "submitted",
+      "read_back": null,
+      "follow_up": "carry an upstream fix in a later kernel once one lands",
+      "acknowledged": null,
+      "maintainer_feedback": []
     }
   ]
 }
