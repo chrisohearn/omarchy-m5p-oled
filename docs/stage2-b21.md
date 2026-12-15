@@ -1,8 +1,23 @@
 # Stage 2 trial: Aura v1.0.0b21 + the r3p tree (prepared 2026-12-14)
 
-**Status: prepared, not armed.** Nothing on the ESP has changed. The trial must be attended: the trial watchdog does not
-arm on this Mac, so a hang needs a forced power-off. The next power-on then boots the configured Stage 2, because
-Stage 1 spends `aura-try` before it reads the trial file. The owner chose b21 over a tree-only refresh on b18 ("we want the latest").
+**Status: promoted 2026-12-15 (agent-run, owner at the Mac).** The configured Stage 2 is now `c30439d9` (Aura b21
+`8a734aa9` + r3p tree `4a481d02`), and both pinned trees are r3p. The way back is `rollback.sh` in Linux or the macOS
+repair tool (`k114s-repair/configured/` still holds `26e16231` + `d7602874`).
+
+| Boot | Kernel | Result |
+| --- | --- | --- |
+| Trial, Main (02:12Z) | r3p `7.3.0-17.v272-28-k114s-r3p-spk-ARCH` | `B21-CHECK trial main: PASS (0 failed)` |
+| Trial, Backup (02:32Z) | r3o `7.3.0-17.v272-27-k114s-r3o-spk-ARCH` | `B21-CHECK trial backup: PASS (0 failed)` |
+| Promoted, Main (02:52Z) | r3p | `B21-CHECK promoted main: PASS (0 failed)` |
+
+Each check covered: Stage 2 `1.0.0b21`, QSPI disabled with no flash child or nvram alias, the GPU OPP tables populated
+(13 of 14 `operating-points-v2` entries, the first being the off state; `apple,afr-opp` and `apple,cs-opp` 14 of 14),
+zink GL and Vulkan rendering on G17S, the ISP camera node, `speakerguardd-gate v2=1` and `selfcheck verify`, eDP at
+120 Hz, 0 failed units, no Oops/WARNING/BUG, and Tailscale serve. ESP free after promotion: 104,787,968 bytes.
+No trial hung. The offline check's ESP space gate double-counts files already staged, so it reported a false FAIL
+on the second run; the real headroom during promotion was ~99.8 MB.
+
+The owner chose b21 over a tree-only refresh on b18 ("we want the latest").
 The kit is `~/.local/state/k114s-recovery/stage2-b21-20261214/` (README there).
 
 ## Today's configured image (verified 2026-12-14, agent-run)
