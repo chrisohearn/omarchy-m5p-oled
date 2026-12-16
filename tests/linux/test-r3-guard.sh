@@ -200,6 +200,8 @@ printf '[Trigger]\nType = Path\nOperation = Install\nTarget = usr/lib/modules/*/
 printf '[Trigger]\nType = Package\nOperation = Upgrade\nTarget = *\n\n[Action]\nWhen = PostTransaction\nExec = /usr/bin/update-desktop-database\n' > "$r/usr/share/libalpm/hooks/update-desktop-database.hook"
 out=$(guard "$r" audit); ok "audit: known boot hooks are covered" "$?" 0
 ok "audit: a catch-all hook that writes no boot file does not count" "$(echo "$out" | grep -c 'cover every boot-file hook')" 1
+cp "$L/91-omarchy-mac-boot-initramfs.hook" "$r/etc/pacman.d/hooks/" || exit 1
+out=$(guard "$r" audit); ok "audit: the space guard covers the K114s initramfs override" "$?" 0
 printf '[Trigger]\nType = Path\nOperation = Upgrade\nTarget = usr/lib/newthing/*\n\n[Action]\nWhen = PostTransaction\nExec = /usr/bin/limine-update\n' > "$r/etc/pacman.d/hooks/99-new-boot.hook"
 out=$(guard "$r" audit); ok "audit: a boot hook with an unknown trigger is reported" "$?" 1
 ok "audit: it names hook and trigger" "$(echo "$out" | grep -c '99-new-boot.hook: usr/lib/newthing/\*')" 1

@@ -18,9 +18,31 @@ chmod +x "$d/legacy"
 got=$(run "$d/legacy" 2>/dev/null; echo "code=$?")
 ok "a sync without the shared K114s hash is refused" "$got" "code=1"
 h=$L/91-omarchy-mac-boot-initramfs.hook
-ok "the hook keeps every trigger of the original" "$(grep -c '^Target = ' "$h")" 12
+# Pin the package trigger for replica hosts without omarchy-mac-boot.
+trigger() { awk '/^\[Action\]$/ { exit } NF && !/^[[:space:]]*#/' "$1"; }
+expected='[Trigger]
+Type = Path
+Operation = Install
+Operation = Upgrade
+Target = etc/mkinitcpio.conf.d/00-omarchy-hooks.conf
+Target = etc/mkinitcpio.conf.d/omarchy_*.conf
+Target = etc/mkinitcpio.conf.d/90-omarchy-mac.conf
+Target = etc/mkinitcpio.conf.d/91-omarchy-mac-encrypt.conf
+Target = etc/mkinitcpio.conf.d/92-omarchy-mac-cpufreq.conf
+Target = etc/mkinitcpio.conf.d/92-omarchy-mac-hid.conf
+Target = etc/mkinitcpio.conf.d/92-omarchy-mac-kbd-backlight.conf
+Target = etc/mkinitcpio.conf.d/92-omarchy-mac-pmp.conf
+Target = etc/mkinitcpio.conf.d/92-omarchy-mac-display-gate.conf
+Target = etc/mkinitcpio.conf.d/93-omarchy-mac-plymouth.conf
+Target = etc/mkinitcpio.conf.d/94-omarchy-mac-vconsole.conf
+Target = usr/lib/udev/rules.d/90-omarchy-mac-kbd-backlight.rules
+Target = etc/initcpio/install/*
+Target = usr/lib/initcpio/install/*
+Target = usr/lib/omarchy/initcpio/*'
+ok "the hook keeps the omarchy-mac-boot 20261213-1 trigger" "$(trigger "$h")" "$expected"
 ok "the hook runs the K114s action after the transaction" "$(grep -c -x -E 'Exec = /usr/local/lib/omarchy-k114s/k114s-mac-boot-initramfs|When = PostTransaction' "$h")" 2
-if [ -f /usr/share/libalpm/hooks/91-omarchy-mac-boot-initramfs.hook ]; then
-  ok "same triggers as the installed original" "$(diff <(grep '^Target = ' /usr/share/libalpm/hooks/91-omarchy-mac-boot-initramfs.hook) <(grep '^Target = ' "$h"))" ""
+original=/usr/share/libalpm/hooks/${h##*/}
+if [ -f "$original" ]; then
+  ok "same triggers as the installed original" "$(diff <(trigger "$original") <(trigger "$h"))" ""
 fi
 finish "omarchy-mac-boot initramfs override"
