@@ -1,0 +1,113 @@
+#!/bin/bash
+# Hardware-free replica test of linux/bluetooth/: a fake btmgmt, a fake sysfs and a device-tree address
+# made up at run time (no address is written in this file).
+#   usage: test-bt-address.sh [LINUX_DIR]
+set -u
+. "$(dirname "$0")/r3-lib.sh" "${1:-}"
+B=$L/bluetooth
+
+cat > "$BASE/btmgmt" <<'FAKE'
+#!/bin/bash
+# state in $FAKE: addr powered index, appear (info calls before the controller shows), reject, renumber
+[[ $1 == --index ]] || exit 2
+idx=$2; shift 2
+echo "$idx $*" >> "$FAKE/log"
+[[ $idx == $(<"$FAKE/index") ]] || { echo "Invalid Index"; exit 0; }
+case "$1 ${2:-}" in
+  "info ")
+    n=$(<"$FAKE/appear")
+    if (( n > 0 )); then echo $((n - 1)) > "$FAKE/appear"; exit 0; fi
+    p=; [[ $(<"$FAKE/powered") == 1 ]] && p="powered "
+    printf 'hci%s:\tPrimary controller\n\taddr %s version 17 manufacturer 76\n' "$idx" "$(<"$FAKE/addr")"
+    printf '\tsupported settings: powered bondable\n\tcurrent settings: %sbondable le\n' "$p" ;;
+  "power off") echo 0 > "$FAKE/powered" ;;
+  "power on") echo 1 > "$FAKE/powered" ;;
+  "public-addr "*)
+    [[ $(<"$FAKE/powered") == 0 && ! -e $FAKE/reject ]] || { echo "Set Public Address failed"; exit 0; }
+    echo "$2" > "$FAKE/addr"
+    if [[ -e $FAKE/renumber ]]; then echo 1 > "$FAKE/index"; mv "$FAKE/sys/hci$idx" "$FAKE/sys/hci1"; fi ;;
+esac
+FAKE
+chmod +x "$BASE/btmgmt"
+
+mac() { local IFS=:; local a="$*"; echo "${a^^}"; }
+byte() { printf '%02x' "$1"; }
+# random factory address, unicast and universally administered; raw is the device-tree (reversed) order
+rnd=($(od -An -N6 -tx1 /dev/urandom))
+rnd[0]=$(byte $(( 16#${rnd[0]} & 0xfc )))
+rnd[5]=$(byte $(( 16#${rnd[5]} | 1 )))   # never all zero
+factory=$(mac "${rnd[@]}")
+linux_addr=$(mac "$(byte $(( 16#${rnd[0]} | 2 )))" "${rnd[@]:1}")
+
+setup() { # setup BYTE...: a fresh fake machine whose factory address is these six bytes, network order
+  F=$(mktemp -d "$BASE/fake.XXXXXX")
+  local dev=$F/sys/hci0/device i esc=
+  mkdir -p "$dev/of_node" "$F/latch"
+  ln -s ../../drivers/btcentauri_t6050 "$dev/driver"
+  for i in 5 4 3 2 1 0; do esc+="\\x${@:i+1:1}"; done
+  printf "$esc" > "$dev/of_node/local-bd-address"
+  mac "$@" > "$F/addr"; echo 1 > "$F/powered"; echo 0 > "$F/index"; echo 0 > "$F/appear"; : > "$F/log"
+}
+run() { out=$(FAKE=$F SYSFS_BT_ROOT=$F/sys BTMGMT_BIN=$BASE/btmgmt LATCH_DIR=$F/latch UNAME_R=test-kernel WAIT_TIMEOUT_S=3 bash "$B/k114s-bt-address" "$@" 2>&1); rc=$?; }
+calls() { grep -c -- " $1" "$F/log"; }
+latch() { test -e "$F/latch/bt-address-failed-test-kernel"; echo $?; }
+
+setup "${rnd[@]}"; run hci0
+ok "derivation: exit" "$rc" 0
+ok "derivation: locally-administered address, other bytes kept" "$(<"$F/addr")" "$linux_addr"
+ok "powered: off, then public-addr" "$(sed -n -E 's/^0 (power off|public-addr).*/\1/p' "$F/log" | paste -sd,)" "power off,public-addr"
+ok "powered: adapter left powered" "$(<"$F/powered")" 1
+ok "no latch on success" "$(latch)" 1
+: > "$F/log"; run hci0
+ok "already applied: exit" "$rc" 0
+ok "already applied: only reads" "$(grep -c -v ' info$' "$F/log")" 0
+
+setup "${rnd[@]}"; echo 0 > "$F/powered"; run
+ok "discovery without a name, unpowered" "$rc $(<"$F/addr")" "0 $linux_addr"
+ok "unpowered: no power calls" "$(calls power)" 0
+
+setup 00 00 00 00 00 00; run hci0
+ok "zero address: skipped" "$rc $(wc -l < "$F/log" | tr -d ' ')" "0 0"
+setup ff ff ff ff ff ff; run hci0
+ok "broadcast address: skipped" "$rc $(wc -l < "$F/log" | tr -d ' ')" "0 0"
+setup "$(byte $(( 16#${rnd[0]} | 2 )))" "${rnd[@]:1}"; run hci0
+ok "already locally administered: skipped" "$rc $(wc -l < "$F/log" | tr -d ' ')" "0 0"
+
+setup "${rnd[@]}"; mac "${rnd[@]:0:5}" "$(byte $(( 16#${rnd[5]} ^ 2 )))" > "$F/addr"; run hci0
+ok "unexpected current address: left alone" "$rc $(calls public-addr)" "0 0"
+
+setup "${rnd[@]}"; ln -sfn ../../drivers/btusb "$F/sys/hci0/device/driver"; run hci0
+ok "another driver: skipped" "$rc $(wc -l < "$F/log" | tr -d ' ')" "0 0"
+
+setup "${rnd[@]}"; echo 2 > "$F/appear"; run hci0
+ok "delayed appearance: waited, then set" "$rc $(<"$F/addr")" "0 $linux_addr"
+
+setup "${rnd[@]}"; : > "$F/renumber"; run hci0
+ok "index changes after public-addr: rediscovered" "$rc $(latch)" "0 1"
+
+setup "${rnd[@]}"; : > "$F/reject"; run hci0
+ok "read-back failure: exit" "$rc" 1
+ok "read-back failure: per-kernel latch" "$(latch)" 0
+ok "read-back failure: factory address and power kept" "$(<"$F/addr") $(<"$F/powered")" "$factory 1"
+
+# the shipped files agree with each other
+ok "helper parses" "$(bash -n "$B/k114s-bt-address" 2>&1)" ""
+ok "installer parses" "$(bash -n "$B/k114s-bluetooth-install" 2>&1)" ""
+ok "rule starts the unit" "$(grep -c 'SYSTEMD_WANTS}+="k114s-bt-address@%k.service"' "$B/71-k114s-bt-address.rules")" 1
+ok "unit is ordered before bluetoothd and latched per kernel" "$(grep -c -x -e 'Before=bluetooth.service' -e 'ConditionPathExists=!/var/lib/omarchy-k114s/bt-address-failed-%v' "$B/k114s-bt-address@.service")" 2
+
+# install, refresh and undo on a throwaway root
+R=$BASE/root; printf 'apple,k114s\0' > "$BASE/compatible"
+dropin=$R/etc/systemd/system/bluetooth.service.d/20-k114s-noplugin.conf
+inst() { out=$(K114S_ROOT=$R K114S_DT_COMPATIBLE=$BASE/compatible bash "$B/k114s-bluetooth-install" "$@" 2>&1); rc=$?; }
+inst; inst
+ok "install twice: exit" "$rc" 0
+ok "install: helper executable" "$(test -x "$(lib "$R")/k114s-bt-address"; echo $?)" 0
+ok "install: rule, unit, drop-in" "$(cd "$R/etc" && ls udev/rules.d/71-k114s-bt-address.rules systemd/system/k114s-bt-address@.service systemd/system/bluetooth.service.d/20-k114s-noplugin.conf | wc -l | tr -d ' ')" 3
+inst --undo
+ok "undo: nothing left" "$rc $(find "$R" -type f | wc -l | tr -d ' ')" "0 0"
+echo "a local drop-in" > "$dropin"; inst; inst; inst --undo
+ok "undo restores a replaced local drop-in" "$(<"$dropin")" "a local drop-in"
+printf 'apple,j714s\0' > "$BASE/compatible"; inst
+ok "refused on another Mac" "$rc" 1
+finish "bluetooth address"

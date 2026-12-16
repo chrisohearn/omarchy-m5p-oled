@@ -1,0 +1,83 @@
+#!/bin/bash
+# K114s (omarchy-m5p-oled): give Linux its own Bluetooth public address. macOS and Linux share the
+# factory address, so iCloud MagicPairing on the macOS side overwrites Linux's AirPods link key.
+# The address is the factory one with the locally-administered bit set, derived at run time from the
+# device tree; nothing is stored. Run by k114s-bt-address@.service, before bluetoothd.
+#     k114s-bt-address [hciN]      without a name, the btcentauri_t6050 controller is looked up
+# If the kernel does not take the address, the factory one stays, and a latch file for this kernel
+# release stops further attempts until the next kernel.
+# The variables below are for tests.
+set -u
+SYSFS_BT_ROOT=${SYSFS_BT_ROOT:-/sys/class/bluetooth}
+BTMGMT_BIN=${BTMGMT_BIN:-btmgmt}
+LATCH_DIR=${LATCH_DIR:-/var/lib/omarchy-k114s}
+UNAME_R=${UNAME_R:-$(uname -r)}
+WAIT_TIMEOUT_S=${WAIT_TIMEOUT_S:-15}
+DRIVER=btcentauri_t6050
+
+say() { echo "k114s-bt-address: $*"; }
+is_ours() { [[ $(basename -- "$(readlink -- "$SYSFS_BT_ROOT/$1/device/driver" 2>/dev/null)" 2>/dev/null) == "$DRIVER" ]]; }
+discover() {
+  local d
+  for d in "$SYSFS_BT_ROOT"/hci*; do
+    [[ ${d##*/} =~ ^hci[0-9]+$ ]] && is_ours "${d##*/}" && { echo "${d##*/}"; return 0; }
+  done
+  return 1
+}
+# btmgmt waits for ever on a terminal or a wedged controller
+mgmt() { timeout 5 "$BTMGMT_BIN" --index "${hci#hci}" "$@" </dev/null 2>&1; }
+read_info() {
+  info=$(mgmt info)
+  current=$(sed -n -E 's/^[[:space:]]*addr ([0-9A-Fa-f:]{17}) .*/\1/p' <<<"$info" | head -n 1)
+  current=${current^^}
+  [[ -n $current ]]
+}
+
+hci=${1:-$(discover)} || { say "no $DRIVER controller; nothing to do"; exit 0; }
+is_ours "$hci" || { say "$hci is not a $DRIVER controller; nothing to do"; exit 0; }
+
+# local-bd-address is least significant byte first
+read -r -a raw <<<"$(od -An -v -tx1 "$SYSFS_BT_ROOT/$hci/device/of_node/local-bd-address" 2>/dev/null | tr '\n' ' ')"
+(( ${#raw[@]} == 6 )) || { say "no 6-byte local-bd-address in the device tree; nothing to do"; exit 0; }
+joined=${raw[*]}
+case ${joined// /} in 000000000000 | ffffffffffff) say "the device tree address is blank; nothing to do"; exit 0 ;; esac
+join() { local IFS=:; local a="$*"; echo "${a^^}"; }
+factory=$(join "${raw[5]}" "${raw[4]}" "${raw[3]}" "${raw[2]}" "${raw[1]}" "${raw[0]}")
+top=$(printf '%02x' $(( (16#${raw[5]} & 0xfc) | 0x02 )))
+target=$(join "$top" "${raw[4]}" "${raw[3]}" "${raw[2]}" "${raw[1]}" "${raw[0]}")
+[[ $target != "$factory" ]] || { say "the factory address is already locally administered; nothing to do"; exit 0; }
+
+# udev announces the controller before the kernel has finished setting it up
+end=$(( SECONDS + WAIT_TIMEOUT_S ))
+until read_info; do
+  (( SECONDS < end )) || { say "$hci did not appear within ${WAIT_TIMEOUT_S} s"; exit 1; }
+  sleep 0.5
+done
+[[ $current != "$target" ]] || { say "$hci already uses the Linux address"; exit 0; }
+[[ $current == "$factory" ]] || { say "$hci uses an address that is neither the factory nor the Linux one; left alone"; exit 0; }
+
+was_powered=0
+if grep -E '^[[:space:]]*current settings:' <<<"$info" | grep -qw powered; then
+  was_powered=1
+  mgmt power off >/dev/null
+fi
+mgmt public-addr "$target" >/dev/null
+
+# the controller can leave and come back, possibly under another index
+done_=0
+end=$(( SECONDS + (WAIT_TIMEOUT_S < 10 ? WAIT_TIMEOUT_S : 10) ))
+while :; do
+  hci=$(discover || echo "$hci")
+  if read_info && [[ $current == "$target" ]]; then done_=1; break; fi
+  (( SECONDS < end )) || break
+  sleep 0.5
+done
+# bluetoothd may already be running (a late probe): do not leave its adapter off
+(( ! was_powered )) || mgmt power on >/dev/null
+if (( done_ )); then
+  say "$hci now uses the Linux address"
+  exit 0
+fi
+mkdir -p -- "$LATCH_DIR" && : > "$LATCH_DIR/bt-address-failed-$UNAME_R"
+say "error: the address did not read back; not trying again on kernel $UNAME_R (remove $LATCH_DIR/bt-address-failed-$UNAME_R to retry)" >&2
+exit 1

@@ -15,6 +15,15 @@ echo "== K114s Bluetooth check, $(date -u +%Y-%m-%dT%H:%M:%SZ), kernel $(uname -
 case $(uname -r) in *k114s-r3[ab]-ARCH) ok "r3a or r3b kernel" ;; *) bad "not an r3a or r3b kernel: RFCOMM is only in those" ;; esac
 drv=$(basename "$(readlink /sys/class/bluetooth/hci0/device/driver 2>/dev/null)" 2>/dev/null)
 [ "$drv" = btcentauri_t6050 ] && ok "hci0 bound to btcentauri_t6050" || bad "hci0 driver is '${drv:-none}'"
+# Linux's own address (linux/bluetooth/): the factory one with the locally-administered bit set
+read -r -a raw <<<"$(od -An -v -tx1 /sys/class/bluetooth/hci0/device/of_node/local-bd-address 2>/dev/null)"
+if (( ${#raw[@]} == 6 )) && have btmgmt; then
+  want=$(printf '%02x:%s:%s:%s:%s:%s' $(( (16#${raw[5]} & 0xfc) | 0x02 )) "${raw[4]}" "${raw[3]}" "${raw[2]}" "${raw[1]}" "${raw[0]}")
+  got=$(timeout 5 btmgmt --index 0 info </dev/null 2>&1 | sed -n -E 's/^[[:space:]]*addr ([0-9A-Fa-f:]{17}) .*/\1/p' | head -n 1)
+  if [ -z "$got" ]; then info "btmgmt gave no address for hci0"
+  elif [ "${got,,}" = "${want,,}" ]; then ok "hci0 uses the separate, locally-administered Linux address"
+  else bad "hci0 does not use the Linux address (sudo bash linux/bluetooth/k114s-bluetooth-install, then reboot)"; fi
+else info "Linux address not checked (no local-bd-address in the device tree, or no btmgmt)"; fi
 grep -q '^rfcomm ' /proc/modules && ok "rfcomm loaded" || info "rfcomm not loaded yet (bluetoothd autoloads it through the bt-proto-3 alias)"
 if have journalctl && journalctl -b -u bluetooth --no-pager -n 1 >/dev/null 2>&1; then
   if journalctl -b -u bluetooth --no-pager 2>/dev/null | grep -qi 'RFCOMM server failed\|Protocol not supported'; then

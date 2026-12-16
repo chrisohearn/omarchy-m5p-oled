@@ -36,6 +36,7 @@ jobs:
           bash tests/linux/test-r3-guard.sh
           bash tests/linux/test-r3-recovery.sh
           bash tests/linux/test-r3-release.sh
+          bash tests/linux/test-bt-address.sh
           bash tests/test-platform-data.sh
           bash tests/test-audio-speaker-names.sh
           bash tests/hardware/test-platform-data-check.sh
