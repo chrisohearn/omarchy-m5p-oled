@@ -1,0 +1,67 @@
+#!/usr/bin/bash
+set -euo pipefail
+umask 077
+
+incoming=${1:-/boot/efi/vendorfw/firmware.tar}
+archive=${2:-/var/lib/omarchy/k114s-firmware.tar}
+dest=${3:-/lib/firmware}
+stamp=${4:-/var/lib/omarchy/vendor-firmware.stamp}
+changed=${5:-/run/omarchy-vendor-firmware.changed}
+pending=${K114S_FIRMWARE_PENDING:-/var/lib/omarchy/mac-boot/firmware-pending}
+
+can_touch_changed() {
+    [[ -n "$changed" && "$changed" != /dev/null && ! -c "$changed" && ! -b "$changed" ]]
+}
+
+ensure_dir() {
+    [[ -d "$1" ]] || install -d -m 0755 "$1"
+}
+
+if can_touch_changed; then
+    rm -f -- "$changed"
+fi
+
+if [[ -e "$pending" ]]; then
+    printf 'K114s vendor-firmware: %s is present; firmware update was deferred.\n' "$pending" >&2
+fi
+
+if [[ -f "$incoming" ]]; then
+    if [[ "$incoming" == /boot/efi/* && -z "${K114S_NO_MOUNTCHECK:-}" ]] && ! mountpoint -q /boot/efi; then
+        printf 'K114s vendor-firmware: /boot/efi is not mounted; leaving %s untouched.\n' "$incoming" >&2
+        exit 1
+    fi
+    if ! cmp -s -- "$incoming" "$archive"; then
+        ensure_dir "$(dirname "$archive")"
+        ensure_dir "$(dirname "$stamp")"
+        tmp=$(mktemp -- "$archive.XXXXXX")
+        trap 'rm -f -- "$tmp"' EXIT
+        cp -p -- "$incoming" "$tmp"
+        cmp -s -- "$incoming" "$tmp"
+        tar -tf "$tmp" >/dev/null
+        sync "$tmp"
+        rm -f -- "$stamp"
+        mv -fT -- "$tmp" "$archive"
+        sync -f "$(dirname "$archive")"
+    fi
+fi
+
+if [[ -f "$archive" ]] && [[ ! -f "$stamp" || "$archive" -nt "$stamp" ]]; then
+    ensure_dir "$dest"
+    ensure_dir "$(dirname "$stamp")"
+    (umask 022 && tar -xpf "$archive" -C "$dest")
+    tar --compare -f "$archive" -C "$dest" >/dev/null 2>&1
+    touch -r "$archive" "$stamp"
+    sync -f "$dest"
+    if can_touch_changed; then
+        ensure_dir "$(dirname "$changed")"
+        : >"$changed"
+    fi
+    echo 'Vendor firmware extracted from the Linux archive.'
+else
+    echo 'Vendor firmware unchanged.'
+fi
+
+if [[ -f "$incoming" && -f "$archive" ]] && cmp -s -- "$incoming" "$archive" && [[ -f "$stamp" && ! "$archive" -nt "$stamp" ]]; then
+    rm -f -- "$incoming"
+    sync -f "$(dirname "$incoming")"
+fi

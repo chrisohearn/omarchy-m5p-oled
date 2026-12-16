@@ -141,3 +141,9 @@ write. Nothing here needs a reboot, but a bad write to the ESP could cost a forc
 - A hazard the guard does not count: `asahi-fwupdate` rebuilds `vendorfw/` on the ESP with the old copy still in place (peak +110 MB). No pacman hook or
   systemd unit under `/usr/share/libalpm/hooks`, `/etc/pacman.d/hooks`, `/usr/lib/systemd/system` or `/etc/systemd/system` runs it (agent-run grep); it is run by hand or by a
   boot script, which was not found.
+
+## 6. 2026-12-16 update: offloaded `firmware.tar` auto-offload hooks and backup pruning
+
+- **Offloaded firmware archive (`linux/vendor-firmware`, `linux/30-k114s-archive.conf`)**: `vendorfw/firmware.tar` (~56.5 MB) is archived to `/var/lib/omarchy/k114s-firmware.tar` on the Linux root filesystem, extracted to `/lib/firmware`, and removed from `/boot/efi/vendorfw/` (`vendorfw/firmware.cpio`, `vendorfw/manifest.txt`, and `asahi/` remain untouched for early boot and recovery).
+- **Auto-offload pacman hooks (`linux/00-k114s-vendor-firmware.hook`, `linux/02-k114s-vendor-firmware.hook`)**: upgrading `aurora-fwextract` runs `asahi-fwupdate`, which writes `vendorfw/firmware.tar` back onto `/boot/efi`. The `00-` (`PreTransaction`, before the `01-` space guards) and `02-` (`PostTransaction`, before `90-`/`91-` boot-image rebuilds) hooks run `/usr/local/lib/omarchy-k114s/vendor-firmware` so any regenerated `firmware.tar` is archived, extracted, and cleared off the ESP automatically.
+- **Historical Stage 2 backup pruning**: the ten ad-hoc `k114s-repair/boot-ctxr-before-*.bin` files from Nov 22–Dec 2 (~45 MB total) were archived off-ESP with verified checksums and removed from `/boot/efi/k114s-repair/`, raising ESP free space from ~132 MB to ~177 MB (leaving `configured/`, `known-good/`, `backup-before-r1/`, `promotion/`, and `k114s.dtb` intact).

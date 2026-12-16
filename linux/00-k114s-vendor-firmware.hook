@@ -1,0 +1,13 @@
+# K114s (omarchy-m5p-oled): offload vendorfw/firmware.tar off the ESP before space guards run.
+# Installed into /etc/pacman.d/hooks/. See /usr/local/lib/omarchy-k114s/vendor-firmware.
+[Trigger]
+Type = Package
+Operation = Install
+Operation = Upgrade
+Operation = Remove
+Target = *
+
+[Action]
+Description = K114s: checking for vendor firmware archive on the EFI partition...
+When = PreTransaction
+Exec = /usr/local/lib/omarchy-k114s/vendor-firmware
