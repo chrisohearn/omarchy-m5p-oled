@@ -1,0 +1,2 @@
+# K114s (omarchy-m5p-oled): set Linux's own Bluetooth address when the built-in controller appears.
+ACTION=="add", SUBSYSTEM=="bluetooth", KERNEL=="hci[0-9]*", DRIVERS=="btcentauri_t6050", TAG+="systemd", ENV{SYSTEMD_WANTS}+="k114s-bt-address@%k.service"

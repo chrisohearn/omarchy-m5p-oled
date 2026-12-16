@@ -2,6 +2,36 @@
 
 Parity target: Asahi M1/M2 Bluetooth audio (A2DP and HFP through bluez and PipeWire).
 
+## Separate Linux Bluetooth address (`linux/bluetooth/`)
+
+macOS and Linux share the controller's factory address. A headset keeps one link key per address, so iCloud
+MagicPairing on the macOS side overwrites the AirPods key that Linux made. Linux therefore uses its own address:
+the factory one with the locally-administered bit set, derived at boot from the device tree and stored nowhere.
+
+    sudo bash linux/bluetooth/k114s-bluetooth-install          # takes effect when the controller next appears (next boot)
+    sudo bash linux/bluetooth/k114s-bluetooth-install --undo   # factory address again from the next boot
+
+A udev rule starts `k114s-bt-address@hciN.service` before `bluetoothd`; it sets the address with
+`btmgmt public-addr` and reads it back. If the read-back fails, the factory address stays in use and
+`/var/lib/omarchy-k114s/bt-address-failed-<kernel release>` stops further attempts on that kernel (delete it to
+retry). After the first change, devices paired under the factory address have to be paired again.
+
+The installer also installs `bluetooth.service.d/20-k114s-noplugin.conf` (`bluetoothd --noplugin=hfp,bap`: BlueZ's
+own Hands-Free plugin takes the RFCOMM channel WirePlumber registers, and this kernel has no ISO sockets for LE
+Audio). `--undo` removes that drop-in too, or restores the file it replaced.
+
+`bash tests/hardware/k114s-bluetooth-check.sh` checks the address (read-only). The installer and helper are tested
+without hardware by `bash tests/linux/test-bt-address.sh` (replica); the `btmgmt public-addr` step itself was
+verified on this Mac (agent-run).
+
+## Which microphone to use with AirPods
+
+- Preferred: the Pods 64 kHz microphone source, `pods_input.a3063`.
+- Fallback: keep the AirPods on A2DP and use the built-in MacBook microphone, with
+  `wpctl settings --save bluetooth.autoswitch-to-headset-profile false`.
+
+This replaces the autoswitch setup adopted on 2026-11-30, described below.
+
 ## HFP microphone verified on 2026-11-30
 
 On the [r3g.pr3461 Backup boot](r3g-pr3461-kernel.md), the AirPods Pro

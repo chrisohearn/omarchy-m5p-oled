@@ -1,0 +1,50 @@
+#!/bin/bash
+# K114s (omarchy-m5p-oled): install Linux's separate Bluetooth address and the bluetoothd plugin drop-in.
+#     sudo bash linux/bluetooth/k114s-bluetooth-install          install, or refresh after a pull
+#     sudo bash linux/bluetooth/k114s-bluetooth-install --undo   remove, and restore what was replaced
+# It starts and restarts no service: the address is set when the controller next appears (next boot).
+# After --undo the factory address returns at the next boot. Replaced files are kept as *.k114s-orig.
+# K114S_ROOT=DIR works on a directory tree instead of /, for tests; nothing is reloaded then.
+set -euo pipefail
+ROOT=${K114S_ROOT:-}
+HERE=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+die() { echo "k114s-bluetooth-install: $*" >&2; exit 1; }
+say() { echo "k114s-bluetooth-install: $*"; }
+
+# source|destination|mode
+files() {
+  cat <<LIST
+k114s-bt-address|/usr/local/lib/omarchy-k114s/k114s-bt-address|0755
+71-k114s-bt-address.rules|/etc/udev/rules.d/71-k114s-bt-address.rules|0644
+k114s-bt-address@.service|/etc/systemd/system/k114s-bt-address@.service|0644
+20-k114s-noplugin.conf|/etc/systemd/system/bluetooth.service.d/20-k114s-noplugin.conf|0644
+LIST
+}
+
+[[ $# -le 1 && ( ${1:-} == "" || ${1:-} == --undo ) ]] || die "usage: k114s-bluetooth-install [--undo]"
+[[ $(id -u) == 0 || -n $ROOT ]] || die "run with sudo"
+
+if [[ ${1:-} == --undo ]]; then
+  while IFS='|' read -r src dst mode; do
+    f=$ROOT$dst
+    if [[ -e $f.k114s-orig ]]; then mv -f -- "$f.k114s-orig" "$f"; else rm -f -- "$f"; fi
+  done < <(files)
+  rm -f -- "$ROOT"/var/lib/omarchy-k114s/bt-address-failed-*
+  said="removed"
+else
+  grep -zFxq 'apple,k114s' "${K114S_DT_COMPATIBLE:-/sys/firmware/devicetree/base/compatible}" || die "this is not an apple,k114s Mac"
+  while IFS='|' read -r src dst mode; do
+    f=$ROOT$dst
+    # the drop-in was first written by hand: keep a copy only of a file that differs, and only the first
+    if [[ -e $f && ! -e $f.k114s-orig ]] && ! cmp -s "$HERE/$src" "$f"; then
+      grep -q K114s "$f" || cp -p -- "$f" "$f.k114s-orig"
+    fi
+    install -D -m "$mode" -- "$HERE/$src" "$f"
+  done < <(files)
+  said="installed"
+fi
+if [[ -z $ROOT ]]; then
+  udevadm control --reload
+  systemctl daemon-reload
+fi
+say "$said"

@@ -1,0 +1,9 @@
+[Unit]
+Description=Set separate Linux Bluetooth address on K114s (%i)
+Before=bluetooth.service
+ConditionPathExists=!/var/lib/omarchy-k114s/bt-address-failed-%v
+
+[Service]
+Type=oneshot
+TimeoutStartSec=30
+ExecStart=/usr/local/lib/omarchy-k114s/k114s-bt-address %i
