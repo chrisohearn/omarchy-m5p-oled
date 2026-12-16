@@ -519,10 +519,13 @@ def tar_files(data):
 
 def live_state(esp, m):
     state = {"device": esp.device, "files": {}}
+    tar_optional = any(esp.has(path) for path in (REPAIR_UKI,) + PROMOTED_UKIS) or os.path.isdir(esp.path(CONFIGURED_DIR))
     for rel in (UKI, STAGE2, LIMINE, "m1n1/boot.bin") + VENDORFW:
         if not esp.has(rel):
             if rel == UKI and any(esp.has(path) for path in (REPAIR_UKI,) + PROMOTED_UKIS):
                 continue   # removed on purpose to make room (docs/r3-integration.md); not an error
+            if rel == VENDORFW[1] and tar_optional:
+                continue   # offloaded to Linux root (/var/lib/omarchy/k114s-firmware.tar); not an error
             raise Stop("the ESP has no " + rel)
         state["files"][rel] = sha(esp.get(rel))
     if UKI in state["files"]:
@@ -538,10 +541,17 @@ def live_state(esp, m):
     state["stage2"] = stage2_state(esp.get(STAGE2), m, esp)
     state["known_loaders_json"] = known_sets(m, esp)[2]
     state["boot_bin"] = "image combined" if state["files"]["m1n1/boot.bin"] == m["stage2_sha256"]["image-combined"] else "other"
-    names = [n for n, _ in tar_files(esp.get(VENDORFW[1]))]
-    state["vendorfw_files"] = len(names)
-    state["vendorfw_has_tpmtfw"] = TPMTFW in names
-    state["vendorfw_has_ftab"] = FTAB in names
+    if VENDORFW[1] in state["files"]:
+        names = [n for n, _ in tar_files(esp.get(VENDORFW[1]))]
+        state["vendorfw_tar_present"] = True
+        state["vendorfw_files"] = len(names)
+        state["vendorfw_has_tpmtfw"] = TPMTFW in names
+        state["vendorfw_has_ftab"] = FTAB in names
+    else:
+        state["vendorfw_tar_present"] = False
+        state["vendorfw_files"] = None
+        state["vendorfw_has_tpmtfw"] = None
+        state["vendorfw_has_ftab"] = None
     state["new_uki_present"] = any(esp.has(p) for p in (REPAIR_UKI,) + OLD_REPAIR_UKIS)
     state["repair_variant"] = repair_variant(esp, m)
     limine = esp.get(LIMINE).decode("utf-8")
@@ -626,9 +636,12 @@ def show(state):
         say("  installed kernel UKI:  %s (%s)" % (state["kernel"], state["uki_uname"]))
     say("  Stage 2 (boot-ctxr):   %s" % state["stage2"])
     say("  known-loaders.json:    %s" % state["known_loaders_json"])
-    say("  vendor firmware:       %d files; trackpad firmware %s; N1 firmware %s" % (
-        state["vendorfw_files"], "present" if state["vendorfw_has_tpmtfw"] else "MISSING",
-        "present" if state["vendorfw_has_ftab"] else "absent"))
+    if state.get("vendorfw_tar_present", True):
+        say("  vendor firmware:       %d files; trackpad firmware %s; N1 firmware %s" % (
+            state["vendorfw_files"], "present" if state["vendorfw_has_tpmtfw"] else "MISSING",
+            "present" if state["vendorfw_has_ftab"] else "absent"))
+    else:
+        say("  vendor firmware:       offloaded to Linux root (absent from ESP; firmware.cpio and manifest.txt present)")
     say("  repair UKI on ESP:     %s; Limine repair entry: %s" % (
         state["repair_variant"] or ("other" if state["new_uki_present"] else "no"),
         "yes" if state["limine_has_repair_entry"] else "no"))
@@ -758,6 +771,8 @@ def plan(esp, m, stage2_choice, variant, work):
         raise Stop("the installed UKI does not carry the original v272-4 kernel image; not touching it")
     if state["limine_has_repair_entry"] or state["new_uki_present"] or esp.has(APPLIED):
         raise Stop("a K114s repair is already applied; use status, kernel or rollback")
+    if not state.get("vendorfw_tar_present", True):
+        raise Stop("the ESP has no " + VENDORFW[1])
     if not state["vendorfw_has_tpmtfw"]:
         raise Stop("the ESP's vendor firmware has no %s (the trackpad firmware); not continuing" % TPMTFW)
     if state["stage2"] == "unknown" and stage2_choice != "keep":
@@ -822,6 +837,8 @@ def show_space(summary):
 def save_live_copy(esp, work, state):
     """Keep the boot files as they are now on this Mac, off the ESP, and check each copy."""
     for rel in (UKI, STAGE2, LIMINE, "m1n1/boot.bin") + VENDORFW:
+        if rel not in state["files"]:
+            continue
         target = os.path.join(work, "live", rel)
         os.makedirs(os.path.dirname(target), exist_ok=True)
         shutil.copyfile(esp.path(rel), target)

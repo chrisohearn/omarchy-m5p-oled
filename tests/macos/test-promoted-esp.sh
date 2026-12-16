@@ -1019,6 +1019,29 @@ out=$($R restore-repair --esp-dir "$E" 2>&1)
 ok "restore-repair with a bundle image the r1a record does not name says to rerun kernel <variant>, writing nothing" \
   "$(grep -c "is not the repair image the ESP's record names.*If a  kernel <variant>  swap was interrupted, run it again instead" <<< "$out") $(sum "$E")" "1 $before"
 
+# --- promoted ESP with offloaded vendorfw/firmware.tar (absent from ESP, firmware.cpio + manifest.txt kept) ------------
+mkesp window
+rm -- "$E/vendorfw/firmware.tar" </dev/null
+before=$(sum "$E")
+out=$($R status --esp-dir "$E" 2>&1)
+ok "offloaded tar on promoted ESP: status succeeds" "$?" 0
+has "offloaded tar on promoted ESP: reports offloaded status" "$out" "offloaded to Linux root"
+ok "offloaded tar on promoted ESP: status writes nothing" "$(sum "$E")" "$before"
+out=$($R stage2 r1 --esp-dir "$E" 2>&1)
+ok "offloaded tar on promoted ESP: stage2 succeeds" "$? $(grep -c 'STOPPED' <<< "$out")" "0 0"
+out=$($R default k114s --esp-dir "$E" 2>&1)
+ok "offloaded tar on promoted ESP: default k114s succeeds" "$? $(grep -c 'STOPPED' <<< "$out")" "0 0"
+mkesp window
+rm -- "$E/vendorfw/firmware.tar" "$E/vendorfw/firmware.cpio" </dev/null
+out=$($R status --esp-dir "$E" 2>&1)
+ok "missing firmware.cpio on promoted ESP still stops" "$? $(grep -c 'the ESP has no vendorfw/firmware.cpio' <<< "$out")" "1 1"
+# Pre-promotion original ESP without repair/promoted/configured markers still requires firmware.tar (matches test-macos-tool E7).
+mkesp before
+rm -- "$E/vendorfw/firmware.tar" "$E/EFI/Linux/omarchy_linux-k114s.efi" "$E/EFI/Linux/omarchy_linux-aurora-k114s.efi" </dev/null
+printf 'original kernel stand-in' > "$E/EFI/Linux/omarchy_linux-aurora.efi"
+out=$($R status --esp-dir "$E" 2>&1)
+ok "pre-promotion ESP missing firmware.tar still stops" "$? $(grep -c 'the ESP has no vendorfw/firmware.tar' <<< "$out")" "1 1"
+
 # --- the tool the Mac has before this change (911d43e9, commit 364598e) does not find the promoted ESP ----------------
 if O=$(git -C "$H" show 364598e:macos/tools/k114s_repair.py 2>/dev/null); then
   mkesp after; printf '%s\n' "$O" > "$B/tools/k114s_repair.py"; before=$(sum "$E")
