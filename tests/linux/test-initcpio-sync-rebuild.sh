@@ -153,7 +153,9 @@ ok "mac-boot-only update: a healthy retry rebuilds and records both kernels" "$r
 run k114s; rc=$?
 ok "settings hook also skips after the mac-boot hook records the inputs" "$rc:$(log)" "0:"
 
-for input in etc/initcpio/install/custom usr/lib/initcpio/install/custom \
+for input in etc/mkinitcpio.conf.d/00-omarchy-hooks.conf etc/mkinitcpio.conf.d/omarchy_compression.conf \
+  etc/mkinitcpio.conf.d/92-omarchy-mac-cpufreq.conf \
+  etc/initcpio/install/custom usr/lib/initcpio/install/custom \
   usr/lib/omarchy/initcpio/support/.defaults usr/lib/udev/rules.d/90-omarchy-mac-kbd-backlight.rules; do
   mkdir -p "$(dirname "$root/$input")"
   printf 'new input\n' > "$root/$input"

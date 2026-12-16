@@ -30,6 +30,8 @@ jobs:
           python3 -I tests/config/test_validate_config.py
           bash tests/linux/test-factory-reset-gate.sh
           bash tests/linux/test-omarchy-patches.sh linux
+          bash tests/linux/test-mac-boot-initramfs.sh
+          bash tests/linux/test-initcpio-sync-rebuild.sh
           bash tests/linux/test-r3-guard.sh
           bash tests/linux/test-r3-recovery.sh
           bash tests/linux/test-r3-release.sh

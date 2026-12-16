@@ -199,7 +199,10 @@ retrying. The installer keeps its Limine guard if an installed rebuild script st
 Tests: `node tests/linux/test-agents-panel.mjs` exercises the display rules in the patched panel.
 `tests/test-platform-data.sh` runs `0004` (and its `.base`) through the installer in fake roots — against `/usr` when `omarchy-mac` is installed or against the pinned `0004-*.base` offline/in CI — checking K114s names, post-`#229` `asahi-audio-no-suspend.conf` compatibility and three-way merge, K-board rules (`asahi-device-names.conf`, `asahi-audio-no-suspend.conf`, `82-k114-audio.conf`, `audio.json`, `omarchy-audio-asahi-mic-map`), K114 mic UCMs, and upstream `display-cutouts.json` when present (docs/platform-data.md). `tests/hardware/test-platform-data-check.sh` exercises `k114s-platform-data-check.sh` against Stage A and Stage B fixtures.
 `tests/linux/test-factory-reset-gate.sh` exercises both `0005` (command gate) and `0010` (menu visibility gate, JSONC parsing, `MenuModel.js`, and fake-root install/three-way-merge/undo). `tests/linux/test-boot-screen-rebuild.sh` runs 0006's rebuild block and Limine pre-build hook with stub commands and a temporary lockfile.
-With 0007 the installer also replaces omarchy-mac-boot's `91-omarchy-mac-boot-initramfs.hook`. The replacement has the same triggers and same name, in `/etc/pacman.d/hooks`.
+With 0007 the installer also replaces omarchy-mac-boot's `91-omarchy-mac-boot-initramfs.hook` in
+`/etc/pacman.d/hooks`. Its triggers match `omarchy-mac-boot 20261213-1`. When the package adds a
+target, update both the override and `01-k114s-guard-esp.hook`. The space guard's audit compares
+literal targets, even when a broader wildcard already covers the path.
 
 **Why.** Every omarchy-settings channel build ships `etc/initcpio/install/*`, which fired the original. The original rebuilds every mkinitcpio preset. On the K114s the only preset is the unbooted `linux-aurora`, so every update rebuilt a 25 MB initramfs and printed its warnings, and it never rebuilt the K114s images.
 
