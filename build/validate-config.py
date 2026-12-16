@@ -3,10 +3,15 @@
 """Check a resolved kernel .config against one or more requirement fragments.
 
     build/validate-config.py [options] CONFIG FRAGMENT [FRAGMENT ...]
+    build/validate-config.py [options] --k114s-release RELEASE CONFIG
 
 CONFIG is a resolved configuration: a build tree's .config, /proc/config.gz, or any
 file in that format (a .gz is read as gzip). Each FRAGMENT is a Kconfig merge fragment
 such as patches/linux/config/k114s-r3.config.
+
+--k114s-release selects both K114s fragments for the kernel release string from
+include/config/kernel.release or the package's module directory. Only the known
+pre-r3p packages use the earlier requirements. Explicit fragments always apply in full.
 
 Kconfig drops a requested option without an error when one of its dependencies is off
 or the symbol does not exist in the tree. This script is the check that nothing asked
@@ -39,6 +44,22 @@ from pathlib import Path
 
 ASSIGN = re.compile(r'^(CONFIG_[A-Za-z0-9_]+)=(.*)$')
 UNSET = re.compile(r'^# (CONFIG_[A-Za-z0-9_]+) is not set$')
+
+# These are the releases checked by the packaging scripts before r3p. Match the
+# complete release, independent of slot, environment overrides and config contents.
+PRE_R3P_RELEASES = {
+    '7.3.0-17.v272-18-k114s-r3g-ARCH',
+    '7.3.0-17.v272-18-k114s-r3g-pr3461-ARCH',
+    '7.3.0-17.v272-19-k114s-r3h-ARCH',
+    '7.3.0-17.v272-20-k114s-r3i-ARCH',
+    '7.3.0-17.v272-21-k114s-r3j-ARCH',
+    '7.3.0-17.v272-22-k114s-r3k-ARCH',
+    '7.3.0-17.v272-23-k114s-r3k-spk-ARCH',
+    '7.3.0-17.v272-24-k114s-r3l-spk-ARCH',
+    '7.3.0-17.v272-25-k114s-r3m-spk-ARCH',
+    '7.3.0-17.v272-26-k114s-r3n-spk-ARCH',
+    '7.3.0-17.v272-27-k114s-r3o-spk-ARCH',
+}
 
 
 class InputError(Exception):
@@ -143,7 +164,9 @@ def main(argv=None):
         description='Check a resolved kernel .config against requirement fragments.',
         epilog='Exit status: 0 pass, 1 a requirement is not met, 2 usage or input error.')
     parser.add_argument('config', help='resolved configuration (.config, or a .gz such as /proc/config.gz)')
-    parser.add_argument('fragments', nargs='+', metavar='fragment', help='requirement fragment(s)')
+    parser.add_argument('fragments', nargs='*', metavar='fragment', help='requirement fragment(s)')
+    parser.add_argument('--k114s-release', metavar='RELEASE',
+                        help='use the K114s fragments for this kernel release instead of explicit fragments')
     parser.add_argument('--image', help='verify the raw kernel Image embeds this exact configuration')
     parser.add_argument('--exact', action='store_true',
                         help='refuse y where a fragment asks for m')
@@ -152,10 +175,20 @@ def main(argv=None):
     parser.add_argument('--verbose', action='store_true',
                         help='also list each option that is built in where m was requested')
     args = parser.parse_args(argv)
+    if args.k114s_release is not None:
+        if args.fragments or not args.k114s_release:
+            parser.error('--k114s-release requires a release and no explicit fragments')
+        root = Path(__file__).resolve().parents[1] / 'patches' / 'linux' / 'config'
+        args.fragments = [str(root / 'k114s-required.config'), str(root / 'k114s-r3.config')]
+    elif not args.fragments:
+        parser.error('provide requirement fragments or --k114s-release')
 
     try:
         actual = parse(args.config)
         wanted, conflicts = merge_fragments(args.fragments)
+        if args.k114s_release in PRE_R3P_RELEASES:
+            for symbol in ('CONFIG_CAPTURE_PRIVACY', 'CONFIG_CAPTURE_PRIVACY_DEFAULT_MODE', 'CONFIG_NTSYNC'):
+                wanted.pop(symbol, None)
         if args.image and not embedded_config_matches(args.image, args.config):
             message = f'{args.image}: embedded configuration differs from {args.config}'
             if args.json:
