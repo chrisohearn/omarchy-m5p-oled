@@ -96,6 +96,13 @@ Stage 2 test file is staged (`m1n1/boot-ctxr-b21-r3p-20261214.bin`, [stage2-b21.
 armed with the owner at the Mac. `~/.local/state/k114s-recovery/owner-session-r3p-spk` and `owner-session-r3o-spk` keep
 the rollback sets.
 
+Promoted Stage B (`2026-12-16`, owner-attended): `linux-k114s-r3b 7.3.0.r3q.spk-1` (`7.3.0-17.v272-29-k114s-r3q-spk-ARCH`;
+[r3q-kernel.md](r3q-kernel.md)) is **Main**, and proven `r3p.spk` (`linux-k114s 7.3.0.r3p.spk-1`) is **Backup**, on
+Stage 2 `c30439d9` (Aura `v1.0.0b21` + `r3p` DTB `4a481d02`, skipping `v1.0.0b22` because of the `linux#6536` Touch ID
+regression). Official signed Omarchy Edge Mesa (`1:27.0.0_devel.20261215.243611.3373905f2dc-1`) is verified and no longer
+held. `~/.local/state/k114s-recovery/owner-session-r3q-spk`, `nightly-20261216-mesa` and `owner-session-r3p-spk` keep the
+rollback sets.
+
 **Gate for every kernel candidate after r3g.pr3461** (r3h and later): do not trial or promote a candidate unless its
 tree contains aurora-silicon/linux #3458 and #3461, either as carried patches or because its `main` base already has
 them. Without them the AirPods (HFP) microphone is lost. r3h (`docs/r3h-kernel.md`) now carries #3458 and #3461: it
@@ -135,7 +142,8 @@ print the unfiltered output, which includes the controller address (see docs/r3-
 2. **Upstream deltas** against what is running:
    - aurora-silicon/linux `main` (the base in the newest `patches/linux/r3*.series` header);
    - aurora-silicon/mesa `aurora-wip` (the installed `mesa-aurora` version names the commit);
-   - aurora-silicon/aura `main`, against the configured loader Aura `1.0.0b18.r20261203-2`;
+   - aurora-silicon/aura `main`, against the configured loader Aura `1.0.0b21` (`c30439d9`; skipping `v1.0.0b22` on Touch ID Macs until
+     `linux#6536` is resolved);
    - omacom/omarchy-mac-pkgs, and the omacom/omarchy-pkgs `pkgbuilds/` for the packages we install.
 
    Pick out the changes that touch the T6050, K114/K116, M5, G17 or AGX3 hardware, or code our series uses. If nothing
@@ -147,7 +155,9 @@ print the unfiltered output, which includes the controller address (see docs/r3-
    - add the PKGBUILD and `check-package.sh` cases, then run `validate-config.py`, the QEMU smoke test and
      `check-package.sh` against both other kernels;
    - open a PR, and merge it on green CI alone.
-4. **Mesa** (when relevant). Build `mesa-aurora` and `vulkan-aurora` at the new `aurora-wip`, as the
+4. **Mesa** (when relevant). Prefer the official signed Omarchy Edge `mesa-aurora`, `vulkan-aurora` and
+   `mesa-aurora-fex-guest`, which are no longer held in the live `holds.list` or `pacman.conf`. Build locally only if Edge
+   lags behind a required fix: build `mesa-aurora` and `vulkan-aurora` at the new `aurora-wip`, as the
    `~/k114s-build/build/mesa-*` builds did. `meson test` must show 0 failures.
 5. **Loader** (when Aura has relevant changes and `main` builds as an ESP Stage 2; aura#509 and #511). Build Aura `main`
    with the Omarchy logo. Do not apply the old K114s camera-row patch (`patches/aura/camera-b15/0001`): it is obsolete,

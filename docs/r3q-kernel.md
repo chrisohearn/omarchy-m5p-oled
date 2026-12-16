@@ -1,4 +1,4 @@
-# r3q.spk kernel (built & offline-gated candidate, pre-trial, 2026-12-16)
+# r3q.spk kernel (promoted Stage B Main, 2026-12-16)
 
 `r3q.spk` rebases the Stage B K114s kernel onto Aurora Silicon Linux `main` at
 [`ddc6c4e2ae29`](https://github.com/aurora-silicon/linux/commit/ddc6c4e2ae29fb3219b95cb6861aa13b5605d544)
@@ -19,7 +19,8 @@ and closes external-display `apple-sio` issue [`#6270`](https://github.com/auror
 ## What changed upstream relevant to K114s
 
 - **Speakers upstream (`#5595`):** `apple,k114-macaudio` now ships upstream with v2-only protection (`macaudio_j716_cfg`).
-- **External-display audio (`#6270`):** upstream `drivers/dma/apple-sio.c` fixes the non-deep-sleep probe failure (`r3q` live verification pending).
+- **External-display audio (`#6270`):** upstream `drivers/dma/apple-sio.c` fixes the non-deep-sleep probe failure (verified live on `r3q` Backup trial and promoted Main: `apple-sio` probe failures
+  dropped from 1 on `r3p` to 0).
 - **DCP routine syslog demotion (`#6541`):** [`42ca78bcd37f`](https://github.com/aurora-silicon/linux/commit/42ca78bcd37f3b58c8b683b219d2619e4582e7b9)
   demoted `dcp.c`'s `"panel peak luminance %u nits (ADT)"` message to `dev_dbg`, which compiles out when
   `CONFIG_DYNAMIC_DEBUG` is disabled. [`check-package.sh`](../packaging/linux-k114s/check-package.sh) checks `r3q`
@@ -69,7 +70,28 @@ Stage 2 refresh):
 | Config | — | `2d178cbcde5d83d285aadab7d2dbe12d283edcf5393cd963bf45f3d4374c388a` |
 | Packaged `t6050-k114s.dtb` | — | `f504b5a52ed0c4a4036cd001a3890a150d2afdf34f35c287060baaaf4f51320f` |
 
-## Live status (pending)
+## Live promotion (owner-attended, 2026-12-16)
 
-- Candidate packages staged in `~/.local/state/k114s-recovery/owner-session-r3q-spk/packages/`; not yet installed.
-- Attended Backup one-shot trial and Main promotion will run after signed Omarchy Edge Mesa (`3373905f2dc-1`) is verified on `r3p`.
+- **Mesa first, on `r3p` Main** (boot `1e64320e-97f3-4dda-9bcf-69b2f5a7be78`): official signed Omarchy Edge `mesa-aurora`,
+  `vulkan-aurora` and `mesa-aurora-fex-guest` `1:27.0.0_devel.20261215.243611.3373905f2dc-1` verified (G17S Zink/Vulkan
+  rendering, `es2gears_wayland`, `vkgears`, 120 Hz, `aurora-fex-mesa` commit `3373905f2dcbc2378a8e9ac0353d646be876d999`,
+  0 GPU/DRM faults). `mesa-aurora`, `vulkan-aurora`, `mesa-aurora-fex-guest`, `asahi-fwextract` and `asahi-scripts` were
+  removed from the live `/usr/local/lib/omarchy-k114s/holds.list` and the legacy `/etc/pacman.conf` `IgnorePkg`, so
+  official Edge Mesa updates normally.
+- **One-shot Backup trial** (boot `390ea9ee-d37d-4009-8b8f-e7ea699f6bcb`): `linux-k114s 7.3.0.r3q.spk-1` booted via
+  `k114s-boot-once arm Omarchy/linux-k114s` on Stage 2 `b21` (`c30439d9`). The one-shot was consumed; `apple_sep`
+  restored 1 enrolled Touch ID identity and passed unlock preflight; `apple-sio probe: 0`, `PMP refused-aux: 0`; speaker
+  protection (`v2=1`, `sgv2.voicing.k114`, `sgv2.mic.k114`), camera (`apple-isp`), QSPI disabled, privacy mode 1,
+  `ntsync`, 120 Hz, Zink/Vulkan and `p9-trial.sh` passed.
+- **Promoted Main** (boot `8c239c48-4260-4929-9eaa-7b8c879650a5`): one transaction promoted
+  `linux-k114s-r3b 7.3.0.r3q.spk-1` to Main and rotated `linux-k114s 7.3.0.r3p.spk-1` to Backup, updated the live `p9.sh`
+  and `/etc/omarchy-mac-boot/owner-boot-chain`, and kept Stage 2 `m1n1/boot-ctxr.bin` (`c30439d9`, Aura `1.0.0b21` +
+  `r3p` DTB `4a481d02`). Every `postboot-check.sh` gate passed: 0 failed system/user units, Bluetooth powered, Wi-Fi,
+  SSH, Tailscale 443->3773, Touch ID (`apple_sep` restored 1 enrolled identity and passed unlock preflight),
+  `apple-sio probe: 0`, `PMP refused-aux: 0`, `plymouth dumps: 0`, 0 GPU/DRM faults, 0 kernel Oops/WARNING/BUG, and
+  `p9.sh` PASS (177 MB ESP free).
+- **Rollback kits:** `~/.local/state/k114s-recovery/owner-session-r3q-spk/`, `nightly-20261216-mesa/` and
+  `owner-session-r3p-spk/`.
+- **Separate follow-ups:** `k114s-bt-address@hci0.service` (#523) detached `hci0` until its failure latch skipped it on
+  Reboot 3. The switch to the official signed Omarchy `aura 1.0.0b21.r69` + `r3q` DTB Stage 2 is deferred to its own test
+  round (still skipping Aura `v1.0.0b22` because of the `linux#6536` Touch ID warning).
