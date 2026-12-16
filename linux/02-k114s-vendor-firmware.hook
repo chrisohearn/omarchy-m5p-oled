@@ -1,0 +1,13 @@
+# K114s (omarchy-m5p-oled): archive, extract, and offload vendorfw/firmware.tar after firmware updates.
+# Runs before post-transaction patch and boot-image rebuild hooks (90-/91-). See /usr/local/lib/omarchy-k114s/vendor-firmware.
+[Trigger]
+Type = Package
+Operation = Install
+Operation = Upgrade
+Operation = Remove
+Target = *
+
+[Action]
+Description = K114s: offloading vendor firmware archive from the EFI partition...
+When = PostTransaction
+Exec = /usr/local/lib/omarchy-k114s/vendor-firmware
