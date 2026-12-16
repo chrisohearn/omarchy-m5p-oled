@@ -153,5 +153,21 @@ mkesp damaged; rm -- "$E/m1n1/boot-ctxr.bin" "$E/k114s-repair/backup-before-r1/b
 out=$(R rollback stage2); has "a damaged set does not make an ESP without its Stage 2 recognisable" "$out" "not an Omarchy ESP"
 ok "and nothing is written" "$(sum "$E")" "$before"
 
+# --- offloaded vendorfw/firmware.tar (absent from ESP) still allows status, rollback stage2, and rollback configured --
+mkesp set; rm -- "$E/vendorfw/firmware.tar" </dev/null
+out=$(R status); rc=$?
+ok "offloaded tar: status succeeds" "$rc" 0
+has "offloaded tar: status reports offloaded firmware" "$out" "offloaded to Linux root"
+lacks "offloaded tar: status does not report STOPPED" "$out" "STOPPED"
+out=$(R rollback stage2); rc=$?
+ok "offloaded tar: rollback stage2 succeeds" "$rc" 0
+lacks "offloaded tar: rollback stage2 prints no STOPPED" "$out" "STOPPED"
+ok "offloaded tar: rollback stage2 writes configured Stage 2" "$(h "$E/m1n1/boot-ctxr.bin")" "$(k configured)"
+mkesp set; rm -- "$E/vendorfw/firmware.tar" </dev/null
+out=$(R rollback configured); rc=$?
+ok "offloaded tar: rollback configured succeeds" "$rc" 0
+lacks "offloaded tar: rollback configured prints no STOPPED" "$out" "STOPPED"
+ok "offloaded tar: rollback configured writes configured Stage 2" "$(h "$E/m1n1/boot-ctxr.bin")" "$(k configured)"
+
 echo "macOS tool (configured Stage 2 rollback) tests: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]
