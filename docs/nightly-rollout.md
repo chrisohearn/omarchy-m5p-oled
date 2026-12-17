@@ -103,6 +103,10 @@ regression). Official signed Omarchy Edge Mesa (`1:27.0.0_devel.20261215.243611.
 held. `~/.local/state/k114s-recovery/owner-session-r3q-spk`, `nightly-20261216-mesa` and `owner-session-r3p-spk` keep the
 rollback sets.
 
+Staged Stage B (2026-12-17, unarmed). [r3r.spk](r3r-kernel.md) (`linux-k114s 7.3.0.r3r.spk-1`) replaces r3p in
+**Backup**. **Main** remains `linux-k114s-r3b 7.3.0.r3q.spk-1` and is the next boot. P9 passed. Stage 2 remains
+`c30439d9`. The rollback set is in `~/.local/state/k114s-recovery/owner-session-r3r-spk/rollback`.
+
 **Gate for every kernel candidate after r3g.pr3461** (r3h and later): do not trial or promote a candidate unless its
 tree contains aurora-silicon/linux #3458 and #3461, either as carried patches or because its `main` base already has
 them. Without them the AirPods (HFP) microphone is lost. r3h (`docs/r3h-kernel.md`) now carries #3458 and #3461: it
