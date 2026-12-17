@@ -79,7 +79,9 @@ PATH_DEFAULTS = {"k114s": ("Omarchy/linux-k114s", K114S_UKI), "aurora": ("Omarch
 LOCAL_STAGE2 = {"9825a10317866865b49d26bc1df2d0d04a818d385ca62c1a3ce81d96f3d6b8fc": "r3-gpu (GPU tree, not in this bundle)",
                 "5164bb1e1be1fba39aee64229863b2f835828edd8b4f90e8cfa91e71a6fd8cd9": "r3a (r3a tree, not in this bundle)",
                 "90b351377d6fcbad00ddc4c2fb74fce4313dd7fa5f4978ba895a7c41be523e30": "r3-display (pin loader + brightness tree, not in this bundle)",
-                "26e16231569dc6e615d6fc29ae077938118d0dbe568f8eb4a4ca7db8831d1d27": "stage-b-20261209 (Aura b18 + Stage-B tree d7602874, configured since 2026-12-09)"}
+                "26e16231569dc6e615d6fc29ae077938118d0dbe568f8eb4a4ca7db8831d1d27": "stage-b-20261209 (Aura b18 + Stage-B tree d7602874, configured since 2026-12-09)",
+                "c30439d97fb2acc1ea1617d14ff45df2a21bd8db60f0bcd4bea92cf9a75af8eb": "stage-b-b21-20261215 (Aura b21 + Stage-B tree 4a481d02, proven 2026-12-15)",
+                "f7058caf211aa29949a3b2d40d24e73b96f6131648e8a0a1d8dbcce162456b0a": "aura-b21-r69 trial (signed aura 1.0.0b21.r69.g8785b07e-1 loader 0c4704ad, not in this bundle)"}
 # A Stage 2 is  <loader> <device tree> <gzip U-Boot>  and the tree starts where the loader ends, so each loader has its
 # own prefix length. A Stage 2 is known when its prefix is a loader below (or the manifest's, "installed") and its tail is a
 # U-Boot below (or the manifest's): both are exact sha256 matches, so a loader or tail that is not listed is never guessed.
@@ -95,6 +97,8 @@ KNOWN_LOADERS = (
     ("aura-b18", 3850240, "8bddf13b69111304cf2a93c1d9cf165e69784bcab1b6d23f9cbc6720582020e1"),
     # Aura v1.0.0b21 (4dbe902be7f3), built natively by build/native/k114s-build-stage2: the b21 trial (docs/stage2-b21.md)
     ("aura-b21", 4161536, "8a734aa9320128d415567038708351685592212c79844f614734f664a52b2914"),
+    # signed Omarchy aura 1.0.0b21.r69.g8785b07e-1 (1.0.0b21-g7cbf02da) loader
+    ("aura-b21-r69", 4161536, "0c4704ad118d95fc1cc2108ccaa90d7e27688611ea9e7d154c3e75bdf840e511"),
 )
 # (name, sha256 of the gzip U-Boot tail after the device trees)
 KNOWN_TRAILERS = (("aurora9", "6ee8bd9f81e5d409973b6f5cab69d67aa2ff292e0f570e3d97dd69e722b667af"),
@@ -112,6 +116,9 @@ CONFIGURED_SETS = (
     # Stage B since 2026-12-09: aura b18 package loader + Stage-B tree d7602874 + aurora12 U-Boot (docs/nightly-rollout.md)
     ("stage-b-20261209", "26e16231569dc6e615d6fc29ae077938118d0dbe568f8eb4a4ca7db8831d1d27",
      "d7602874173abcb69b31a175493748009bf9e2a512e975f30546e1c25158cf3c", "aura-b18", "aurora12"),
+    # proven 2026-12-15: aura b21 loader + Stage-B tree 4a481d02 + aurora12 U-Boot
+    ("stage-b-b21-20261215", "c30439d97fb2acc1ea1617d14ff45df2a21bd8db60f0bcd4bea92cf9a75af8eb",
+     "4a481d025d6abd1845137711a90e07c3d97fce89afc4bea5cfaf90c61ece7745", "aura-b21", "aurora12"),
 )
 TRIAL_MARKER = "aura-try"
 # Stage 2 files kept in the bundle's promotion/ folder (copied from the ESP's k114s-repair/promotion/ by the owner's macOS
