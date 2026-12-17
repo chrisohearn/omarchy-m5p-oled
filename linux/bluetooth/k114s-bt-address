@@ -56,11 +56,14 @@ done
 [[ $current != "$target" ]] || { say "$hci already uses the Linux address"; exit 0; }
 [[ $current == "$factory" ]] || { say "$hci uses an address that is neither the factory nor the Linux one; left alone"; exit 0; }
 
+# At boot the kernel keeps the controller up for 2 s (HCI_AUTO_OFF) while MGMT reports it unpowered, and
+# public-addr in that window hides the controller until reboot. A real power-on ends the window; the power-off
+# then takes the controller down before public-addr.
 was_powered=0
-if grep -E '^[[:space:]]*current settings:' <<<"$info" | grep -qw powered; then
-  was_powered=1
-  mgmt power off >/dev/null
-fi
+grep -E '^[[:space:]]*current settings:' <<<"$info" | grep -qw powered && was_powered=1
+mgmt power on >/dev/null
+read_info && grep -E '^[[:space:]]*current settings:' <<<"$info" | grep -qw powered || { say "$hci would not power on; address left alone"; exit 0; }
+mgmt power off >/dev/null || { say "$hci would not power off; address left alone"; exit 0; }
 mgmt public-addr "$target" >/dev/null
 
 # the controller can leave and come back, possibly under another index

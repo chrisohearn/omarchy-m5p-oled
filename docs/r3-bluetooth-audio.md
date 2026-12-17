@@ -16,13 +16,19 @@ A udev rule starts `k114s-bt-address@hciN.service` before `bluetoothd`; it sets 
 `/var/lib/omarchy-k114s/bt-address-failed-<kernel release>` stops further attempts on that kernel (delete it to
 retry). After the first change, devices paired under the factory address have to be paired again.
 
+At boot the kernel keeps `hci0` up for 2 s (`HCI_AUTO_OFF`) while `btmgmt info` reports it unpowered.
+`btmgmt public-addr` sent in that window returns early in the kernel without setting the address, and `hci0`
+stays hidden until reboot. The helper therefore always powers the controller on, checks that it reads back as
+powered, and powers it off before `public-addr`; it then restores the earlier power state.
+
 The installer also installs `bluetooth.service.d/20-k114s-noplugin.conf` (`bluetoothd --noplugin=hfp,bap`: BlueZ's
 own Hands-Free plugin takes the RFCOMM channel WirePlumber registers, and this kernel has no ISO sockets for LE
 Audio). `--undo` removes that drop-in too, or restores the file it replaced.
 
 `bash tests/hardware/k114s-bluetooth-check.sh` checks the address (read-only). The installer and helper are tested
-without hardware by `bash tests/linux/test-bt-address.sh` (replica); the `btmgmt public-addr` step itself was
-verified on this Mac (agent-run).
+without hardware by `bash tests/linux/test-bt-address.sh` (replica). The earlier check of the `btmgmt
+public-addr` step on this Mac (agent-run) covered only the live path, after a power-off. The boot-window sequence
+above has been tested in the replica only.
 
 ## Which microphone to use with AirPods
 

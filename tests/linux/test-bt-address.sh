@@ -8,10 +8,12 @@ B=$L/bluetooth
 
 cat > "$BASE/btmgmt" <<'FAKE'
 #!/bin/bash
-# state in $FAKE: addr powered index, appear (info calls before the controller shows), reject, renumber
+# state in $FAKE: addr powered index, appear (info calls before the controller shows), reject, renumber,
+# up_auto_off (up but unpowered, as at boot), stuck (power on has no effect), gone (controller hidden)
 [[ $1 == --index ]] || exit 2
 idx=$2; shift 2
 echo "$idx $*" >> "$FAKE/log"
+[[ ! -e $FAKE/gone ]] || { echo "Index list with 0 items"; exit 0; }
 [[ $idx == $(<"$FAKE/index") ]] || { echo "Invalid Index"; exit 0; }
 case "$1 ${2:-}" in
   "info ")
@@ -21,8 +23,9 @@ case "$1 ${2:-}" in
     printf 'hci%s:\tPrimary controller\n\taddr %s version 17 manufacturer 76\n' "$idx" "$(<"$FAKE/addr")"
     printf '\tsupported settings: powered bondable\n\tcurrent settings: %sbondable le\n' "$p" ;;
   "power off") echo 0 > "$FAKE/powered" ;;
-  "power on") echo 1 > "$FAKE/powered" ;;
+  "power on") [[ -e $FAKE/stuck ]] || { echo 1 > "$FAKE/powered"; rm -f "$FAKE/up_auto_off"; } ;;
   "public-addr "*)
+    [[ ! -e $FAKE/up_auto_off ]] || { : > "$FAKE/gone"; echo "Index list with 0 items"; exit 0; }
     [[ $(<"$FAKE/powered") == 0 && ! -e $FAKE/reject ]] || { echo "Set Public Address failed"; exit 0; }
     echo "$2" > "$FAKE/addr"
     if [[ -e $FAKE/renumber ]]; then echo 1 > "$FAKE/index"; mv "$FAKE/sys/hci$idx" "$FAKE/sys/hci1"; fi ;;
@@ -55,7 +58,8 @@ latch() { test -e "$F/latch/bt-address-failed-test-kernel"; echo $?; }
 setup "${rnd[@]}"; run hci0
 ok "derivation: exit" "$rc" 0
 ok "derivation: locally-administered address, other bytes kept" "$(<"$F/addr")" "$linux_addr"
-ok "powered: off, then public-addr" "$(sed -n -E 's/^0 (power off|public-addr).*/\1/p' "$F/log" | paste -sd,)" "power off,public-addr"
+seq_of() { sed -n -E 's/^0 (power on|power off|public-addr).*/\1/p' "$F/log" | paste -sd,; }
+ok "powered: on, off, public-addr, on" "$(seq_of)" "power on,power off,public-addr,power on"
 ok "powered: adapter left powered" "$(<"$F/powered")" 1
 ok "no latch on success" "$(latch)" 1
 : > "$F/log"; run hci0
@@ -64,7 +68,16 @@ ok "already applied: only reads" "$(grep -c -v ' info$' "$F/log")" 0
 
 setup "${rnd[@]}"; echo 0 > "$F/powered"; run
 ok "discovery without a name, unpowered" "$rc $(<"$F/addr")" "0 $linux_addr"
-ok "unpowered: no power calls" "$(calls power)" 0
+ok "unpowered: on, off, public-addr" "$(seq_of)" "power on,power off,public-addr"
+
+setup "${rnd[@]}"; echo 0 > "$F/powered"; : > "$F/up_auto_off"; run hci0
+ok "boot auto-off window: exit, address set" "$rc $(<"$F/addr")" "0 $linux_addr"
+ok "boot auto-off window: controller still listed" "$(test -e "$F/gone"; echo $?)" 1
+ok "boot auto-off window: power left off" "$(<"$F/powered")" 0
+
+setup "${rnd[@]}"; echo 0 > "$F/powered"; : > "$F/stuck"; run hci0
+ok "would not power on: exit 0, factory address kept" "$rc $(<"$F/addr") $(calls public-addr)" "0 $factory 0"
+ok "would not power on: no latch" "$(latch)" 1
 
 setup 00 00 00 00 00 00; run hci0
 ok "zero address: skipped" "$rc $(wc -l < "$F/log" | tr -d ' ')" "0 0"
