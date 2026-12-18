@@ -32,7 +32,7 @@ case $cand in
   r3o.spk|r3o.spk-main) cand=r3o-spk ;;
   r3p.spk|r3p.spk-main) cand=r3p-spk ;;
   r3q.spk|r3q.spk-main) cand=r3q-spk ;;
-  r3r.spk) cand=r3r-spk ;;
+  r3r.spk|r3r.spk-main) cand=r3r-spk ;;
 esac
 symvers=${3:-${K114S_BUILD_ROOT:-$HOME/k114s-build}/build/$cand/Module.symvers}
 here=$(cd "$(dirname "$0")" && pwd); w=$(mktemp -d); trap 'rm -r -- "$w" </dev/null' EXIT
@@ -75,7 +75,7 @@ case $rel in
   *-k114s-r3o-spk-ARCH) want=linux-k114s; alternate=linux-k114s-r3b ;; # r3o.spk rebases Stage B v2-only speakers onto main c703963fe2fe
   *-k114s-r3p-spk-ARCH) want=linux-k114s; alternate=linux-k114s-r3b ;; # r3p.spk rebases Stage B v2-only speakers onto main fdd6cec08843
   *-k114s-r3q-spk-ARCH) want=linux-k114s; alternate=linux-k114s-r3b ;; # r3q.spk rebases Stage B onto main ddc6c4e2ae29 (upstream #5595 merged)
-  *-k114s-r3r-spk-ARCH) want=linux-k114s ;;
+  *-k114s-r3r-spk-ARCH) want=linux-k114s; alternate=linux-k114s-r3b ;; # r3r.spk rebases Stage B onto main 83a914b881b8
   *-k114s-pr3104-ARCH) want=linux-k114s ;; # temporary #3104 trial in the r3e1 Backup slot
   *-k114s-pr3105-ARCH) want=linux-k114s ;; # attended #3105 trial in the r3e1 Backup slot
   *) want= ;;

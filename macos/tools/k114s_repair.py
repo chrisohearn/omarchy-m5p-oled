@@ -81,7 +81,8 @@ LOCAL_STAGE2 = {"9825a10317866865b49d26bc1df2d0d04a818d385ca62c1a3ce81d96f3d6b8f
                 "90b351377d6fcbad00ddc4c2fb74fce4313dd7fa5f4978ba895a7c41be523e30": "r3-display (pin loader + brightness tree, not in this bundle)",
                 "26e16231569dc6e615d6fc29ae077938118d0dbe568f8eb4a4ca7db8831d1d27": "stage-b-20261209 (Aura b18 + Stage-B tree d7602874, configured since 2026-12-09)",
                 "c30439d97fb2acc1ea1617d14ff45df2a21bd8db60f0bcd4bea92cf9a75af8eb": "stage-b-b21-20261215 (Aura b21 + Stage-B tree 4a481d02, proven 2026-12-15)",
-                "f7058caf211aa29949a3b2d40d24e73b96f6131648e8a0a1d8dbcce162456b0a": "aura-b21-r69 trial (signed aura 1.0.0b21.r69.g8785b07e-1 loader 0c4704ad, not in this bundle)"}
+                "f7058caf211aa29949a3b2d40d24e73b96f6131648e8a0a1d8dbcce162456b0a": "aura-b21-r69 trial (signed aura 1.0.0b21.r69.g8785b07e-1 loader 0c4704ad, not in this bundle)",
+                "8c26139f1d9e85ab38e2dadf04fcf1a0f698b38e3cc62d804683d11c2259b4cd": "stage-b-b21.3-20261218 (signed Aura 1.0.0b21.3-1 loader 1529967e + r3r DTB aa4590f3)"}
 # A Stage 2 is  <loader> <device tree> <gzip U-Boot>  and the tree starts where the loader ends, so each loader has its
 # own prefix length. A Stage 2 is known when its prefix is a loader below (or the manifest's, "installed") and its tail is a
 # U-Boot below (or the manifest's): both are exact sha256 matches, so a loader or tail that is not listed is never guessed.
@@ -99,6 +100,8 @@ KNOWN_LOADERS = (
     ("aura-b21", 4161536, "8a734aa9320128d415567038708351685592212c79844f614734f664a52b2914"),
     # signed Omarchy aura 1.0.0b21.r69.g8785b07e-1 (1.0.0b21-g7cbf02da) loader
     ("aura-b21-r69", 4161536, "0c4704ad118d95fc1cc2108ccaa90d7e27688611ea9e7d154c3e75bdf840e511"),
+    # signed Omarchy aura 1.0.0b21.3-1 (1.0.0b21-gb31fa7f6) loader
+    ("aura-b21.3", 4079616, "1529967e6bfac605af0b3019b510806557f5e8c2631a119b19a744adc9b6fe15"),
 )
 # (name, sha256 of the gzip U-Boot tail after the device trees)
 KNOWN_TRAILERS = (("aurora9", "6ee8bd9f81e5d409973b6f5cab69d67aa2ff292e0f570e3d97dd69e722b667af"),
