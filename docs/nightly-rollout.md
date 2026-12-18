@@ -107,6 +107,12 @@ Staged Stage B (2026-12-17, unarmed). [r3r.spk](r3r-kernel.md) (`linux-k114s 7.3
 **Backup**. **Main** remains `linux-k114s-r3b 7.3.0.r3q.spk-1` and is the next boot. P9 passed. Stage 2 remains
 `c30439d9`. The rollback set is in `~/.local/state/k114s-recovery/owner-session-r3r-spk/rollback`.
 
+Promoted Stage B (`2026-12-18`, owner-attended): `linux-k114s-r3b 7.3.0.r3r.spk-1` is **Main** and `linux-k114s
+7.3.0.r3q.spk-1` is **Backup** ([r3r-kernel.md](r3r-kernel.md)). Stage 2 is `8c26139f`: official signed `aura
+1.0.0b21.3-1` plus the `r3r` DTB, with the loader override retired and `b22` still guarded
+([stage2-b21.md](stage2-b21.md)). Edge Mesa is `bd50f401232-1`. The PR #525 Bluetooth fix is cold-boot verified on both
+slots.
+
 **Gate for every kernel candidate after r3g.pr3461** (r3h and later): do not trial or promote a candidate unless its
 tree contains aurora-silicon/linux #3458 and #3461, either as carried patches or because its `main` base already has
 them. Without them the AirPods (HFP) microphone is lost. r3h (`docs/r3h-kernel.md`) now carries #3458 and #3461: it
@@ -146,8 +152,8 @@ print the unfiltered output, which includes the controller address (see docs/r3-
 2. **Upstream deltas** against what is running:
    - aurora-silicon/linux `main` (the base in the newest `patches/linux/r3*.series` header);
    - aurora-silicon/mesa `aurora-wip` (the installed `mesa-aurora` version names the commit);
-   - aurora-silicon/aura `main`, against the configured loader Aura `1.0.0b21` (`c30439d9`; skipping `v1.0.0b22` on Touch ID Macs until
-     `linux#6536` is resolved);
+   - aurora-silicon/aura `main`, against the configured loader Aura `1.0.0b21.3-1` (`1.0.0b21-gb31fa7f6`, Stage 2 `8c26139f`; skipping
+     `v1.0.0b22` on Touch ID Macs until `linux#6536` is resolved);
    - omacom/omarchy-mac-pkgs, and the omacom/omarchy-pkgs `pkgbuilds/` for the packages we install.
 
    Pick out the changes that touch the T6050, K114/K116, M5, G17 or AGX3 hardware, or code our series uses. If nothing

@@ -28,7 +28,9 @@ Audio). `--undo` removes that drop-in too, or restores the file it replaced.
 `bash tests/hardware/k114s-bluetooth-check.sh` checks the address (read-only). The installer and helper are tested
 without hardware by `bash tests/linux/test-bt-address.sh` (replica). The earlier check of the `btmgmt
 public-addr` step on this Mac (agent-run) covered only the live path, after a power-off. The boot-window sequence
-above has been tested in the replica only.
+above (PR #525) was verified on cold boots of both `r3r.spk` and `r3q.spk` on 2026-12-18:
+`k114s-bt-address@hci0.service` exited 0 in about 1 s, the separate locally-administered Linux address was active,
+`Powered: yes`, with 0 latches.
 
 ## Which microphone to use with AirPods
 

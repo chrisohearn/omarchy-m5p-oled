@@ -1,5 +1,32 @@
 # Stage 2 trial: Aura v1.0.0b21 + the r3p tree (prepared 2026-12-14)
 
+## Adopted official signed Aura 1.0.0b21.3-1 + r3r DTB (2026-12-18)
+
+This replaces the `c30439d9` image and the loader override described below, which remain as the 2026-12-14/15 record.
+
+| Part | Bytes | sha256 |
+| --- | --- | --- |
+| official signed Omarchy Edge package `aura 1.0.0b21.3-1` | | `fed8f2c675d99996cebd49d8ae98ef5b03ddbdc431f8d96e505de9b510c9baa6` |
+| its loader `m1n1.bin` | 4,079,616 | `1529967e6bfac605af0b3019b510806557f5e8c2631a119b19a744adc9b6fe15` |
+| r3r device tree | 254,801 | `aa4590f3050d3590aeacedca2135201e0741f23549476d2fa831677e33e423a9` |
+| aurora12 U-Boot tail `25817df4` | 400,969 | |
+| promoted Stage 2 `m1n1/boot-ctxr.bin` | 4,735,386 | `8c26139f1d9e85ab38e2dadf04fcf1a0f698b38e3cc62d804683d11c2259b4cd` |
+| synchronized `m1n1/boot.bin` | 10,190,064 | `3f034428b46021d865795a4cdb47ffb99a827194cb7da3e4711e52441c1e7593` |
+
+- **Live:** the device tree reports `1.0.0b21-gb31fa7f6`, with no `aurora,sep-handoff`.
+- **Checks:** both attended trials and the promoted boot passed all 37 gates (`B21.3-CHECK`: Main `r3r` boot
+  `ea892f17`, Backup `r3q` `db7f5e57`, promoted Main `r3r` `4ab6e4f3`): exact live Stage 2, MTE active, Touch ID
+  (`apple_sep`, 1 enrolled identity restored, unlock preflight), all 6 `tas2764` speaker amps (`v2=1`), camera, 120 Hz,
+  Zink/Vulkan, Bluetooth powered with 0 latches, Wi-Fi, SSH, Tailscale 443 to 3773, 0 failed units,
+  `apple-sio probe: 0` and `p9.sh` PASS.
+- **Retired:** the hand-built override `/usr/lib/asahi-boot/m1n1-ctxr.bin` and the stale
+  `/etc/pacman.d/hooks/99-k114s-aura-override-watch.hook`.
+- **Still guarded:** `aura` stays held (`holds.list` / `IgnorePkg`), with `00-k114s-aura-qualification.hook`
+  (`98b5d29e`) and `M1N1_UPDATE_DISABLED=1`, so `v1.0.0b22` (Touch ID warning, `linux#6536`) stays blocked.
+- **Rollback:** `~/.local/state/k114s-recovery/stage2-b21.3-20261218/` and
+  `/var/lib/k114s-recovery/stage2-b21.3-20261218/promote-before/`. The macOS recovery pair in
+  `k114s-repair/configured/` holds the proven `c30439d9` + `4a481d02` (`stage-b-b21-20261215`).
+
 **Status: promoted 2026-12-15 (agent-run, owner at the Mac).** The configured Stage 2 is now `c30439d9` (Aura b21
 `8a734aa9` + r3p tree `4a481d02`), and both pinned trees are r3p. The way back is `rollback.sh` in Linux or the macOS
 repair tool (`k114s-repair/configured/` still holds `26e16231` + `d7602874`).

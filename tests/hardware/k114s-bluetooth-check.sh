@@ -12,7 +12,7 @@ nbad=0
 bt() { timeout 10 bluetoothctl "$@"; }   # bluetoothctl waits forever when bluetoothd is down
 have() { command -v "$1" >/dev/null 2>&1; }
 echo "== K114s Bluetooth check, $(date -u +%Y-%m-%dT%H:%M:%SZ), kernel $(uname -r)"
-case $(uname -r) in *k114s-r3[ab]-ARCH) ok "r3a or r3b kernel" ;; *) bad "not an r3a or r3b kernel: RFCOMM is only in those" ;; esac
+case $(uname -r) in *k114s-r3*-ARCH) ok "K114s r3 kernel" ;; *) bad "not a K114s r3 kernel: RFCOMM is only in those" ;; esac
 drv=$(basename "$(readlink /sys/class/bluetooth/hci0/device/driver 2>/dev/null)" 2>/dev/null)
 [ "$drv" = btcentauri_t6050 ] && ok "hci0 bound to btcentauri_t6050" || bad "hci0 driver is '${drv:-none}'"
 # Linux's own address (linux/bluetooth/): the factory one with the locally-administered bit set
