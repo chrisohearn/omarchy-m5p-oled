@@ -105,6 +105,9 @@ ok "the b21 configured set (2026-12-15) and the b21.r69 loader are listed, and s
 name, s2, tree, loader, tail = r.CONFIGURED_SETS[1]
 l = [x for x in r.KNOWN_LOADERS if x[0] == loader][0]; n = [x for x in r.KNOWN_LOADERS if x[0] == "aura-b21-r69"][0]
 print(name, s2[:8], tree[:8], loader, tail, n[1], n[2][:8], r.LOCAL_STAGE2[s2].split()[0], r.LOCAL_STAGE2["f7058caf211aa29949a3b2d40d24e73b96f6131648e8a0a1d8dbcce162456b0a"].split()[0])')" "stage-b-b21-20261215 c30439d9 4a481d02 aura-b21 aurora12 4161536 0c4704ad stage-b-b21-20261215 aura-b21-r69"
+ok "the signed aura b21.3 loader is listed, and status names its Stage 2" "$(cd "$B/tools" && python3 -I -c 'import sys; sys.path.insert(0, "."); import k114s_repair as r
+n = [x for x in r.KNOWN_LOADERS if x[0] == "aura-b21.3"][0]
+print(n[1], n[2][:8], r.LOCAL_STAGE2["8c26139f1d9e85ab38e2dadf04fcf1a0f698b38e3cc62d804683d11c2259b4cd"].split()[0])')" "4079616 1529967e stage-b-b21.3-20261218"
 
 # --- a failed promotion, aura-try armed: rollback stage2 restores the configured set, not pre-r1 ---------------------
 mkesp set
