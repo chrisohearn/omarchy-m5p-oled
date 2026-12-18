@@ -1,7 +1,24 @@
-# r3r.spk Stage B Backup candidate, 2026-12-17
+# r3r.spk: Promoted Stage B Main (2026-12-18, owner-attended)
 
-Backup uses `linux-k114s 7.3.0.r3r.spk-1` with kernel release
-`7.3.0-17.v272-30-k114s-r3r-spk-ARCH`. Main remains [r3q.spk](r3q-kernel.md).
+Main is `linux-k114s-r3b 7.3.0.r3r.spk-1`, kernel release `7.3.0-17.v272-30-k114s-r3r-spk-ARCH`.
+Backup is [r3q.spk](r3q-kernel.md). The Main package is `linux-k114s-r3b-7.3.0.r3r.spk-1-aarch64.pkg.tar.xz`
+(33,570,432 bytes, SHA-256 `1127e9576bed53840b1b6d27d58fa837cace6be7d949449fb45d639fa51fc42b`), verified with
+`check-package.sh` against `linux-aurora`, with no file overlap with the `r3q.spk` Backup.
+
+## Live promotion (2026-12-18, owner-attended)
+
+- **One-shot Backup trial** (boot `521c8e6f-2641-4c04-b4a9-51e249130d5c`): every `postboot-check.sh` gate passed:
+  Mesa `bd50f4012328f937e44be2ec4b7ce6de94690091`, Touch ID (`apple_sep`, 1 enrolled identity restored, unlock
+  preflight passed), `v2=1` speakers, camera, 120 Hz, Zink/Vulkan, `apple-sio probe: 0`, `PMP refused-aux: 0` and
+  0 failed units. It also cold-boot verified the PR #525 Bluetooth fix: `k114s-bt-address@hci0.service` ended with
+  `status=0/SUCCESS` in 1 s, the separate Linux address was active, `Powered: yes`, 0 latches.
+- **Promotion** (boot `c255c7eb-0e5f-4fa2-92b7-baf89940ffaf`): `r3r.spk` went to Main and `linux-k114s 7.3.0.r3q.spk-1`
+  rotated to Backup. Stale Bluetooth failure latches from before PR #525 were cleared. All checks passed, with 0 failed
+  system and user units and `p9.sh` PASS.
+- The official signed Omarchy `aura 1.0.0b21.3-1` and `r3r` device tree Stage 2 were promoted right after
+  ([stage2-b21.md](stage2-b21.md)).
+
+The sections below are the 2026-12-17 record of the earlier Backup candidate build and staging.
 
 ## Source and safety checks
 
@@ -40,4 +57,4 @@ package holds. The transaction rebuilt only Backup. Three transaction-local hook
 the existing boot files in place of Stage 2 updates. The menu matched the saved copy except
 for Backup's hash and version. Main, both Stage 2 files and package holds matched their
 pre-install checksums. P9 passed with the new Backup pin. Main remains the next boot,
-with no one-shot pending. Hardware testing of r3r is still pending.
+with no one-shot pending. Hardware testing of r3r was still pending then.
