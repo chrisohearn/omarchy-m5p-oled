@@ -18,12 +18,14 @@ Applied to /usr/bin by linux/omarchy-patches-apply: exactly, or as a three-way m
 Retire this file once Omarchy ships the fix (see docs/omarchy-patches.md).
 Refreshed 2026-11-24 for omarchy-dev 4.0.0.r8296.g6169f05: Omarchy's account_login now also returns the account's
 email; the refreshed hunk keeps that and returns the user-and-organization identity as before.
+Refreshed 2026-12-18 for omarchy-dev 4.6.0.r9507.g2346d40: Omarchy added Gemini (agy) accounts beside the
+patched lines and let older account names copy past its new reserved IDs; the patch's changes are unchanged.
 
 diff --git a/bin/omarchy-agent-account-state b/bin/omarchy-agent-account-state
-index 29c5e6d..988c991 100755
+index 5f1ff8f..765f1c7 100755
 --- a/bin/omarchy-agent-account-state
 +++ b/bin/omarchy-agent-account-state
-@@ -175,6 +175,7 @@ def identity(provider: str, home: Path) -> dict[str, str]:
+@@ -201,6 +201,7 @@ def identity(provider: str, home: Path)
      login = (read_json(home / ".credentials.json") or {}).get("claudeAiOauth") or {}
      return {
        "accountId": str(account.get("accountUuid") or ""),
@@ -31,7 +33,7 @@ index 29c5e6d..988c991 100755
        "email": str(account.get("emailAddress") or ""),
        "org": str(account.get("organizationName") or ""),
        "plan": plan_label(str(login.get("rateLimitTier") or ""), str(login.get("subscriptionType") or "")),
-@@ -213,6 +214,19 @@ def grok_identity(home: Path) -> dict[str, str]:
+@@ -272,6 +273,19 @@ def agy_account(raw: str) -> dict[str, s
    }
  
  
@@ -51,7 +53,7 @@ index 29c5e6d..988c991 100755
  # ---------------------------------------------------------------- registry
  
  
-@@ -415,7 +429,7 @@ def register(provider: str, label: str, pending: Path) -> dict[str, Any]:
+@@ -474,7 +488,7 @@ def register(provider: str, label: str,
      for account in registry["accounts"]:
        account.update(identity(provider, login_home(provider, registry, account)))
      for account in registry["accounts"]:
@@ -60,7 +62,7 @@ index 29c5e6d..988c991 100755
          shutil.rmtree(pending, ignore_errors=True)
          if found["email"]:
            raise AccountError(tr("omarchy-i18n agents.sameAccountEmail", "That's %1 (%2). Try again, and sign in as the other account in the private window.", account["label"], found["email"]))
-@@ -488,7 +502,7 @@ def recover_home(provider: str, home: Path) -> dict[str, Any] | None:
+@@ -547,7 +561,7 @@ def recover_home(provider: str, home: Pa
      entry = receipt.get("entry")
      if not isinstance(entry, dict) or entry.get("home") != str(home) or entry.get("id") != home.name:
        return None
@@ -69,9 +71,9 @@ index 29c5e6d..988c991 100755
        # A retry may already have registered this login under another home.
        shutil.rmtree(home)
        return None
-@@ -827,6 +841,21 @@ def settle(provider: str, registry: dict[str, Any]) -> None:
+@@ -1048,6 +1062,21 @@ def settle(provider: str, registry: dict
  
- # A Claude account signed in again in a scratch home, installed where its login
+ # A seated account signed in again in a scratch home, installed where its login
  # lives under the same locks as a move, and only if it's the same account.
 +# The organization an account belongs to: the registry's, or for an entry
 +# written before organizations were recorded, the one its login's profile
@@ -91,7 +93,7 @@ index 29c5e6d..988c991 100755
  def relogin(provider: str, target: str, pending: Path) -> dict[str, Any]:
    pending = pending.resolve()
    if provider not in SEATED or pending.parent != (accounts_root() / provider / ".pending").resolve():
-@@ -840,8 +869,20 @@ def relogin(provider: str, target: str, pending: Path) -> dict[str, Any]:
+@@ -1061,8 +1090,20 @@ def relogin(provider: str, target: str,
        account = find(registry, target)
        if not account:
          raise AccountError(f"No {PROVIDERS[provider]['name']} account named {target}")
@@ -114,10 +116,10 @@ index 29c5e6d..988c991 100755
        if home != primary_home(provider):
          prepare_store(provider, account)
 diff --git a/bin/omarchy-agent-account-transfer b/bin/omarchy-agent-account-transfer
-index 28f62cd..a6af046 100755
+index edd946d..98b07bb 100755
 --- a/bin/omarchy-agent-account-transfer
 +++ b/bin/omarchy-agent-account-transfer
-@@ -58,7 +58,11 @@ if installed and (bundle.get("accounts") or {}).get("namePolicy") == "source":
+@@ -58,7 +58,11 @@ if installed and (bundle.get("accounts")
      capabilities = json.loads(probe.stdout) if probe.returncode == 0 else {}
    except ValueError:
      capabilities = {}
@@ -130,7 +132,7 @@ index 28f62cd..a6af046 100755
    if not use_installed:
      root = os.environ.get("OMARCHY_PATH")
      local_backend = pathlib.Path(root) / "bin/omarchy-agent-account-state" if root else None
-@@ -107,6 +111,49 @@ def login_files(provider: str, home: Path) -> dict[str, Any]:
+@@ -107,6 +111,49 @@ def login_files(provider: str, home: Pat
    return {name: data for name, data in files.items() if isinstance(data, dict)} if files.get("auth.json") else {}
  
  
@@ -180,7 +182,7 @@ index 28f62cd..a6af046 100755
  def export_accounts(providers: list[str]) -> dict[str, Any]:
    payload = {"version": 1, "namePolicy": "source", "providers": {}}
    for provider in providers:
-@@ -119,7 +166,10 @@ def export_accounts(providers: list[str]) -> dict[str, Any]:
+@@ -119,7 +166,10 @@ def export_accounts(providers: list[str]
        found = accounts.identity(provider, home)
        files = login_files(provider, home)
        if found["accountId"] and files:
@@ -192,7 +194,7 @@ index 28f62cd..a6af046 100755
      if entries:
        # "switch" is for an Omarchy from before automatic switching was removed,
        # which refuses a transfer without it.
-@@ -138,17 +188,21 @@ def validate(payload: Any) -> None:
+@@ -138,18 +188,22 @@ def validate(payload: Any) -> None:
      if not isinstance(registry.get("active"), str) or type(registry.get("threshold")) is not int or not 50 <= registry["threshold"] <= 100:
        raise accounts.AccountError("Invalid account transfer preferences")
      ids = set()
@@ -203,7 +205,8 @@ index 28f62cd..a6af046 100755
          raise accounts.AccountError("Invalid account transfer identity")
 +      if not isinstance(entry.get("orgId", ""), str):
 +        raise accounts.AccountError("Invalid account transfer organization")
-       if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", entry["id"]) or entry["id"] in accounts.RESERVED_IDS:
+       # An account named before agy or gemini were reserved still copies.
+       if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", entry["id"]) or entry["id"] in {"next", "add", "primary", provider}:
          raise accounts.AccountError("Invalid account transfer ID")
        if type(entry.get("primary")) is not bool or entry["id"] in ids:
          raise accounts.AccountError("Invalid account transfer account")
@@ -217,7 +220,7 @@ index 28f62cd..a6af046 100755
        ids.add(entry["id"])
        files = entry.get("files")
        if not isinstance(files, dict) or not files or not set(files) <= FILES[provider] or not all(isinstance(v, dict) for v in files.values()):
-@@ -284,7 +338,12 @@ def import_provider(provider: str, incoming: dict[str, Any], replace: bool) -> l
+@@ -287,7 +341,12 @@ def import_provider(provider: str, incom
            cleanup_transfers(file_path(provider, login_home(provider, registry, a), name).parent)
        was_empty = not any(accounts.identity(provider, login_home(provider, registry, a))["accountId"] and login_files(provider, login_home(provider, registry, a)) for a in registry["accounts"])
        for entry in incoming["accounts"]:
@@ -231,7 +234,7 @@ index 28f62cd..a6af046 100755
          if existing and login_files(provider, login_home(provider, registry, existing)) and not replace:
            copied.append((entry, existing))
            results.append(("kept", existing))
-@@ -332,8 +391,8 @@ def import_provider(provider: str, incoming: dict[str, Any], replace: bool) -> l
+@@ -335,8 +394,8 @@ def import_provider(provider: str, incom
              current.update(data)
              data = current
            write_json(path, data)
@@ -242,7 +245,7 @@ index 28f62cd..a6af046 100755
            raise accounts.AccountError("Transferred credentials do not match their account identity")
          # ~/.claude can hold an added account's login, and links into itself
          # would loop.
-@@ -374,7 +433,7 @@ def import_provider(provider: str, incoming: dict[str, Any], replace: bool) -> l
+@@ -378,7 +437,7 @@ def import_provider(provider: str, incom
  def main(args: list[str]) -> int:
    try:
      if args == ["capabilities"]:
@@ -255,7 +258,7 @@ diff --git a/bin/omarchy-agent-usage-claude b/bin/omarchy-agent-usage-claude
 index 4bedb97..0a75ff0 100755
 --- a/bin/omarchy-agent-usage-claude
 +++ b/bin/omarchy-agent-usage-claude
-@@ -682,9 +682,11 @@ def collect_limits(access_token: str, expires_at_ms: int, refresh_expires_at_ms:
+@@ -682,9 +682,11 @@ def collect_limits(access_token: str, ex
  # ---------------------------------------------------------------- accounts
  
  
@@ -269,7 +272,7 @@ index 4bedb97..0a75ff0 100755
  
  
  def current_account_email(home: Path) -> str:
-@@ -719,16 +721,20 @@ def account_login(account: dict[str, Any]) -> dict[str, Any]:
+@@ -719,16 +721,20 @@ def account_login(account: dict[str, Any
    return {
      "token": (access_token, expires_at_ms, refresh_expires_at_ms),
      "plan": plan,
