@@ -13,7 +13,7 @@ ok() { if [ "$2" = "$3" ]; then pass=$((pass+1)); echo "PASS $1"; else fail=$((f
 entry() { grep -E '^\+[[:space:]]*\{ \.compatible = "apple,k114-macaudio"' "$1" | sed -E 's/.*\.data = &([a-z0-9_]+).*/\1/'; }
 count() { grep -c -E -- "$2" "$1"; true; }
 
-for s in r3k r3k-spk r3l-spk r3m-spk r3n-spk r3o-spk r3p-spk r3q-spk; do
+for s in r3k r3k-spk r3l-spk r3m-spk r3n-spk r3o-spk r3p-spk r3q-spk r3r-spk r3s-spk; do
   while read -r p; do
     case $p in ''|'#'*) continue ;; esac
     ok "$s.series names an existing patch: $p" "$(test -f "$root/patches/linux/$s/$p"; echo $?)" 0
@@ -33,10 +33,13 @@ for s in r3k-spk r3l-spk r3m-spk r3n-spk r3o-spk r3p-spk; do
   ok "$s: Stage B adds no k114.conf or legacy-daemon file" "$(grep -c -E '^\+\+\+ .*(k114\.conf|speakersafetyd)' "$B")" 0
 done
 
-# r3q-spk drops carried 0002 because aurora-silicon/linux#5595 merged upstream.
-q_list=$(grep -vE '^[[:space:]]*(#|$)' "$root/patches/linux/r3q-spk.series" | tr '\n' ' ')
-ok "r3q-spk carries only the NOR gate patch (no macaudio patch)" "${q_list% }" "0001-K114s-keep-the-boot-NOR-write-gates.patch"
-ok "r3q-spk patch folder has no v2-only speaker patch" "$(ls "$root/patches/linux/r3q-spk" | wc -l | tr -d ' ')" 1
-ok "r3q-spk 0001 patch does not touch macaudio.c" "$(grep -c 'macaudio\.c' "$root/patches/linux/r3q-spk/0001-K114s-keep-the-boot-NOR-write-gates.patch")" 0
+# From r3q, upstream #5595 supplies the v2-only K114 mapping.
+for s in r3q-spk r3r-spk r3s-spk; do
+  patch=0001-K114s-keep-the-boot-NOR-write-gates.patch
+  list=$(grep -vE '^[[:space:]]*(#|$)' "$root/patches/linux/$s.series")
+  ok "$s carries only the NOR gate patch" "$list" "$patch"
+  ok "$s has no extra patches" "$(ls "$root/patches/linux/$s" | wc -l | tr -d ' ')" 1
+  ok "$s leaves upstream macaudio.c intact" "$(grep -c 'macaudio\.c' "$root/patches/linux/$s/$patch")" 0
+done
 
 echo "$pass passed, $fail failed"; [ "$fail" -eq 0 ]
