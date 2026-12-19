@@ -113,6 +113,13 @@ Promoted Stage B (`2026-12-18`, owner-attended): `linux-k114s-r3b 7.3.0.r3r.spk-
 ([stage2-b21.md](stage2-b21.md)). Edge Mesa is `bd50f401232-1`. The PR #525 Bluetooth fix is cold-boot verified on both
 slots.
 
+Promoted Stage B (2026-12-19). [r3s.spk](r3s-kernel.md) is **Main** (`linux-k114s-r3b 7.3.0.r3s.spk-1`,
+`7.3.0-17.v272-31-k114s-r3s-spk-ARCH`). **Backup** is `linux-k114s 7.3.0.r3r.spk-1`. The base is Aurora Linux
+`44e5d71a3b36` plus the single NOR write protection patch in [r3s-spk.series](../patches/linux/r3s-spk.series).
+The one-shot Backup trial and ordinary Main boot each passed 41 checks. P9 pins both slots and no one-shot remains.
+Stage 2 stayed at `8c26139f` (signed Aura `1.0.0b21.3-1`, r3r DTB `aa4590f3`). Edge Mesa is `72990c0f68f-2`.
+The original r3r Main and r3q Backup are saved in `~/.local/state/k114s-recovery/owner-session-r3s-spk/rollback`.
+
 **Gate for every kernel candidate after r3g.pr3461** (r3h and later): do not trial or promote a candidate unless its
 tree contains aurora-silicon/linux #3458 and #3461, either as carried patches or because its `main` base already has
 them. Without them the AirPods (HFP) microphone is lost. r3h (`docs/r3h-kernel.md`) now carries #3458 and #3461: it

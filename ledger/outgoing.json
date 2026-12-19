@@ -654,9 +654,9 @@
         "firmware": "OS firmware 27.2, system firmware 27.3 beta"
       },
       "not_claimed": "J714 / K116 / J716 hardware; legacy v1 speakersafetyd; wired headphone jack on this revision",
-      "state": "submitted",
-      "read_back": "PR read back: state OPEN, isDraft False, mergeable MERGEABLE, head 506e928f8f022f02611f151ab58ef522d1967726 (2026-12-11; re-checked 2026-12-12 and 2026-12-13, unchanged, verified unchanged in Stage B r3o.spk-1 Main 7.3.0-17.v272-27-k114s-r3o-spk-ARCH); DjDeveloperr posted merge requirements at https://github.com/aurora-silicon/linux/pull/5595#issuecomment-7607831269",
-      "follow_up": "2026-12-14: DCO sign-off added (git commit --amend --no-edit --signoff), new head 83028afdd6ea, tree unchanged 8e54da887466; comment https://github.com/aurora-silicon/linux/pull/5595#issuecomment-7718614591; awaiting re-review",
+      "state": "merged",
+      "read_back": "PR read back: state OPEN, isDraft False, mergeable MERGEABLE, head 506e928f8f022f02611f151ab58ef522d1967726 (2026-12-11; re-checked 2026-12-12 and 2026-12-13, unchanged, verified unchanged in Stage B r3o.spk-1 Main 7.3.0-17.v272-27-k114s-r3o-spk-ARCH); DjDeveloperr posted merge requirements at https://github.com/aurora-silicon/linux/pull/5595#issuecomment-7607831269. On 2026-12-19, GitHub showed #5595 merged at f9d2ffb40346 with head 83028afdd6ea.",
+      "follow_up": "2026-12-14: DCO sign-off added (git commit --amend --no-edit --signoff), new head 83028afdd6ea, tree unchanged 8e54da887466; comment https://github.com/aurora-silicon/linux/pull/5595#issuecomment-7718614591. The r3s.spk Backup trial and ordinary Main boot both passed the v2-only gate and speaker selfcheck with the upstream driver. No playback test.",
       "acknowledged": null,
       "maintainer_feedback": [
         "2026-12-11T02:37:58Z DjDeveloperr: commit 506e928f lacks Signed-off-by (DCO); amend with git commit --amend -s and push, add Tested: and Risk: lines to PR body, and post K114s hardware row at the new head (waiting CI runs approved for single-file macaudio.c change)"
@@ -674,9 +674,9 @@
         "kernel": "linux-k114s-r3b 7.3.0.r3p.spk-1 (aurora-silicon/linux main fdd6cec08843 plus patches/linux/r3p-spk.series)"
       },
       "not_claimed": "DP/HDMI audio playback impact (untested); a fix",
-      "state": "submitted",
-      "read_back": null,
-      "follow_up": "carry an upstream fix in a later kernel once one lands",
+      "state": "merged",
+      "read_back": "GitHub showed issue #6270 closed as completed on 2026-12-15. The fix in #6334 (1ce74c4c425b) merged at 8ccadb6217bb and is in the r3s.spk base.",
+      "follow_up": "Both the Backup trial and ordinary Main boot recorded zero apple-sio probe failures on r3q.spk and again on r3s.spk with Apple SoC sleep disabled. External display audio remains untested.",
       "acknowledged": null,
       "maintainer_feedback": []
     }
