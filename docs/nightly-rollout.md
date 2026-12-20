@@ -120,6 +120,13 @@ The one-shot Backup trial and ordinary Main boot each passed 41 checks. P9 pins 
 Stage 2 stayed at `8c26139f` (signed Aura `1.0.0b21.3-1`, r3r DTB `aa4590f3`). Edge Mesa is `72990c0f68f-2`.
 The original r3r Main and r3q Backup are saved in `~/.local/state/k114s-recovery/owner-session-r3s-spk/rollback`.
 
+Promoted Stage B (2026-12-20). [r3t.spk](r3t-kernel.md) is **Main** (`linux-k114s-r3b 7.3.0.r3t.spk-1`,
+`7.3.0-17.v272-32-k114s-r3t-spk-ARCH`) and r3s is **Backup** (`linux-k114s 7.3.0.r3s.spk-1`). The base is Aurora Linux
+`9e644d8c8d06` plus the same single NOR write protection patch. The one-shot Backup trial and ordinary Main boot each
+passed 41 checks. Stage 2 stayed at `8c26139f`. Edge Mesa (`mesa-aurora`, `vulkan-aurora`, `mesa-aurora-fex-guest`)
+is `1:27.0.0_devel.20261220.243657.d3ab9bb2a08-1`, installed through a guarded ordinary reboot with automatic rollback
+(`nightly-20261220-mesa`). The r3s Main and r3r Backup are saved in `owner-session-r3t-spk/rollback`.
+
 **Gate for every kernel candidate after r3g.pr3461** (r3h and later): do not trial or promote a candidate unless its
 tree contains aurora-silicon/linux #3458 and #3461, either as carried patches or because its `main` base already has
 them. Without them the AirPods (HFP) microphone is lost. r3h (`docs/r3h-kernel.md`) now carries #3458 and #3461: it

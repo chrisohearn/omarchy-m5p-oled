@@ -13,7 +13,7 @@ ok() { if [ "$2" = "$3" ]; then pass=$((pass+1)); echo "PASS $1"; else fail=$((f
 entry() { grep -E '^\+[[:space:]]*\{ \.compatible = "apple,k114-macaudio"' "$1" | sed -E 's/.*\.data = &([a-z0-9_]+).*/\1/'; }
 count() { grep -c -E -- "$2" "$1"; true; }
 
-for s in r3k r3k-spk r3l-spk r3m-spk r3n-spk r3o-spk r3p-spk r3q-spk r3r-spk r3s-spk; do
+for s in r3k r3k-spk r3l-spk r3m-spk r3n-spk r3o-spk r3p-spk r3q-spk r3r-spk r3s-spk r3t-spk; do
   while read -r p; do
     case $p in ''|'#'*) continue ;; esac
     ok "$s.series names an existing patch: $p" "$(test -f "$root/patches/linux/$s/$p"; echo $?)" 0
@@ -34,7 +34,7 @@ for s in r3k-spk r3l-spk r3m-spk r3n-spk r3o-spk r3p-spk; do
 done
 
 # From r3q, upstream #5595 supplies the v2-only K114 mapping.
-for s in r3q-spk r3r-spk r3s-spk; do
+for s in r3q-spk r3r-spk r3s-spk r3t-spk; do
   patch=0001-K114s-keep-the-boot-NOR-write-gates.patch
   list=$(grep -vE '^[[:space:]]*(#|$)' "$root/patches/linux/$s.series")
   ok "$s carries only the NOR gate patch" "$list" "$patch"
