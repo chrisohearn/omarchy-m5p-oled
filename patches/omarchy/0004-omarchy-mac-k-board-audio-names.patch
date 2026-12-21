@@ -2,11 +2,12 @@ omarchy-mac (omacom/omarchy-mac-pkgs): let the audio names and rules cover K-boa
 The M5 MacBook Pros are boards K114 and K116, not jNNN: the cards are AppleK114 and AppleK114HPAI and
 the microphone graph's nodes are effect_output.k114-mic and audio_effect.k114-mic.
   - audio.json hides audio_effect.<board>-mic and replaces effect_output.<board>-mic by the stereo source;
-  - omarchy-audio-asahi-mic-map finds the mono DSP source (DSP regex) to map it to stereo;
+  - omarchy-audio-asahi-mic-map finds the mono DSP source (DSP regex) to supervise the stereo source;
+  - omarchy-asahi-mic.lua (WirePlumber, omarchy-mac 0.2.14-4+) hosts the stereo loopback over that DSP source;
   - asahi-device-names.conf names it "MacBook Microphone (Mono)";
   - asahi-audio-no-suspend.conf keeps the jack sink (hw:AppleK114,0) open: no pop on every stream start.
-The mapper's ARRAY regex (AppleJ...HPAI, used only to repair a missing asahi-audio graph) is left alone:
-the K114 graph is not asahi-audio's. See docs/platform-data.md.
+The mapper's ARRAY regex already matches Apple[JK]...(Mic|HPAI|AOP) upstream since omarchy-mac 0.2.14-4.
+See docs/platform-data.md.
 
 --- a/share/omarchy-platform/audio.json
 +++ b/share/omarchy-platform/audio.json
@@ -27,9 +28,9 @@ the K114 graph is not asahi-audio's. See docs/platform-data.md.
  }
 --- a/bin/omarchy-audio-asahi-mic-map
 +++ b/bin/omarchy-audio-asahi-mic-map
-@@ -37,7 +37,7 @@
- VIRTUAL = 'media.class=Audio/Source/Virtual'
- OWNER = 'omarchy.asahi-mic.owner'
+@@ -33,7 +33,7 @@
+ EXPOSE_META = 'omarchy.asahi-mic.expose'
+ WP_CONF_NAME = 'asahi-mic-map.conf'
  ROUTE_CLIENT = 'omarchy-asahi-mic-route'
 -DSP = re.compile(r'effect_output\.j[0-9]+-mic')
 +DSP = re.compile(r'effect_output\.[jk][0-9]+-mic')
@@ -38,7 +39,7 @@ the K114 graph is not asahi-audio's. See docs/platform-data.md.
  # The microphone array's ALSA card, present even when its DSP graph is not,
 --- a/share/pipewire/pipewire.conf.d/asahi-device-names.conf
 +++ b/share/pipewire/pipewire.conf.d/asahi-device-names.conf
-@@ -29,7 +29,7 @@
+@@ -31,7 +31,7 @@
    }
    {
      matches = [
@@ -49,12 +50,23 @@ the K114 graph is not asahi-audio's. See docs/platform-data.md.
        update-props = {
 --- a/share/wireplumber/wireplumber.conf.d/asahi-audio-no-suspend.conf
 +++ b/share/wireplumber/wireplumber.conf.d/asahi-audio-no-suspend.conf
-@@ -18,7 +18,7 @@
+@@ -22,7 +22,7 @@
  monitor.alsa.rules = [
    {
      matches = [
 -      { api.alsa.path = "~hw:AppleJ[0-9][0-9][0-9],[01]", media.class = "Audio/Sink" }
 +      { api.alsa.path = "~hw:Apple[JK][0-9][0-9][0-9],[01]", media.class = "Audio/Sink" }
+       { node.name = "~^alsa_output[.]platform-sound-jack[.]", media.class = "Audio/Sink" }
      ]
      actions = {
-       update-props = {
+--- a/share/wireplumber/scripts/node/omarchy-asahi-mic.lua
++++ b/share/wireplumber/scripts/node/omarchy-asahi-mic.lua
+@@ -100,7 +100,7 @@
+ local function isDspProps (props)
+   local name = props and props ["node.name"]
+   return type (name) == "string"
+-      and name:match ("^effect_output%.j%d+%-mic$") ~= nil
++      and name:match ("^effect_output%.[jk]%d+%-mic$") ~= nil
+       and props ["media.class"] == "Audio/Source"
+ end
+ 

@@ -25,7 +25,8 @@ is() { if [ "$2" = "$3" ]; then ok "$1"; else no "$1: got '$2', want '$3'"; fi; 
 PATCH0004="$here/patches/omarchy/0004-omarchy-mac-k-board-audio-names.patch"
 BASE_OM="$here/patches/omarchy/0004-omarchy-mac-k-board-audio-names.base"
 F=(share/omarchy-platform/audio.json bin/omarchy-audio-asahi-mic-map
-   share/pipewire/pipewire.conf.d/asahi-device-names.conf share/wireplumber/wireplumber.conf.d/asahi-audio-no-suspend.conf)
+   share/pipewire/pipewire.conf.d/asahi-device-names.conf share/wireplumber/wireplumber.conf.d/asahi-audio-no-suspend.conf
+   share/wireplumber/scripts/node/omarchy-asahi-mic.lua)
 CUTOUTS=share/omarchy-platform/display-cutouts.json
 
 command -v patch >/dev/null || { sk "GNU patch is not installed"; echo "platform-data tests: $pass passed, $fail failed, $skip skipped"; exit 0; }
@@ -92,7 +93,8 @@ is "overlay: --undo gives back the packaged files byte for byte" \
 K114S_ROOT=$root K114S_OMARCHY_PATCHES_SRC=$W/src bash "$here/linux/omarchy-patches-install" >/dev/null 2>&1   # patched again for the checks below
 P=$root/usr; O=$orig/usr
 
-# Post-#229 upstream asahi-audio-no-suspend.conf (restores 5-second idle suspend on AppleJ604,1).
+# Post-#229 upstream asahi-audio-no-suspend.conf (restores 5-second idle suspend on AppleJ604,1), as
+# omarchy-mac 0.2.14-4 ships it (with the M4 "sound-jack" node-name match).
 cat > "$W/ns-229.conf" <<'EOF'
 # Keep the Apple Silicon speaker and headphone outputs open between streams.
 # PipeWire suspends an idle sink after five seconds, which powers down the
@@ -103,6 +105,10 @@ cat > "$W/ns-229.conf" <<'EOF'
 # device 0 the headphone jack on most AppleJ models (on J604, PCM 0 is
 # route-only and the headphone jack is the separate AppleJack card); capture
 # nodes still suspend.
+# A jack that is a card of its own (the M4 MacBooks, the device tree's
+# "sound-jack") is matched by node name instead: its ALSA path is the card index
+# where no UCM profile names the card (hw:2 on a J614s), and its outputs are
+# named alsa_output.platform-sound-jack.* with or without one.
 #
 # Exception: on the 14-inch MacBook Pro (M4, J604 / Mac16,1), the TAS2764
 # speaker amplifiers carry apple,deferred-shutdown (delaying software shutdown
@@ -115,6 +121,7 @@ monitor.alsa.rules = [
   {
     matches = [
       { api.alsa.path = "~hw:AppleJ[0-9][0-9][0-9],[01]", media.class = "Audio/Sink" }
+      { node.name = "~^alsa_output[.]platform-sound-jack[.]", media.class = "Audio/Sink" }
     ]
     actions = {
       update-props = {
@@ -234,6 +241,31 @@ check("patched, non-JK, monitor, capture, and Stage B sgv2.mic.k114 are not take
 EOF
 while IFS= read -r l; do case "$l" in ok\ *) ok "${l#ok   }" ;; FAIL\ *) no "${l#FAIL }" ;; esac; done < "$W/map.out"
 grep -q '^ok' "$W/map.out" || { no "mapper: the checks did not run"; sed 's/^/     /' "$W/map.out" | head -5; }
+
+# WirePlumber's in-daemon loopback (omarchy-mac 0.2.14-4+) picks the DSP source by its own Lua pattern.
+LUA=share/wireplumber/scripts/node/omarchy-asahi-mic.lua
+if command -v lua >/dev/null; then
+  luac -p "$P/$LUA" && ok "lua mapper: the patched script parses" || no "lua mapper: the patched script does not parse"
+  lua_pat() { sed -n 's/.*name:match ("\(\^effect_output[^"]*\)").*/\1/p' "$1" | head -1; }
+  cat > "$W/m.lua" <<'EOF'
+local o, p, k = arg[1], arg[2], arg[3]
+local function check(what, cond) print((cond and "ok   " or "FAIL ") .. "lua mapper: " .. what) end
+check("unpatched, " .. k .. " is not taken for the DSP", k:match(o) == nil)
+check("patched, " .. k .. " and effect_output.k116-mic are taken for the DSP", k:match(p) ~= nil and ("effect_output.k116-mic"):match(p) ~= nil)
+check("patched, a jNNN mic is still taken", ("effect_output.j314-mic"):match(p) ~= nil)
+local others = { "audio_effect.k114-mic", "effect_output.k114-convolver", "effect_output.mini-mic",
+  "effect_output.x114-mic", "effect_output.k114-mic.monitor", "sgv2.mic.k114" }
+local none = true
+for _, n in ipairs(others) do if n:match(p) then none = false end end
+check("patched, non-JK, monitor, capture, and Stage B sgv2.mic.k114 are not taken", none)
+EOF
+  while IFS= read -r l; do case "$l" in ok\ *) ok "${l#ok   }" ;; FAIL\ *) no "${l#FAIL }" ;; esac; done \
+    < <(lua "$W/m.lua" "$(lua_pat "$O/$LUA")" "$(lua_pat "$P/$LUA")" "$mic_dsp" 2>&1 || echo "FAIL lua mapper: the test script failed")
+else
+  grep -Fq 'name:match ("^effect_output%.[jk]%d+%-mic$")' "$P/$LUA" &&
+    ok "lua mapper: the patched pattern is [jk] (lua is not installed: text check only)" ||
+    no "lua mapper: the patched pattern is not [jk]"
+fi
 
 # Whole-name audio.json replica test (runs everywhere, matching AudioNodesModel.js full-name semantics).
 python3 -I - "$O/share/omarchy-platform/audio.json" "$P/share/omarchy-platform/audio.json" "$mic_dsp" "$mic_cap" > "$W/aj.out" 2>&1 <<'EOF' || true
