@@ -127,13 +127,17 @@ passed 41 checks. Stage 2 stayed at `8c26139f`. Edge Mesa (`mesa-aurora`, `vulka
 is `1:27.0.0_devel.20261220.243657.d3ab9bb2a08-1`, installed through a guarded ordinary reboot with automatic rollback
 (`nightly-20261220-mesa`). The r3s Main and r3r Backup are saved in `owner-session-r3t-spk/rollback`.
 
-Promoted Stage B (2026-12-20). [r3u.spk](r3u-kernel.md) is **Main** (`linux-k114s-r3b 7.3.0.r3u.spk-1`,
-`7.3.0-17.v272-33-k114s-r3u-spk-ARCH`) and r3s is **Backup** (`linux-k114s 7.3.0.r3s.spk-1`). `r3t.spk` was rolled back
-after five spontaneous self-reboots under desktop/GPU load. Its one-shot Backup trial passed 43 checks. Stage 2 stayed at
-`8c26139f`. The userland moved too: `omarchy-mac 0.2.14-4` (patch `0004` refreshed in PR #534), stock signed
-`hyprland 0.57.2-24` with `omarchy-hyprland-titlebars 0.7.4-13` (replacing the custom `hyprland-m5` and
-`1:0.7.4+m5-3`), `omarchy-dev` / `omarchy-settings-dev 4.6.0.r9537.g622bf39-1`, and Edge Mesa
-`1:27.0.0_devel.20261220.243657.d3ab9bb2a08-2`.
+Promoted Stage B (2026-12-20), then rolled back. [r3u.spk](r3u-kernel.md) was promoted and then hard-reset three
+times under desktop load, so it was rolled back (`agent-run`, see [r3u-kernel.md](r3u-kernel.md)). The live baseline is
+**Main** `linux-k114s-r3b 7.3.0.r3s.spk-1` (`7.3.0-17.v272-31-k114s-r3s-spk-ARCH`) and **Backup** `linux-k114s
+7.3.0.r3r.spk-1` (`7.3.0-17.v272-30-k114s-r3r-spk-ARCH`). Stage 2 is `m1n1/boot-ctxr.bin` `8c26139f`. Userland: stock
+signed `hyprland 0.57.2-24` with `omarchy-hyprland-titlebars 0.7.4-13`, `omarchy-mac 0.2.14-4`,
+`limine-snapper-sync 1.33.2-1`, `omarchy-dev` / `omarchy-settings-dev 4.6.0.r9537.g622bf39-1`, `mesa-aurora
+1:27.0.0_devel.20261220.243657.d3ab9bb2a08-2`, and Aurora `pipewire 1:1.6.11-2.5` (8 pinned).
+
+**Guard:** do not re-promote `r3t.spk` or `r3u.spk`, and do not promote any future post-`r3s` kernel unattended. It
+needs an active-use soak on Backup first, because `r3u.spk` passed 43/43 automated checks and still crashed under real
+load.
 
 **Gate for every kernel candidate after r3g.pr3461** (r3h and later): do not trial or promote a candidate unless its
 tree contains aurora-silicon/linux #3458 and #3461, either as carried patches or because its `main` base already has

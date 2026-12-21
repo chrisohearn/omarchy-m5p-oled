@@ -16,6 +16,27 @@ Agent-run on the live Mac with `r3u.spk-1` Main (see [r3u-kernel.md](r3u-kernel.
   `~/.local/state/k114s-recovery/hyprland-stock-switch/`. The `IgnorePkg` example further down is the
   historical (pre-retirement) shape.
 
+### Boot-package follow-up (December 20)
+
+**`limine-snapper-sync 1.33.2-1`** adopted live (`agent-run`) as a standalone transaction, without
+`allow-coupled-update`. Archive SHA-256 `52d50d0e08a6b78b16b5602d574ba444f34c26316bc14ee73aa8fc253fa9505e`. The signed
+rollback kit is in `~/.local/state/k114s-recovery/limine-snapper-sync-1.33.2/`. It stays in `holds.list`. The FD 200
+guard, the 85% limit and the `single, pre, post` exclusions were preserved. All 8 boot hashes were unchanged, the
+watcher is active and 0 units failed.
+
+**Wave 3A qualification** (`replica/emulator`, no live change). The other three boot packages stay held:
+
+| Package | Verdict | SHA-256 | Why |
+| --- | --- | --- | --- |
+| `omarchy-mac-boot 20261219-1` | `KEEP_HELD` | `3bea0f7560936f76eb4805b13f5cf0301827325aebdc8c29c152e2b16e370ddc` | Rebuilds both K114s UKIs at once. The cmdline migration adds 2 new and 6 duplicate options. Hook 98 removes `x-systemd.growfs` (0 slack). Must qualify through Backup first. |
+| `limine-mkinitcpio-hook 1.41.0-3` | `KEEP_HELD` | `081ea6d539af0935f761dd75ee714bdc02d7b71be13bda6c09b9587f3fb7402a` | Overwrote the package-owned local `--not-mac` override in the replica and built `linux-aurora`. Needs a prior PR that adds `NoUpgrade` protection for `usr/share/libalpm/hooks/90-mkinitcpio-install.hook` and mirrors 7 new Path targets into both local 90 hooks. |
+| `limine 12.12.0-1` | `KEEP_HELD` | `4d664724f3f465fe9cc38b778e716eb553822ebdedb87d5b82d56dd2a0e0a4d5` | Hook 81 replaces the shared primary loader. The one-shot durability proof predates the installed `12.11.3-1`. Needs the owner physically present, a fresh durability measurement and an external keyboard recovery net before chainloading. |
+
+**Migrating an existing `hyprland-m5` install.** `k114s-tooling-install --refresh` preserves `holds.list`, so an
+install that still holds `hyprland-m5` keeps holding it. Before refreshing the tooling files: save rollback archives of
+the old packages, remove `hyprland-m5` from `holds.list`, run `apply-holds`, then swap to stock `hyprland` and
+`omarchy-hyprland-titlebars`.
+
 ## December 14, 2026 adoption
 
 Owner-approved after the 2026-12-14 two-provider review (agent-run on the live Mac, `r3o.spk-1` Main):
