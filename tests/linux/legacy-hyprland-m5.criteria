@@ -1,0 +1,13 @@
+# Test fixture only: the retired hyprland-m5 / +m5 title-bar criteria, kept so the replicas keep exercising
+# the hold, rival, NoExtract and release mechanisms. Appended to a replica root by r3-lib.sh mkroot.
+package hyprland-m5 userland
+check hyprland-m5 newer             version-newer
+check hyprland-m5 decision          manual              hyprland-m5 has no upstream criteria yet: omacom/omarchy-pkgs #4411, #3854, and #3661 are still open
+
+# The title-bar plugin must be compiled against the headers of the Hyprland build that loads it.
+# Since 0.57.2-3 restored stock CMonitor ABI compatibility (#7 closed), remaining risk is header
+# / ABI version pin rather than a 32-byte offset crash.
+package omarchy-hyprland-titlebars userland
+check omarchy-hyprland-titlebars newer   version-newer  ^[0-9]+:|\+m5
+any   omarchy-hyprland-titlebars abi     depends-on     ^hyprland-m5=
+any   omarchy-hyprland-titlebars abi     not-installed  hyprland-m5

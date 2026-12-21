@@ -38,6 +38,12 @@ mkroot() { # a fake root with the r3 tools installed as the installer would, the
   for p in k114s-lib.sh k114s-guard k114s-holds k114s-repackage k114s-recovery-set k114s-release-check k114s-release k114s-boot-success \
       k114s-modules-cleanup k114s-fdt k114s-binscan k114s-booted-esp release-criteria.conf kernel-config.required rivals.list \
       protected.list noextract.list extras.list esp-audit-ignore.list holds.default; do cp "$L/$p" "$(lib "$r")/"; done
+  # hyprland-m5 was retired from the shipped lists on 2026-12-20; the replicas still use it as the held-package,
+  # rival and NoExtract example, so the replica root gets those entries back.
+  printf '%s\n' hyprland-m5 omarchy-hyprland-titlebars >> "$(lib "$r")/holds.default"; echo hyprland-m5 >> "$(lib "$r")/protected.list"
+  printf '%s\n' 'hyprland        hyprland-m5' 'hyprland-git    hyprland-m5' >> "$(lib "$r")/rivals.list"
+  echo 'usr/lib/omarchy-hyprland-titlebars/titlebars.so omarchy-hyprland-titlebars *+m5*' >> "$(lib "$r")/noextract.list"
+  cat "$T/legacy-hyprland-m5.criteria" >> "$(lib "$r")/release-criteria.conf"
   cp "$L/update-boot-ctxr-k114s" "$(lib "$r")/update-boot-ctxr"
   cp "$L"/[0-9][0-9]-k114s-guard-*.hook "$r/etc/pacman.d/hooks/"
   cp "$L/release.conf" "$r/etc/omarchy-k114s/release.conf"

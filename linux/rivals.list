@@ -1,7 +1,6 @@
 # K114s (omarchy-m5p-oled) r3: "RIVAL HELD". Installing RIVAL replaces HELD through a package
 # conflict or a provides; while HELD is held, the hold guard stops RIVAL too.
-hyprland        hyprland-m5
-hyprland-git    hyprland-m5
+# (hyprland-m5 retired 2026-12-20: stock signed hyprland is the compositor, so no hyprland rivals.)
 mesa            mesa-aurora
 mesa-git        mesa-aurora
 vulkan-asahi    vulkan-aurora
