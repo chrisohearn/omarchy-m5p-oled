@@ -60,6 +60,7 @@ block() { # the block as it should be
   echo "$BEGIN"
   [[ -z $held ]] || echo "IgnorePkg = $held"
   echo "NoUpgrade = usr/local/lib/omarchy-j714s/update-boot-ctxr"
+  echo "NoUpgrade = etc/pacman.d/hooks/90-mkinitcpio-install.hook"
   paths=$(noextract_paths | tr '\n' ' '); paths=${paths% }
   [[ -z $paths ]] || echo "NoExtract = $paths"
   echo "$END"

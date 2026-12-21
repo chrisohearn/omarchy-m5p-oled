@@ -5,7 +5,8 @@ Written 2026-11-14 for bundle r2.
 
 ## December 20, 2026 adoption
 
-Agent-run on the live Mac with `r3u.spk-1` Main (see [r3u-kernel.md](r3u-kernel.md)):
+Agent-run on the live Mac while `r3u.spk-1` was Main. The [rollback](r3u-kernel.md) restored
+`r3s.spk-1` Main and `r3r.spk-1` Backup and kept the desktop changes.
 
 - **`omarchy-mac 0.2.14-4`** adopted. Patch `0004` was refreshed in PR #534 to apply to this release.
   `resolved.conf.pacnew` merged cleanly.
@@ -29,13 +30,44 @@ watcher is active and 0 units failed.
 | Package | Verdict | SHA-256 | Why |
 | --- | --- | --- | --- |
 | `omarchy-mac-boot 20261219-1` | `KEEP_HELD` | `3bea0f7560936f76eb4805b13f5cf0301827325aebdc8c29c152e2b16e370ddc` | Rebuilds both K114s UKIs at once. The cmdline migration adds 2 new and 6 duplicate options. Hook 98 removes `x-systemd.growfs` (0 slack). Must qualify through Backup first. |
-| `limine-mkinitcpio-hook 1.41.0-3` | `KEEP_HELD` | `081ea6d539af0935f761dd75ee714bdc02d7b71be13bda6c09b9587f3fb7402a` | Overwrote the package-owned local `--not-mac` override in the replica and built `linux-aurora`. Needs a prior PR that adds `NoUpgrade` protection for `usr/share/libalpm/hooks/90-mkinitcpio-install.hook` and mirrors 7 new Path targets into both local 90 hooks. |
+| `limine-mkinitcpio-hook 1.41.0-3` | `KEEP_HELD` | `081ea6d539af0935f761dd75ee714bdc02d7b71be13bda6c09b9587f3fb7402a` | Overwrote the package-owned local `--not-mac` override in the replica and built `linux-aurora`. [Protect and refresh both hooks](#limine-hook-overrides) before retrying. |
 | `limine 12.12.0-1` | `KEEP_HELD` | `4d664724f3f465fe9cc38b778e716eb553822ebdedb87d5b82d56dd2a0e0a4d5` | Hook 81 replaces the shared primary loader. The one-shot durability proof predates the installed `12.11.3-1`. Needs the owner physically present, a fresh durability measurement and an external keyboard recovery net before chainloading. |
 
-**Migrating an existing `hyprland-m5` install.** `k114s-tooling-install --refresh` preserves `holds.list`, so an
-install that still holds `hyprland-m5` keeps holding it. Before refreshing the tooling files: save rollback archives of
-the old packages, remove `hyprland-m5` from `holds.list`, run `apply-holds`, then swap to stock `hyprland` and
-`omarchy-hyprland-titlebars`.
+**Migrating an existing `hyprland-m5` install.** Save rollback archives of the old packages. On older installs
+with the r3 guards, run `k114s-tooling-install --refresh` **before the swap** to refresh `protected.list`,
+`rivals.list` and `noextract.list`. The refresh preserves `holds.list`. Remove `hyprland-m5` and
+`omarchy-hyprland-titlebars` from that list if present, run `apply-holds`, and check that `pacman-conf NoExtract`
+no longer lists `usr/lib/omarchy-hyprland-titlebars/titlebars.so`. Then switch to stock `hyprland` and
+`omarchy-hyprland-titlebars` together.
+
+### Limine hook overrides
+
+For an existing two-kernel K114s setup, keep `limine-mkinitcpio-hook` held. Before a separate trial of
+`1.41.0-3`, save the two local hooks and check that `/usr/local/lib/omarchy-k114s/k114s-uki-install`
+is executable. It selects only `linux-k114s` and `linux-k114s-r3b`.
+
+1. On r2c, update and run the installed `apply-holds`. On r3, run `k114s-tooling-install --refresh`.
+   Both write `NoUpgrade = etc/pacman.d/hooks/90-mkinitcpio-install.hook` in the managed block.
+   Verify that `pacman-conf NoUpgrade` lists this path alongside `usr/local/lib/omarchy-j714s/update-boot-ctxr`.
+2. Install the [generic hook](../linux/90-mkinitcpio-install.hook) and [Apple hook](../linux/90-mkinitcpio-apple-install.hook)
+   under their original names in `/etc/pacman.d/hooks/` (mode `0644`). The guard installer does not copy these
+   overrides. Only the generic file is package-owned here. Keep its `limine-apple-gate --not-mac` action.
+   The local Apple hook shadows the package's `/usr/share/libalpm/hooks/` copy and calls `k114s-uki-install`.
+3. Check both files against the templates after the trial. Review the generic hook's `.pacnew` for trigger
+   changes and keep the local actions. For rollback, restore the saved pair with the old package.
+
+Both local hooks retain `modules.builtin`, the device tree and hardware ID paths, and the `mkinitcpio`
+package triggers. The verified archive adds these seven paths for install, upgrade and removal.
+
+```ini
+Target = usr/lib/systemd/systemd-udevd
+Target = usr/bin/mdadm
+Target = usr/bin/pdata_tools
+Target = usr/lib/libcryptsetup.so
+Target = usr/lib/libp11-kit.so
+Target = usr/lib/libpcsclite.so
+Target = usr/lib/modprobe.d/
+```
 
 ## December 14, 2026 adoption
 

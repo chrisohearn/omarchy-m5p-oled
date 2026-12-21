@@ -50,6 +50,7 @@ held=${held% }
 block="$BEGIN
 IgnorePkg = $held
 NoUpgrade = usr/local/lib/omarchy-j714s/update-boot-ctxr
+NoUpgrade = etc/pacman.d/hooks/90-mkinitcpio-install.hook
 $END"
 if grep -Fxq "$BEGIN" "$conf"; then
   current=$(awk -v begin="$BEGIN" -v end="$END" '$0 == begin { on = 1 } on { print } on && $0 == end { exit }' "$conf")

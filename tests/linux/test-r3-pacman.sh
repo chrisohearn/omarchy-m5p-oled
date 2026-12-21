@@ -676,6 +676,28 @@ out=$(sb /usr/local/lib/omarchy-k114s/k114s-release auto)
 ok "with its signature back, the verified build goes in" "$(Q mesa-aurora) $(echo "$out" | grep -c 'has no signature')" "1:26.3.0_devel.20270106.eeeeee6-1 0"
 rm -f "$STATE/release/gpu-trial"
 
+# The package owns the generic /etc hook. Reproduce an upgrade over both local overrides.
+generic=90-mkinitcpio-install.hook; apple=90-mkinitcpio-apple-install.hook
+t=$(tree); mkdir -p "$t/etc/pacman.d/hooks" "$t/usr/share/libalpm/hooks"
+hook "$t/etc/pacman.d/hooks/$generic" PostTransaction /usr/share/libalpm/scripts/test-build-uki 'usr/lib/initcpio/*'
+hook "$t/usr/share/libalpm/hooks/$apple" PostTransaction /usr/share/libalpm/scripts/test-build-uki 'usr/lib/modules/*/vmlinuz'
+out=$(sb pacman -U --noconfirm "$(mkpkg "$t" limine-mkinitcpio-hook 1.41.0-2 "$P")")
+ok "pacman owns the generic /etc hook before the upgrade" "$(sb pacman -Qqo "/etc/pacman.d/hooks/$generic")" limine-mkinitcpio-hook
+cp "$L/$generic" "$L/$apple" "$S/etc/pacman.d/hooks/"
+sed 's/ --not-mac / /' "$L/$generic" > "$t/etc/pacman.d/hooks/$generic"
+out=$(sb pacman -U --noconfirm "$(mkpkg "$t" limine-mkinitcpio-hook 1.41.0-3 "$P")")
+ok "upgrade keeps the --not-mac gate and Apple override" "$? $(cmp -s "$S/etc/pacman.d/hooks/$generic" "$L/$generic"; status) $(cmp -s "$S/etc/pacman.d/hooks/$apple" "$L/$apple"; status)" "0 0 0"
+ok "pacman delivers the ungated hook as .pacnew" "$(cmp -s "$S/etc/pacman.d/hooks/$generic.pacnew" "$t/etc/pacman.d/hooks/$generic"; status)" 0
+
+# Let pacman dispatch a new 1.41.0-3 path to the real hook files, with stand-ins recording the calls.
+printf '#!/bin/sh\necho "$1" > /run/gate-mode\ncat >/dev/null\n' > "$S/usr/share/libalpm/scripts/limine-apple-gate"
+printf '#!/bin/sh\ncat > /run/k114s-targets\n' > "$KLIB/k114s-uki-install"
+chmod 755 "$S/usr/share/libalpm/scripts/limine-apple-gate" "$KLIB/k114s-uki-install"
+rm -f "$S/usr/lib/libpcsclite.so"    # remove the replica's link to the read-only host library
+t=$(tree); mkdir -p "$t/usr/lib"; echo library > "$t/usr/lib/libpcsclite.so"
+out=$(sb pacman -U --noconfirm "$(mkpkg "$t" test-pcsc 1-1 "$P")")
+ok "new trigger runs the K114s action and gates the generic one" "$? $(cat "$S/run/gate-mode") $(cat "$S/run/k114s-targets")" "0 --not-mac usr/lib/libpcsclite.so"
+
 # --- the installer's undo ---------------------------------------------------------------------------------------------------
 out=$(sb bash "$LF/k114s-tooling-install" --undo); ok "installer --undo" "$? $(echo "$out" | grep -c 'k114s-tooling-install: undone')" "0 1"
 ok "undo: r2c's two hooks are back, r3's three are gone" "$(ls "$S/etc/pacman.d/hooks" | grep -c -E 'k114s-hold-guard|k114s-esp-space') $(ls "$S/etc/pacman.d/hooks" | grep -c 'k114s-guard-')" "2 0"
