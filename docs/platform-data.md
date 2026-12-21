@@ -59,6 +59,7 @@ omarchy-mac matches `jNNN` names:
 | Where | Pattern (before) | Effect on K114 nodes | Patch 0004 |
 | --- | --- | --- | --- |
 | `omarchy-audio-asahi-mic-map`, `DSP` | `effect_output\.j[0-9]+-mic` | not found on Stage A: no stereo `omarchy_asahi_mic`; stereo clients get MONO (`sgv2.mic.k114` on Stage B is untouched) | `[jk]` |
+| `omarchy-asahi-mic.lua` (WirePlumber, `0.2.14-4`+), `isDspProps` | `^effect_output%.j%d+%-mic$` | WirePlumber hosts no stereo loopback over the K114 DSP; the mapper falls back to exposing the mono source | `[jk]` |
 | `audio.json` `replaced` | `effect_output\.j[0-9]+-mic` | Stage A mono node stays listed next to `omarchy_asahi_mic` | `[jk]` |
 | `audio.json` `hidden` | `audio_effect\.j[0-9]+-mic` | Stage A raw capture node stays in the device list | `[jk]` |
 | `asahi-device-names.conf` | `^effect_output\.j[0-9]+-mic$` | no `"MacBook Microphone (Mono)"` name from this rule (`mic.json` names it too) | `[jk]` |
@@ -71,10 +72,8 @@ asserts the two rules agree). Smallest fix chosen: option (c) with a local copy;
 nodes `j114`, would have worked with no patch but names a board that does not exist and changes names the tests
 and the rules here already use.
 
-**Left alone in local `0004`:** the mapper's `ARRAY` regex (`AppleJ...HPAI`), which only decides whether to
-repair a missing asahi-audio graph in `/usr/share/wireplumber/wireplumber.conf.d` (where the K114 rules do not
-live, and Stage B uses `sgv2.mic.k114`). Upstream `omacom/omarchy-mac-pkgs#157` review feedback asks to fold in
-`#260`'s `Apple[JK]` `ARRAY` widening for upstream asahi-audio K-series users (`AppleK114HPAI`/`AOP`).
+**No longer needed in local `0004`:** the mapper's `ARRAY` regex. `omarchy-mac 0.2.14-4` widens it upstream to
+`Apple[JK][0-9]+[a-z]?(?:Mic|HPAI|AOP)` (the `#157` review's `#260` fold-in), so `0004` leaves it alone.
 **replica:** the mapper's `find_dsp`, `AudioNodesModel.js` (and Python full-name fallback), rule files parsed
 via `spa-json-dump` (or strict Python SPA-JSON parser in CI), and `alsaucm` virtual cards for `AppleK114HPAI`
 and `AppleK114Mic`.
