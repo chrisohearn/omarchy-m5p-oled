@@ -34,16 +34,30 @@ normal public channel, from the owner's GitHub account.
 `candidate` → `built/tested` → `hardware-confirmed` → `submitted` → `acknowledged` → `merged`.
 The registry is `ledger/outgoing.json`.
 
+## Running on 2026-12-20
+
+The [rollback](docs/r3u-kernel.md) restored [r3s.spk](docs/r3s-kernel.md) Main and
+[r3r.spk](docs/r3r-kernel.md) Backup. Both `r3t.spk` and `r3u.spk` reset under desktop load
+after passing boot checks. Keep both out of Main. Future kernels need active use on Backup first.
+
+The [Edge update record](docs/edge-update-path.md) covers stock `hyprland 0.57.2-24`,
+`omarchy-hyprland-titlebars 0.7.4-13`, `omarchy-mac 0.2.14-4` and `limine-snapper-sync 1.33.2-1`
+(agent-run). `limine-mkinitcpio-hook` stays at `1.41.0-2` pending a separate trial of `1.41.0-3`.
+[Source pins](pins/sources.json) separate the installed revisions from upstream branch tips and the
+original image. Track Aurora Linux on `main` and Mesa on `aurora-wip`. Mac package work goes to
+[omarchy-mac-pkgs](https://github.com/omacom/omarchy-mac-pkgs) after the
+[omarchy-mac archive](https://github.com/omacom/omarchy-mac).
+
 ## Candidates
 
 | Item | Destination | Depends on | State |
 | --- | --- | --- | --- |
 | K114s boots: NVMe root, keyboard, boot framebuffer; trackpad fails as on K116s; board-id 0x14 gives the N1 platform ID `0x00146050` | aurora-silicon/linux, the M5 MacBook Pro hardware discussion | nothing further | **submitted** 2026-11-14: [discussion 142 comment](https://github.com/aurora-silicon/linux/discussions/142#discussioncomment-19618807) |
-| HID product 0x0361 for the Trackpad26 gate of #1830 | aurora-silicon/linux | the r1a kernel moving the pointer on this Mac | candidate |
-| K114s trackpad works with #1568 (product 0x0361) | aurora-silicon/linux #1568 | nothing further | **submitted** 2026-11-14: [#1568 comment](https://github.com/aurora-silicon/linux/pull/1568#issuecomment-6885700857) |
-| K114s N1, USB-C and SMC device tree sections | aurora-silicon/linux | Wi-Fi associating and a USB device enumerating on this Mac | candidate |
-| `apple,k114s` admission in the installer build | betizzel/omarchy-m5 | the r2 boot | candidate |
-| K114s `AID49` v2 speaker confirmation and board requirements | `aurora-silicon/speakerguardd #188` (#174 closed for J813; `#376`/`#377` merged into `speakerguardd-v2 1.0.0alpha.2-24`) | `alarm-aurora#633` merged at `821e4ccd4061` with green signed testing snapshots ([runs/49087208026](https://github.com/aurora-silicon/alarm-aurora/actions/runs/49087208026), `2026-12-13`); [#188](https://github.com/aurora-silicon/speakerguardd/issues/188) held for owner review | **hardware-confirmed** (Stage B `r3o.spk-1` Main `v2=1`, self-check PASS, owner-heard stereo playback; [#188](https://github.com/aurora-silicon/speakerguardd/issues/188) held) |
+| K114s trackpad (product 0x0361) | [aurora-silicon/linux #1568](https://github.com/aurora-silicon/linux/pull/1568) | The separate [r1a product gate](docs/r3b-kernel.md) for #1830 was superseded | [Hardware report](https://github.com/aurora-silicon/linux/pull/1568#issuecomment-6885700857) submitted 2026-11-14. Driver **merged** 2026-11-20 (`f44bf7a`) |
+| K114s N1, USB-C and SMC device tree sections | aurora-silicon/linux | [SMC readings and physical port checks](docs/matrix.md) tracked separately | N1 and USB-C support **merged** upstream in [#3337](https://github.com/aurora-silicon/linux/pull/3337) and [#3598](https://github.com/aurora-silicon/linux/pull/3598) |
+| `apple,k114s` admission in developer builds | [betizzel/omarchy-m5 #13](https://github.com/betizzel/omarchy-m5/pull/13) | experimental [board notes](https://github.com/betizzel/omarchy-m5/blob/main/docs/boards/k114s.md) | **merged** 2026-11-15 (`a46d36c`) |
+| K114s `AID49` v2 speaker confirmation | [aurora-silicon/speakerguardd #188](https://github.com/aurora-silicon/speakerguardd/issues/188) | Issue open for audible and acoustic confirmation. Follow-up held for owner review | **hardware-confirmed** on `r3o.spk-1` (owner-observed stereo playback). Signed `speakerguardd-v2 1.0.0alpha.2-27` [adopted December 14](docs/edge-update-path.md#december-14-2026-adoption) |
 | K114s 10-nit panel brightness floor (`apple,min-brightness = <10>`) | `aurora-silicon/linux #3181` | none (carried natively in `38bfb6b2bd37` / `r3m.spk-1` / `r3n.spk-1` / `r3o.spk-1`) | **merged** 2026-12-11 (`ae95d771c491`; retired local panel floor patch in `r3m.spk-1`): [#3181](https://github.com/aurora-silicon/linux/pull/3181), [K114s hardware row](https://github.com/aurora-silicon/linux/pull/3181#issuecomment-7606532867) |
-| K114s v2-only speaker protection (`apple,k114-macaudio` -> `&macaudio_j716_cfg`) | `aurora-silicon/linux #5595` | owner DCO (`git commit --amend -s`), `Tested:`/`Risk:` PR text, and K114s row comment at new head | **submitted** 2026-12-11 (2026-12-13 readback: still OPEN at `506e928f` on `f47b2bce56fe`, verified unchanged in `r3o.spk-1`; `DjDeveloperr` [review](https://github.com/aurora-silicon/linux/pull/5595#issuecomment-7607831269)): [#5595](https://github.com/aurora-silicon/linux/pull/5595) |
-| K-board microphone names, `audio.json` hints, and mapper regexes (#75) | `omacom/omarchy-mac-pkgs #157` | drop no-suspend hunk (or add K114 evidence), widen `ARRAY` / `mic-test.sh` (`#260`), rebase onto `main` (`#229`/`#235`) | **submitted** 2026-11-17 (rebased 2026-11-25; changes requested 2026-12-07 by `scottjones`): [#157](https://github.com/omacom/omarchy-mac-pkgs/pull/157) |
+| K114s v2-only speaker protection (`apple,k114-macaudio` → `macaudio_j716_cfg`) | [aurora-silicon/linux #5595](https://github.com/aurora-silicon/linux/pull/5595) | [Hardware row](https://github.com/aurora-silicon/linux/pull/5595#issuecomment-7718614591) at `83028afdd6ea` | **merged** 2026-12-15 UTC ([`f9d2ffb40346`](https://github.com/aurora-silicon/linux/commit/f9d2ffb403465a9a3c15851cec8b1ada1f697bce)). [r3q.spk](docs/r3q-kernel.md) retired the local patch. Both r3s boots passed the gate and self-check (agent-run, no playback test) |
+| T6050 `apple-sio` probe with SoC sleep disabled | [aurora-silicon/linux #6270](https://github.com/aurora-silicon/linux/issues/6270) | External display audio remains untested | Fix [#6334](https://github.com/aurora-silicon/linux/pull/6334) **merged** 2026-12-15. Zero probe failures on r3q and r3s (agent-run) |
+| K-board microphone names, `audio.json` hints and mapper rules (#75) | [omacom/omarchy-mac-pkgs #157](https://github.com/omacom/omarchy-mac-pkgs/pull/157) | Resolve conflicts with `main` and finish review | **submitted** 2026-11-17, still open. Rebased on #320 at `c9429e1` with WirePlumber and mapper tests. Local patch `0004` follows `omarchy-mac 0.2.14-4` |

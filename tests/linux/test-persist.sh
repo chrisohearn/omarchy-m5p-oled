@@ -1,20 +1,61 @@
 #!/bin/bash
 # Tests of linux/ (bundle r2c) in a fake root. No real system file is touched.
-#   usage: test-persist.sh LINUX_DIR FIXTURES ESP_R1 ESP_R1A
+#   usage: test-persist.sh [LINUX_DIR FIXTURES ESP_R1 ESP_R1A]
+# With no arguments, use small synthetic payloads for the same tests.
 # LINUX_DIR is this repository's linux/. FIXTURES holds the build outputs, which are not in the
 # repository: out/Image-k114s-{r1,r1a}, persisttest/src/hid-magicmouse-{r1,r1a}.ko,
 # persisttest/t6050-k114s-r1{,-gp1c}.dtb, persisttest/gp1c-stage2.bin, hooktest/boot.bin,
 # hooktest/aura-stage2-prefix.bin. ESP_R1 and ESP_R1A are ESP copies the r2c macOS tool applied
 # to (test mode), with repair kernel r1 and r1a: their repair kernel image and k114s-repair/r2c.
-set -u
-L=$(cd "$1" && pwd); F=$(cd "$2" && pwd); E1=$(cd "$3" && pwd); E1A=$(cd "$4" && pwd)
-FTAB_SUM=$(awk '$1 == "ftab" {print $4}' "$E1/k114s-repair/r2c/repair-uki.txt")
+set -eu
 pass=0; fail=0; KVER=7.3.0-17.v272-4-ARCH
 BASE=$(mktemp -d "${TMPDIR:-/tmp}/k114s-persist-test.XXXXXX"); trap 'rm -rf "$BASE"' EXIT   # each fake root is about 40 MB
 R1_STAGE2=45a5dbef19c14898e73e79a42af360def638c319d14e2bae97a79f7962e4bfb4
 IMAGE_PINS="alsa-ucm-conf-aurora aurora-audio aurora-bless limine-mkinitcpio-hook linux-aurora linux-aurora-headers m1n1-aurora mesa-aurora omarchy omarchy-aurora-firmware omarchy-mac omarchy-mac-boot omarchy-settings speakerguardd uboot-aurora vulkan-aurora"
 ok() { if [ "$2" = "$3" ]; then pass=$((pass+1)); echo "PASS $1"; else fail=$((fail+1)); echo "FAIL $1: got [$2] want [$3]"; fi; }
 sum() { sha256sum "$1" 2>/dev/null | cut -c1-64; }
+
+if [ "$#" = 0 ]; then
+  T=$(cd "$(dirname "$0")" && pwd); L=$T/../../linux
+  F=$BASE/fixtures; E1=$BASE/r1; E1A=$BASE/r1a
+  mkdir -p "$F/out" "$F/persisttest/src" "$F/hooktest"
+  # Stage 2 must replace a different board's tree, keeping the loader and compressed trailer.
+  printf 'loader' > "$F/hooktest/aura-stage2-prefix.bin"
+  printf 'trailer' | gzip -cn > "$F/tail"
+  python3 -I "$T/mkfdt.py" "$F/original.dtb" j714s
+  python3 -I "$T/mkfdt.py" "$F/persisttest/t6050-k114s-r1.dtb" k114s-bare
+  python3 -I "$T/mkfdt.py" "$F/persisttest/t6050-k114s-r1-gp1c.dtb" k114s-full
+  stage2() { cat "$F/hooktest/aura-stage2-prefix.bin" "$1" "$F/tail"; }
+  stage2 "$F/original.dtb" > "$F/hooktest/boot.bin"
+  stage2 "$F/persisttest/t6050-k114s-r1-gp1c.dtb" > "$F/persisttest/gp1c-stage2.bin"
+  R1_STAGE2=$(stage2 "$F/persisttest/t6050-k114s-r1.dtb" | sha256sum | cut -c1-64)
+  printf 'fixture' > "$F/ftab"
+  append_part() {
+    echo "$1 $(stat -c %s "$e/$uki") $(stat -c %s "$2") $(sum "$2")"
+    cat "$2" >> "$e/$uki"
+  }
+  for variant in r1 r1a; do
+    e=$BASE/$variant; repair=$e/k114s-repair/r2c; uki=EFI/Linux/omarchy_linux-aurora-k114s.efi
+    mkdir -p "$repair" "$e/EFI/Linux"
+    kernel=$F/out/Image-k114s-$variant; module=$F/persisttest/src/hid-magicmouse-$variant.ko
+    printf 'MZ%s' "$variant" > "$kernel"; printf 'module %s' "$variant" > "$module"
+    cp "$module" "$repair/"
+    : > "$e/$uki"
+    {
+      echo "variant $variant"
+      append_part kernel "$kernel"
+      append_part ftab "$F/ftab"
+      append_part module "$module"
+      echo "uki $uki $(stat -c %s "$e/$uki") $(sum "$e/$uki")"
+    } > "$repair/repair-uki.txt"
+  done
+elif [ "$#" = 4 ]; then
+  L=$(cd "$1" && pwd); F=$(cd "$2" && pwd); E1=$(cd "$3" && pwd); E1A=$(cd "$4" && pwd)
+else
+  echo "usage: test-persist.sh [LINUX_DIR FIXTURES ESP_R1 ESP_R1A]" >&2; exit 2
+fi
+FTAB_SUM=$(awk '$1 == "ftab" {print $4}' "$E1/k114s-repair/r2c/repair-uki.txt")
+set +e   # the tests below check both successful and refused commands
 
 mk() { # a fake installed system with the r2 files on its ESP; prints its root
   local r e
@@ -74,6 +115,7 @@ out=$(run "$r"); ok "second run refused" "$(echo "$out" | grep -c 'already appli
 want=$(printf '%s\n' $IMAGE_PINS | LC_ALL=C sort -u | tr '\n' ' '); want=${want% }
 ok "holds.list is the image's pinned set" "$(tr '\n' ' ' < "$(lib "$r")/holds.list" | sed 's/ $//')" "$want"
 ok "the managed block holds the whole set" "$(sed -n '/^# >>> K114s holds/,/^# <<< K114s holds/p' "$r/etc/pacman.conf" | grep -c -Fx "IgnorePkg = $want")" 1
+ok "persist protects the package-owned Limine hook" "$(grep -Fxc 'NoUpgrade = etc/pacman.d/hooks/90-mkinitcpio-install.hook' "$r/etc/pacman.conf")" 1
 ok "block sits right under [options]" "$(sed -n '3p' "$r/etc/pacman.conf" | cut -c1-17)" "# >>> K114s holds"
 ok "the image's own line is still there" "$(grep -c "^IgnorePkg = alsa-ucm-conf-aurora aurora-audio" "$r/etc/pacman.conf")" 2
 ok "other pacman.conf lines kept" "$(grep -c -E '^(HoldPkg|Architecture|\[core\]|Server)' "$r/etc/pacman.conf")" 4
@@ -84,6 +126,7 @@ printf '# rendered template\n[options]\nHoldPkg = pacman glibc\nArchitecture = a
 K114S_ROOT=$r bash "$(lib "$r")/apply-holds" >/dev/null 2>&1
 ok "after a template replaced pacman.conf: the whole set is held again" "$(grep -c -Fx "IgnorePkg = $want" "$r/etc/pacman.conf")" 1
 ok "NoUpgrade re-applied" "$(grep -c '^NoUpgrade = usr/local/lib/omarchy-j714s/update-boot-ctxr' "$r/etc/pacman.conf")" 1
+ok "NoUpgrade keeps the local Limine gate after refresh" "$(grep -Fxc 'NoUpgrade = etc/pacman.d/hooks/90-mkinitcpio-install.hook' "$r/etc/pacman.conf")" 1
 K114S_ROOT=$r bash "$(lib "$r")/apply-holds" >/dev/null 2>&1; ok "apply-holds is idempotent" "$(grep -c '^IgnorePkg' "$r/etc/pacman.conf")" 1
 ok "template lines kept" "$(grep -c -E '^(HoldPkg|Architecture|\[omarchy\]|Server)' "$r/etc/pacman.conf")" 4
 echo extra-package >> "$(lib "$r")/holds.list"; K114S_ROOT=$r bash "$(lib "$r")/apply-holds" >/dev/null 2>&1
@@ -142,15 +185,16 @@ ok "undo removes the space hook" "$(ls "$r/etc/pacman.d/hooks" | grep -c 01-k114
 ok "undo keeps the record" "$(ls -d "$(lib "$r")"/recovery/* | wc -l)" 1
 r=$(mk); mkdir -p "$r/etc/omarchy-mac-boot"; echo "my own chain" > "$r/etc/omarchy-mac-boot/owner-boot-chain"; b=$(snap "$r"); run "$r" >/dev/null; run "$r" --undo >/dev/null
 ok "an owner-boot-chain that was already there is kept" "$(cat "$r/etc/omarchy-mac-boot/owner-boot-chain")" "my own chain"; ok "and undo is still exact" "$(snap "$r")" "$b"
-r=$(mk); run "$r" >/dev/null; echo "IgnorePkg = someone-elses-package" >> "$r/etc/pacman.conf"; echo "[custom]" >> "$r/etc/pacman.conf"; run "$r" --undo >/dev/null
-ok "undo removes only the K114s block" "$(grep -c -E 'K114s holds|^NoUpgrade = usr/local' "$r/etc/pacman.conf")" 0
+r=$(mk); sed -i '/^\[options\]/a NoUpgrade = etc/owner.conf' "$r/etc/pacman.conf"
+run "$r" >/dev/null; echo "IgnorePkg = someone-elses-package" >> "$r/etc/pacman.conf"; echo "[custom]" >> "$r/etc/pacman.conf"; run "$r" --undo >/dev/null
+ok "undo removes only the K114s block and its NoUpgrade paths" "$(grep -E 'K114s holds|^NoUpgrade = ' "$r/etc/pacman.conf")" "NoUpgrade = etc/owner.conf"
 ok "undo keeps the image's line and later edits" "$(grep -c -E '^IgnorePkg = (someone-elses-package|alsa-ucm-conf-aurora .*)$|^\[custom\]|^HoldPkg|^Architecture' "$r/etc/pacman.conf")" 5
 
 # --- refusals change nothing -----------------------------------------------------------------
 r=$(mk); b=$(snap "$r"); out=$(UV="#2 SMP PREEMPT Fri, 13 Nov 2026" run "$r"); ok "refused on the original kernel" "$(echo "$out" | grep -c 'not a repair kernel')" 1; ok "refusal changes nothing" "$(snap "$r")" "$b"
 r=$(mk); printf 'apple,j714s\0' > "$r/dt/compatible"; b=$(snap "$r"); out=$(run "$r"); ok "refused on another board" "$(echo "$out" | grep -c 'not an apple,k114s')" 1; ok "other board: nothing changed" "$(snap "$r")" "$b"
 r=$(mk); echo x >> "$r/boot/efi/k114s-repair/r2c/hid-magicmouse-r1.ko"; b=$(snap "$r"); out=$(run "$r"); ok "damaged files refused" "$(echo "$out" | grep -c 'do not match SHA256SUMS')" 1; ok "damaged files: nothing changed" "$(snap "$r")" "$b"
-r=$(mk); u=$r/boot/efi/EFI/Linux/omarchy_linux-aurora-k114s.efi; cp --remove-destination "$E1/EFI/Linux/omarchy_linux-aurora-k114s.efi" "$u"; printf 'Z' | dd of="$u" bs=1 seek=60000000 conv=notrunc status=none
+r=$(mk); u=$r/boot/efi/EFI/Linux/omarchy_linux-aurora-k114s.efi; cp --remove-destination "$E1/EFI/Linux/omarchy_linux-aurora-k114s.efi" "$u"; printf 'Z' | dd of="$u" bs=1 conv=notrunc status=none
 b=$(snap "$r"); out=$(run "$r"); ok "damaged repair kernel image refused" "$(echo "$out" | grep -c 'does not match')" 1; ok "damaged image: nothing changed" "$(snap "$r")" "$b"
 r=$(mk); rm "$r/boot/efi/EFI/Linux/omarchy_linux-aurora-k114s.efi"; b=$(snap "$r"); out=$(run "$r"); ok "missing repair kernel image refused" "$(echo "$out" | grep -c 'does not match')" 1; ok "missing image: nothing changed" "$(snap "$r")" "$b"
 r=$(mk); b=$(snap "$r"); out=$(UV="#1 SMP PREEMPT K114S-R1A Sat Nov 14 2026" run "$r"); ok "running r1a against an r1 image refused" "$(echo "$out" | grep -c 'boot the repair entry again')" 1; ok "the refusal names the macOS way to finish an interrupted swap" "$(echo "$out" | grep -c "macOS repair tool's 'kernel r1a' again (or restore-repair or rollback)")" 1; ok "variant mismatch: nothing changed" "$(snap "$r")" "$b"

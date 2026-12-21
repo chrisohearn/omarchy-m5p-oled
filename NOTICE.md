@@ -6,6 +6,7 @@ and keep their authors and licenses.
 
 | Path | Origin | Author | License |
 | --- | --- | --- | --- |
+| `linux/90-mkinitcpio-install.hook`, `linux/90-mkinitcpio-apple-install.hook` | [limine-mkinitcpio-hook 1.41.0-3](https://github.com/omacom/omarchy-pkgs/tree/77765be39401a5a3b0a57973742cd8c730fb6e62/pkgbuilds/limine-mkinitcpio-hook) path triggers with the K114s kernel selection and actions | Zesko, mkinitcpio and Omarchy contributors, K114s adaptations here | GPL-3.0 (package) |
 | `patches/linux/pr1568.patch` | aurora-silicon/linux pull request 1568, head `1e065585d3da` | Joshua Warren (joshuaswarren) | GPL-2.0 (Linux kernel) |
 | `patches/linux/pr1830.patch` | aurora-silicon/linux pull request 1830, commits `07687621d1ce`, `a68b43218e41` | Jens Axboe | GPL-2.0 (Linux kernel) |
 | `patches/linux/usb/0001-usb-typec-tipd-sn201202x-probe-asynchronously.patch` | aurora-silicon/linux commit `218e3f8550ba`, pull request 1671 | Roberto Dantas | GPL-2.0 (Linux kernel) |

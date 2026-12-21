@@ -18,6 +18,22 @@ ok "install hook: every install and upgrade" "$(grep -c -E '^(Operation = Instal
 ok "remove hook: every removal" "$(grep -c -E '^(Operation = Remove|Target = \*|Exec = /usr/local/lib/omarchy-k114s/k114s-guard remove)$' "$L/00-k114s-guard-remove.hook")" 3
 ok "esp hook has no catch-all trigger" "$(grep -c -E '^Target = \*$' "$L/01-k114s-guard-esp.hook")" 0
 
+# The K114s overrides share their triggers, but only the Apple action may build images on this Mac.
+generic=90-mkinitcpio-install.hook; apple=90-mkinitcpio-apple-install.hook
+ok "both 90 hooks use the same triggers" "$(diff -u <(sed '/^\[Action\]/,$d' "$L/$generic") <(sed '/^\[Action\]/,$d' "$L/$apple"))" ""
+ok "generic Limine action skips Macs" "$(sed -n 's/^Exec = //p' "$L/$generic")" "/usr/share/libalpm/scripts/limine-apple-gate --not-mac /usr/share/libalpm/scripts/limine-mkinitcpio-install"
+ok "Apple action selects only the K114s kernels" "$(sed -n 's/^Exec = //p' "$L/$apple")" "/usr/local/lib/omarchy-k114s/k114s-uki-install"
+for hook in "$generic" "$apple"; do
+  paths=$(sed '/^$/q' "$L/$hook")
+  ok "$hook: first trigger covers path installs, upgrades and removals" "$(grep -E '^(Type|Operation) = ' <<< "$paths" | tr '\n' '|')" "Type = Path|Operation = Install|Operation = Upgrade|Operation = Remove|"
+  for target in usr/lib/systemd/systemd-udevd usr/bin/mdadm usr/bin/pdata_tools usr/lib/libcryptsetup.so \
+      usr/lib/libp11-kit.so usr/lib/libpcsclite.so usr/lib/modprobe.d/; do
+    ok "$hook: 1.41.0-3 path $target" "$(grep -Fxc "Target = $target" <<< "$paths")" 1
+  done
+  ok "$hook: still uses modules.builtin" "$(grep -Fxc 'Target = usr/lib/modules/*/modules.builtin' "$L/$hook")" 1
+  ok "$hook: delivers targets after the transaction" "$(grep -Ec '^(When = PostTransaction|NeedsTargets)$' "$L/$hook")" 2
+done
+
 # Legacy source guard used by linux-persist.sh. Both mount and df are synthetic.
 legacy=$(mkroot)
 legacy_bin=$(mktemp -d "$BASE/legacy-guard.XXXXXX")
@@ -202,6 +218,8 @@ out=$(guard "$r" audit); ok "audit: known boot hooks are covered" "$?" 0
 ok "audit: a catch-all hook that writes no boot file does not count" "$(echo "$out" | grep -c 'cover every boot-file hook')" 1
 cp "$L/91-omarchy-mac-boot-initramfs.hook" "$r/etc/pacman.d/hooks/" || exit 1
 out=$(guard "$r" audit); ok "audit: the space guard covers the K114s initramfs override" "$?" 0
+cp "$L/$generic" "$L/$apple" "$r/etc/pacman.d/hooks/" || exit 1
+out=$(guard "$r" audit); ok "audit: the space guard covers both K114s Limine overrides" "$?" 0
 printf '[Trigger]\nType = Path\nOperation = Upgrade\nTarget = usr/lib/newthing/*\n\n[Action]\nWhen = PostTransaction\nExec = /usr/bin/limine-update\n' > "$r/etc/pacman.d/hooks/99-new-boot.hook"
 out=$(guard "$r" audit); ok "audit: a boot hook with an unknown trigger is reported" "$?" 1
 ok "audit: it names hook and trigger" "$(echo "$out" | grep -c '99-new-boot.hook: usr/lib/newthing/\*')" 1
@@ -231,21 +249,25 @@ want=$(printf '%s\n' $HELD | LC_ALL=C sort | tr '\n' ' '); want=${want% }
 ok "IgnorePkg holds the whole list" "$(sed -n 's/^IgnorePkg = //p' "$r/etc/pacman.conf")" "$want"
 ok "the block sits right under [options]" "$(sed -n '2,3p' "$r/etc/pacman.conf" | cut -c1-17 | tr '\n' '|')" "[options]|# >>> K114s holds|"
 ok "NoUpgrade keeps the Stage 2 hook script" "$(grep -c '^NoUpgrade = usr/local/lib/omarchy-j714s/update-boot-ctxr$' "$r/etc/pacman.conf")" 1
+ok "NoUpgrade keeps the local Limine gate" "$(grep -Fxc 'NoUpgrade = etc/pacman.d/hooks/90-mkinitcpio-install.hook' "$r/etc/pacman.conf")" 1
 ok "NoExtract keeps the stock-ABI title-bar plugin out" "$(sed -n 's/^NoExtract = //p' "$r/etc/pacman.conf")" "usr/lib/omarchy-hyprland-titlebars/titlebars.so"
 out=$(holds "$r" check); ok "holds check passes after apply" "$?" 0
 after=$(conf_sum "$r"); holds "$r" apply >/dev/null; ok "apply twice changes nothing" "$(conf_sum "$r")" "$after"
 if command -v pacman-conf >/dev/null; then
   ok "pacman itself reads the holds" "$(pacman-conf --config "$r/etc/pacman.conf" IgnorePkg | LC_ALL=C sort | tr '\n' ' ' | sed 's/ $//')" "$want"
   ok "pacman itself reads NoExtract" "$(pacman-conf --config "$r/etc/pacman.conf" NoExtract)" "usr/lib/omarchy-hyprland-titlebars/titlebars.so"
+  ok "pacman itself reads both NoUpgrade paths" "$(pacman-conf --config "$r/etc/pacman.conf" NoUpgrade | tr '\n' '|')" "usr/local/lib/omarchy-j714s/update-boot-ctxr|etc/pacman.d/hooks/90-mkinitcpio-install.hook|"
 fi
 template "$r" edge; out=$(holds "$r" check); ok "a channel refresh (template over pacman.conf) drops them" "$?" 1
 holds "$r" apply >/dev/null; ok "and apply puts the same block back" "$(conf_sum "$r")" "$after"
 holds "$r" remove >/dev/null; ok "remove leaves the template exactly" "$(conf_sum "$r")" "$before"
+ok "remove clears both managed NoUpgrade paths" "$(grep -c '^NoUpgrade = ' "$r/etc/pacman.conf")" 0
 # over r2c's block and the image's own line
 r=$(mkroot)
 printf '[options]\n# >>> K114s holds (omarchy-m5p-oled): written by /usr/local/lib/omarchy-k114s/apply-holds; edit holds.list, not these lines\nIgnorePkg = linux-aurora m1n1-aurora\nNoUpgrade = usr/local/lib/omarchy-j714s/update-boot-ctxr\n# <<< K114s holds\n# Test image only: keep these three lines\nIgnorePkg = linux-aurora mesa-aurora omarchy\nColor\n\n[omarchy]\nServer = file:///x/edge/os\n' > "$r/etc/pacman.conf"
 holds "$r" apply >/dev/null
 ok "r2c's block is replaced, not doubled" "$(grep -c '^# >>> K114s holds' "$r/etc/pacman.conf")" 1
+ok "upgrading an old block adds the missing gate protection" "$(grep -Fxc 'NoUpgrade = etc/pacman.d/hooks/90-mkinitcpio-install.hook' "$r/etc/pacman.conf")" 1
 ok "the image's own IgnorePkg line is left alone" "$(grep -c '^IgnorePkg = linux-aurora mesa-aurora omarchy$' "$r/etc/pacman.conf")" 1
 out=$(holds "$r" release mesa-aurora 1:27.0.0-1); ok "release" "$(echo "$out" | grep -c 'mesa-aurora released')" 1
 ok "released: out of our block" "$(sed -n '3p' "$r/etc/pacman.conf" | grep -c -w mesa-aurora)" 0
