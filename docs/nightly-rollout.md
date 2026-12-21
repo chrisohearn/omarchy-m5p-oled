@@ -127,6 +127,14 @@ passed 41 checks. Stage 2 stayed at `8c26139f`. Edge Mesa (`mesa-aurora`, `vulka
 is `1:27.0.0_devel.20261220.243657.d3ab9bb2a08-1`, installed through a guarded ordinary reboot with automatic rollback
 (`nightly-20261220-mesa`). The r3s Main and r3r Backup are saved in `owner-session-r3t-spk/rollback`.
 
+Promoted Stage B (2026-12-20). [r3u.spk](r3u-kernel.md) is **Main** (`linux-k114s-r3b 7.3.0.r3u.spk-1`,
+`7.3.0-17.v272-33-k114s-r3u-spk-ARCH`) and r3s is **Backup** (`linux-k114s 7.3.0.r3s.spk-1`). `r3t.spk` was rolled back
+after five spontaneous self-reboots under desktop/GPU load. Its one-shot Backup trial passed 43 checks. Stage 2 stayed at
+`8c26139f`. The userland moved too: `omarchy-mac 0.2.14-4` (patch `0004` refreshed in PR #534), stock signed
+`hyprland 0.57.2-24` with `omarchy-hyprland-titlebars 0.7.4-13` (replacing the custom `hyprland-m5` and
+`1:0.7.4+m5-3`), `omarchy-dev` / `omarchy-settings-dev 4.6.0.r9537.g622bf39-1`, and Edge Mesa
+`1:27.0.0_devel.20261220.243657.d3ab9bb2a08-2`.
+
 **Gate for every kernel candidate after r3g.pr3461** (r3h and later): do not trial or promote a candidate unless its
 tree contains aurora-silicon/linux #3458 and #3461, either as carried patches or because its `main` base already has
 them. Without them the AirPods (HFP) microphone is lost. r3h (`docs/r3h-kernel.md`) now carries #3458 and #3461: it

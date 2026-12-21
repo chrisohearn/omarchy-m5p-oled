@@ -2,7 +2,7 @@
 # the installed version of PACKAGE matches GLOB, or PACKAGE has been released (its channel build
 # passed release-criteria.conf). k114s-holds turns this into the NoExtract line.
 #
-# The channel's title-bar plugin is built against stock Hyprland and crashes hyprland-m5 on the
-# first click on a floating workspace. The build against hyprland-m5's headers has "+m5" in its
-# version; until it is installed the plugin file stays out, whatever installs the package.
-usr/lib/omarchy-hyprland-titlebars/titlebars.so omarchy-hyprland-titlebars *+m5*
+# No entries. Until 2026-12-20 this kept the channel's stock-ABI title-bar plugin out while the custom
+# hyprland-m5 was the compositor (it crashed hyprland-m5 on the first click on a floating workspace).
+# Stock signed hyprland 0.57.2-24 and omarchy-hyprland-titlebars 0.7.4-13 are installed now, so the plugin
+# file must extract normally. Add a line only for a package whose file must stay out.

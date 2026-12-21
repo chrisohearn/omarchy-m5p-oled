@@ -3,6 +3,19 @@
 What keeps the K114s boot chain intact through package updates, and how that was tested.
 Written 2026-11-14 for bundle r2.
 
+## December 20, 2026 adoption
+
+Agent-run on the live Mac with `r3u.spk-1` Main (see [r3u-kernel.md](r3u-kernel.md)):
+
+- **`omarchy-mac 0.2.14-4`** adopted. Patch `0004` was refreshed in PR #534 to apply to this release.
+  `resolved.conf.pacnew` merged cleanly.
+- **Stock Hyprland.** The custom `hyprland-m5` and `omarchy-hyprland-titlebars 1:0.7.4+m5-3` are retired in
+  favour of the stock signed `omarchy/hyprland 0.57.2-24` and `omarchy/omarchy-hyprland-titlebars 0.7.4-13`.
+  Both now follow the channel: they are no longer held, protected or kept out by `NoExtract`, and `rivals.list`
+  no longer blocks `hyprland`. Rollback archives of the old packages are in
+  `~/.local/state/k114s-recovery/hyprland-stock-switch/`. The `IgnorePkg` example further down is the
+  historical (pre-retirement) shape.
+
 ## December 14, 2026 adoption
 
 Owner-approved after the 2026-12-14 two-provider review (agent-run on the live Mac, `r3o.spk-1` Main):

@@ -207,8 +207,15 @@ printf '\6\0\0\0' > "$S/etc/k114s-test/stub-id"; printf '/\\EFI\\Linux\\omarchy_
 STAGE2_R2C=$(sum "$ESPD/m1n1/boot-ctxr.bin"); REPAIR=$(sum "$ESPD/EFI/Linux/omarchy_linux-aurora-k114s.efi")
 ok "replica: r2c's Stage 2 carries exactly one device tree, the pinned one" "$(grep -c -a 'apple,centauri-platform-id' "$ESPD/m1n1/boot-ctxr.bin") $(grep -c -a 'apple,j714s' "$ESPD/m1n1/boot-ctxr.bin")" "1 0"
 
+# hyprland-m5 was retired from the shipped lists on 2026-12-20; this replica still uses it as the held-package, rival and
+# NoExtract example, so the installer runs from a copy of linux/ with those entries added back.
+LF=$BASE/linux-legacy; cp -a "$L" "$LF"
+printf '%s\n' hyprland-m5 omarchy-hyprland-titlebars >> "$LF/holds.default"; echo hyprland-m5 >> "$LF/protected.list"
+printf '%s\n' 'hyprland        hyprland-m5' 'hyprland-git    hyprland-m5' >> "$LF/rivals.list"
+echo 'usr/lib/omarchy-hyprland-titlebars/titlebars.so omarchy-hyprland-titlebars *+m5*' >> "$LF/noextract.list"
+cat "$T/legacy-hyprland-m5.criteria" >> "$LF/release-criteria.conf"
 # --- the installer, over r2c's persistence -------------------------------------------------------------------
-out=$(sb bash "$L/k114s-tooling-install"); ok "installer runs over r2c's persistence" "$? $(echo "$out" | grep -c 'k114s-tooling-install: installed')" "0 1"
+out=$(sb bash "$LF/k114s-tooling-install"); ok "installer runs over r2c's persistence" "$? $(echo "$out" | grep -c 'k114s-tooling-install: installed')" "0 1"
 ok "the three r3 hooks are in, r2c's two are out" "$(ls "$S/etc/pacman.d/hooks" | grep -c -E '^(00-k114s-guard-(install|remove)|01-k114s-guard-esp)\.hook$') $(ls "$S/etc/pacman.d/hooks" | grep -c -E 'k114s-hold-guard|k114s-esp-space')" "3 0"
 ok "holds: the installed ones of what was held, plus the default set" "$(tr '\n' ' ' < "$KLIB/holds.list")" "hyprland-m5 linux-aurora m1n1-aurora mesa-aurora omarchy-aurora-firmware omarchy-hyprland-titlebars uboot-aurora vulkan-aurora "
 ok "pacman reads the holds" "$(sb pacman-conf IgnorePkg | tr '\n' ' ')" "hyprland-m5 linux-aurora m1n1-aurora mesa-aurora omarchy-aurora-firmware omarchy-hyprland-titlebars uboot-aurora vulkan-aurora "
@@ -219,7 +226,7 @@ ok "its kernel archive holds the repair kernel, and says so" "$(bsdtar -xOf "$se
 ok "the space guard knows every boot hook of this system" "$(sb /usr/local/lib/omarchy-k114s/k114s-guard audit >/dev/null; status)" 0
 ok "both user hooks are installed" "$(ls "$S/people/owner/.config/omarchy/hooks/pre-refresh-pacman.d/k114s-holds" "$S/people/owner/.config/omarchy/hooks/post-update.d/k114s-release-check" 2>/dev/null | wc -l | tr -d ' ')" 2
 ok "r2c's command name still works (apply-holds forwards to k114s-holds)" "$(sb /usr/local/lib/omarchy-k114s/apply-holds --show | head -n 1) $(sb /usr/local/lib/omarchy-k114s/apply-holds; status)" "hyprland-m5 0"
-out=$(sb bash "$L/k114s-tooling-install"); ok "a second install is refused" "$(echo "$out" | grep -c 'already installed')" 1
+out=$(sb bash "$LF/k114s-tooling-install"); ok "a second install is refused" "$(echo "$out" | grep -c 'already installed')" 1
 out=$(rel status); ok "status: proven chain intact and running" "$(echo "$out" | grep -c -E 'intact and running|the holds are in place|trial:     none')" 3
 
 # --- today's channel: older generic builds, and an ordinary update ---------------------------------------------
@@ -670,7 +677,7 @@ ok "with its signature back, the verified build goes in" "$(Q mesa-aurora) $(ech
 rm -f "$STATE/release/gpu-trial"
 
 # --- the installer's undo ---------------------------------------------------------------------------------------------------
-out=$(sb bash "$L/k114s-tooling-install" --undo); ok "installer --undo" "$? $(echo "$out" | grep -c 'k114s-tooling-install: undone')" "0 1"
+out=$(sb bash "$LF/k114s-tooling-install" --undo); ok "installer --undo" "$? $(echo "$out" | grep -c 'k114s-tooling-install: undone')" "0 1"
 ok "undo: r2c's two hooks are back, r3's three are gone" "$(ls "$S/etc/pacman.d/hooks" | grep -c -E 'k114s-hold-guard|k114s-esp-space') $(ls "$S/etc/pacman.d/hooks" | grep -c 'k114s-guard-')" "2 0"
 ok "undo: r2c's tools are back" "$(cmp -s "$KLIB/apply-holds" "$L/apply-holds"; status) $(cmp -s "$KLIB/hold-guard" "$L/hold-guard"; status) $(test -e "$KLIB/k114s-release"; status)" "0 0 1"
 ok "undo: it says which packages now follow the channel (only the released userland package: boot-chain ones were never released)" "$(echo "$out" | grep -c -E '^  (m1n1-aurora|omarchy-aurora-firmware|linux-aurora|omarchy-hyprland-titlebars) ') $(echo "$out" | grep -c -E '^  omarchy-hyprland-titlebars ')" "1 1"

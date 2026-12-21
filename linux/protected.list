@@ -12,7 +12,6 @@ asahi-fwextract
 asahi-scripts
 mkinitcpio
 kernel-modules-hook
-hyprland-m5
 mesa-aurora
 vulkan-aurora
 # The Edge desktop. A switch to stable or rc removes these two for omarchy and omarchy-settings.
