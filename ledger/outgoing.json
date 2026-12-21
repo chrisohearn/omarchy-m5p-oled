@@ -347,8 +347,8 @@
       },
       "not_claimed": "maintainer review",
       "state": "submitted",
-      "read_back": "PR read back 2026-12-11: state OPEN, reviewDecision CHANGES_REQUESTED, mergeable MERGEABLE, head 74ab35f988e330ddd6ac259cec432f8afbaf8c48",
-      "follow_up": "update #157 per scottjones 2026-12-07 review: drop asahi-audio-no-suspend.conf hunk unless K114 jack/speaker evidence is provided, widen ARRAY to Apple[JK] and add mic-test.sh checks per #260 (crediting @joshuaswarren), and rebase onto main (carrying #229 and #235; note #5132 AppleK114Mic and Stage B sgv2.mic.k114)",
+      "read_back": "PR read back 2026-12-11: state OPEN, reviewDecision CHANGES_REQUESTED, mergeable MERGEABLE, head 74ab35f988e330ddd6ac259cec432f8afbaf8c48; 2026-12-20 rebase head dc788274eb46, mergeable MERGEABLE, 3 test suites passed (agent-run)",
+      "follow_up": "2026-12-20: rebased to head dc788274eb46 (MERGEABLE, 3 test suites passed). Awaiting re-review; update #157 per scottjones 2026-12-07 review: drop asahi-audio-no-suspend.conf hunk unless K114 jack/speaker evidence is provided, widen ARRAY to Apple[JK] and add mic-test.sh checks per #260 (crediting @joshuaswarren), and rebase onto main (carrying #229 and #235; note #5132 AppleK114Mic and Stage B sgv2.mic.k114)",
       "acknowledged": null,
       "maintainer_feedback": [
         "2026-12-07 scottjones (CHANGES_REQUESTED): drop asahi-audio-no-suspend.conf hunk unless K114 speaker/jack evidence is supplied (#229 measured ~257 mW on J604 and restored 5 s suspend); widen ARRAY in omarchy-audio-asahi-mic-map to Apple[JK] and add K-series checks to mic-test.sh (folding in #260, crediting @joshuaswarren), then rebase onto main for CI approval"
@@ -677,6 +677,40 @@
       "state": "merged",
       "read_back": "GitHub showed issue #6270 closed as completed on 2026-12-15. The fix in #6334 (1ce74c4c425b) merged at 8ccadb6217bb and is in the r3s.spk base.",
       "follow_up": "Both the Backup trial and ordinary Main boot recorded zero apple-sio probe failures on r3q.spk and again on r3s.spk with Apple SoC sleep disabled. External display audio remains untested.",
+      "acknowledged": null,
+      "maintainer_feedback": []
+    },
+    {
+      "id": "linux-7199-r3t-r3u-hard-reset-2026-12-20",
+      "destination": "aurora-silicon/linux issue #7199",
+      "url": "https://github.com/aurora-silicon/linux/issues/7199",
+      "posted": "2026-12-20T00:00:00Z",
+      "account": "chrisohearn",
+      "kind": "bug report",
+      "result": "K114s r3t.spk and r3u.spk hard-reset spontaneously under desktop load after passing every automated boot check; r3s.spk does not. Both were rolled back.",
+      "tested_revisions": {
+        "kernel": "linux-k114s-r3b 7.3.0.r3t.spk-1 (Aurora Linux 9e644d8c8d06) and 7.3.0.r3u.spk-1 (Aurora Linux db05e9c6e162); good baseline 7.3.0.r3s.spk-1 (Aurora Linux 44e5d71a3b36)"
+      },
+      "not_claimed": "a root cause; a fix; which commit between r3s and r3t introduced the reset",
+      "state": "submitted",
+      "read_back": "Reported 2026-12-20; evidence in docs/r3u-kernel.md (agent-run journal checks, owner-observed input freeze on r3t). Issue read back as open.",
+      "follow_up": "Watch for maintainer triage. Do not re-promote r3t.spk or r3u.spk; any later post-r3s kernel needs an active-use soak on Backup first.",
+      "acknowledged": null,
+      "maintainer_feedback": []
+    },
+    {
+      "id": "omarchy-21248-rebase-2026-12-20",
+      "destination": "omacom/omarchy pull request #21248",
+      "url": "https://github.com/omacom/omarchy/pull/21248",
+      "posted": "2026-12-20T00:00:00Z",
+      "account": "chrisohearn",
+      "kind": "rebase",
+      "result": "rebased on quattro, head 85a4fba4bf54, mergeable MERGEABLE, account tests passed (agent-run)",
+      "tested_revisions": {},
+      "not_claimed": "maintainer review; hardware testing beyond the account tests",
+      "state": "submitted",
+      "read_back": "PR read back 2026-12-20: head 85a4fba4bf54, MERGEABLE on quattro",
+      "follow_up": "watch for review",
       "acknowledged": null,
       "maintainer_feedback": []
     }
