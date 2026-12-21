@@ -19,6 +19,15 @@ Agent-run on the live Mac while `r3u.spk-1` was Main. The [rollback](r3u-kernel.
 
 ### Boot-package follow-up (December 20)
 
+**`limine-mkinitcpio-hook 1.41.0-3`** adopted live (`agent-run`) through the [guarded steps below](#limine-hook-overrides).
+Archive SHA-256 `081ea6d539af0935f761dd75ee714bdc02d7b71be13bda6c09b9587f3fb7402a`. `NoUpgrade` and the merged 90 hooks
+(`--not-mac`) were preserved, and the `.pacnew` was verified and archived. Both K114s UKIs were rebuilt with zero
+`linux-aurora` UKI. P9 passed with 176.17 MB free. Stage 2 `8c26139f` and the EFI loaders were unchanged. `v2=1` and the
+selfcheck passed, and 0 units failed. The rollback kit is in
+`~/.local/state/k114s-recovery/limine-mkinitcpio-hook-1.41.0-3/`. The package stays held.
+
+**`omarchy-dev` / `omarchy-settings-dev 4.6.0.r9538.g88171d0-1`** adopted (`agent-run`), up from `r9537.g622bf39-1`.
+
 **`limine-snapper-sync 1.33.2-1`** adopted live (`agent-run`) as a standalone transaction, without
 `allow-coupled-update`. Archive SHA-256 `52d50d0e08a6b78b16b5602d574ba444f34c26316bc14ee73aa8fc253fa9505e`. The signed
 rollback kit is in `~/.local/state/k114s-recovery/limine-snapper-sync-1.33.2/`. It stays in `holds.list`. The FD 200
@@ -30,7 +39,7 @@ watcher is active and 0 units failed.
 | Package | Verdict | SHA-256 | Why |
 | --- | --- | --- | --- |
 | `omarchy-mac-boot 20261219-1` | `KEEP_HELD` | `3bea0f7560936f76eb4805b13f5cf0301827325aebdc8c29c152e2b16e370ddc` | Rebuilds both K114s UKIs at once. The cmdline migration adds 2 new and 6 duplicate options. Hook 98 removes `x-systemd.growfs` (0 slack). Must qualify through Backup first. |
-| `limine-mkinitcpio-hook 1.41.0-3` | `KEEP_HELD` | `081ea6d539af0935f761dd75ee714bdc02d7b71be13bda6c09b9587f3fb7402a` | Overwrote the package-owned local `--not-mac` override in the replica and built `linux-aurora`. [Protect and refresh both hooks](#limine-hook-overrides) before retrying. |
+| `limine-mkinitcpio-hook 1.41.0-3` | Adopted live later on December 20, still held | `081ea6d539af0935f761dd75ee714bdc02d7b71be13bda6c09b9587f3fb7402a` | Overwrote the package-owned local `--not-mac` override in the replica and built `linux-aurora`. [Protect and refresh both hooks](#limine-hook-overrides) before retrying. |
 | `limine 12.12.0-1` | `KEEP_HELD` | `4d664724f3f465fe9cc38b778e716eb553822ebdedb87d5b82d56dd2a0e0a4d5` | Hook 81 replaces the shared primary loader. The one-shot durability proof predates the installed `12.11.3-1`. Needs the owner physically present, a fresh durability measurement and an external keyboard recovery net before chainloading. |
 
 **Migrating an existing `hyprland-m5` install.** Save rollback archives of the old packages. On older installs
@@ -42,8 +51,8 @@ no longer lists `usr/lib/omarchy-hyprland-titlebars/titlebars.so`. Then switch t
 
 ### Limine hook overrides
 
-For an existing two-kernel K114s setup, keep `limine-mkinitcpio-hook` held. Before a separate trial of
-`1.41.0-3`, save the two local hooks and check that `/usr/local/lib/omarchy-k114s/k114s-uki-install`
+For an existing two-kernel K114s setup, keep `limine-mkinitcpio-hook` held. Before any trial of a new version (`1.41.0-3` was
+adopted this way on December 20), save the two local hooks and check that `/usr/local/lib/omarchy-k114s/k114s-uki-install`
 is executable. It selects only `linux-k114s` and `linux-k114s-r3b`.
 
 1. On r2c, update and run the installed `apply-holds`. On r3, run `k114s-tooling-install --refresh`.

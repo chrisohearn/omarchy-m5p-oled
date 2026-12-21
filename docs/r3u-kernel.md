@@ -17,6 +17,8 @@ load, and was rolled back. **Main** is [r3s.spk](r3s-kernel.md) (`linux-k114s-r3
   again.
 - `owner-observed`: the earlier `r3t.spk` failure was an input freeze followed by a reboot.
 
+The regression is reported as [aurora-silicon/linux #7199](https://github.com/aurora-silicon/linux/issues/7199).
+
 ## Why r3u did not fix r3t
 
 The upstream pull requests expected to help (`#7083`, `#7105`, `#7160`, `#7085`, `#7039`) changed `drm/aurora`. The

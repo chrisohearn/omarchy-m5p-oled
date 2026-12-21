@@ -132,8 +132,10 @@ times under desktop load, so it was rolled back (`agent-run`, see [r3u-kernel.md
 **Main** `linux-k114s-r3b 7.3.0.r3s.spk-1` (`7.3.0-17.v272-31-k114s-r3s-spk-ARCH`) and **Backup** `linux-k114s
 7.3.0.r3r.spk-1` (`7.3.0-17.v272-30-k114s-r3r-spk-ARCH`). Stage 2 is `m1n1/boot-ctxr.bin` `8c26139f`. Userland: stock
 signed `hyprland 0.57.2-24` with `omarchy-hyprland-titlebars 0.7.4-13`, `omarchy-mac 0.2.14-4`,
-`limine-snapper-sync 1.33.2-1`, `omarchy-dev` / `omarchy-settings-dev 4.6.0.r9537.g622bf39-1`, `mesa-aurora
+`limine-snapper-sync 1.33.2-1`, `limine-mkinitcpio-hook 1.41.0-3` (held; adopted with local hooks preserved, `agent-run`), `omarchy-dev` / `omarchy-settings-dev 4.6.0.r9538.g88171d0-1`, `mesa-aurora
 1:27.0.0_devel.20261220.243657.d3ab9bb2a08-2`, and Aurora `pipewire 1:1.6.11-2.5` (8 pinned).
+
+The reset is reported upstream as [aurora-silicon/linux #7199](https://github.com/aurora-silicon/linux/issues/7199).
 
 **Guard:** do not re-promote `r3t.spk` or `r3u.spk`, and do not promote any future post-`r3s` kernel unattended. It
 needs an active-use soak on Backup first, because `r3u.spk` passed 43/43 automated checks and still crashed under real
