@@ -18,9 +18,7 @@ are based on them, and keep their authors and licenses. Where a row says MIT, th
 | `linux/audio/share/mic-beamformer.json` | Structure of `firs/j314/mic.json` in [asahi-audio](https://github.com/AsahiLinux/asahi-audio) | Copyright The Asahi Linux Contributors | MIT |
 | `linux/audio/ucm2/aop_audio-k114-HiFi.conf` | After `aop_audio/3chan/HiFi.conf` of [alsa-ucm-conf-asahi](https://github.com/AsahiLinux/alsa-ucm-conf-asahi), as packaged in alsa-ucm-conf-aurora | Copyright (c) 2022, Asahi Linux Contributors | BSD-3-Clause |
 | `packaging/plymouth-k114s/` | [Arch Linux's plymouth package](https://gitlab.archlinux.org/archlinux/packaging/packages/plymouth) 26.134.222-3. `0001-*.patch` is written here, against Plymouth | Arch Linux contributors, named in the `PKGBUILD` | 0BSD, see `LICENSE` in that folder; the patch as Plymouth, GPL-2.0-or-later |
-| `dts/`, `releases/r1/src/*.dts*` | aurora-silicon/linux `t6050-k114s.dts`, `t6050-k114-k116.dtsi` and `t6050-k116s.dts` (pull requests 1025, 1648, 1688, 1789, 1859), ported to this Mac | The Asahi Linux Contributors, Aurora Silicon contributors, Jens Axboe, Joshua Warren | GPL-2.0-or-later OR MIT, see the first line of each file |
-| `releases/r1/src/pr1568.patch`, `pr1830.patch` | aurora-silicon/linux pull requests [1568](https://github.com/aurora-silicon/linux/pull/1568) and [1830](https://github.com/aurora-silicon/linux/pull/1830) | Joshua Warren; Jens Axboe | GPL-2.0-only |
-| `macos/tools/asahi_firmware/`, `releases/r1/tools/asahi_firmware/` | [asahi-installer](https://github.com/AsahiLinux/asahi-installer) `asahi_firmware` | Copyright (c) 2021 The Asahi Linux contributors | MIT |
+| `macos/tools/asahi_firmware/` | [asahi-installer](https://github.com/AsahiLinux/asahi-installer) `asahi_firmware` | Copyright (c) 2021 The Asahi Linux contributors | MIT |
 
 Nothing of Apple's is in this repository. Firmware is read from Apple's own restore image on the owner's
 machine and never redistributed.
