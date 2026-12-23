@@ -1,6 +1,7 @@
 #!/bin/bash
 # Software tests for the K114s sound candidate (replica and compile tests; nothing here is hardware proof).
 #
+# run.sh: skip (needs a kernel source tree)
 #   tests/test-sound.sh KTREE
 #
 # KTREE: a kernel tree at the installed base (aurora-silicon/linux a34d26c2 + linux-j714s-27.2.patch).

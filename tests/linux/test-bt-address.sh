@@ -1,9 +1,11 @@
 #!/bin/bash
 # Hardware-free replica test of linux/bluetooth/: a fake btmgmt, a fake sysfs and a device-tree address
 # made up at run time (no address is written in this file).
-#   usage: test-bt-address.sh [LINUX_DIR]
 set -u
-. "$(dirname "$0")/r3-lib.sh" "${1:-}"
+cd "$(dirname "$0")/../.." || exit 1; L=$PWD/linux
+BASE=$(mktemp -d) || exit 1; trap 'rm -rf "$BASE"' EXIT
+pass=0; fail=0
+ok() { if [ "$2" = "$3" ]; then pass=$((pass+1)); else fail=$((fail+1)); echo "FAIL $1: got [$2] want [$3]"; fi; }
 B=$L/bluetooth
 
 cat > "$BASE/btmgmt" <<'FAKE'
@@ -115,7 +117,7 @@ dropin=$R/etc/systemd/system/bluetooth.service.d/20-k114s-noplugin.conf
 inst() { out=$(K114S_ROOT=$R K114S_DT_COMPATIBLE=$BASE/compatible bash "$B/k114s-bluetooth-install" "$@" 2>&1); rc=$?; }
 inst; inst
 ok "install twice: exit" "$rc" 0
-ok "install: helper executable" "$(test -x "$(lib "$R")/k114s-bt-address"; echo $?)" 0
+ok "install: helper executable" "$(test -x "$R/usr/local/lib/omarchy-k114s/k114s-bt-address"; echo $?)" 0
 ok "install: rule, unit, drop-in" "$(cd "$R/etc" && ls udev/rules.d/71-k114s-bt-address.rules systemd/system/k114s-bt-address@.service systemd/system/bluetooth.service.d/20-k114s-noplugin.conf | wc -l | tr -d ' ')" 3
 inst --undo
 ok "undo: nothing left" "$rc $(find "$R" -type f | wc -l | tr -d ' ')" "0 0"
@@ -123,4 +125,4 @@ echo "a local drop-in" > "$dropin"; inst; inst; inst --undo
 ok "undo restores a replaced local drop-in" "$(<"$dropin")" "a local drop-in"
 printf 'apple,j714s\0' > "$BASE/compatible"; inst
 ok "refused on another Mac" "$rc" 1
-finish "bluetooth address"
+echo "bluetooth address: $pass passed, $fail failed"; [ "$fail" = 0 ]

@@ -1,9 +1,13 @@
 #!/bin/bash
 # linux/display/k114s-dcp-colour against a throw-away Hyprland folder: install, idempotence, backup, undo, check, and that the snippet
-# is a no-op unless ASAHI_M5_BRINGUP=1 (checked with a stand-in for Hyprland's Lua API, when lua is installed).
-#   usage: test-dcp-colour.sh [LINUX_DIR]
+# is a no-op unless ASAHI_M5_BRINGUP=1 (checked with a stand-in for Hyprland's Lua API).
 set -u
-. "$(dirname "$0")/r3-lib.sh" "${1:-}"
+LUA=$(command -v lua || command -v lua5.4) || { echo "dcp colour tests: need lua"; exit 77; }
+cd "$(dirname "$0")/../.." || exit 1; L=$PWD/linux
+BASE=$(mktemp -d) || exit 1; trap 'rm -rf "$BASE"' EXIT
+pass=0; fail=0
+ok() { if [ "$2" = "$3" ]; then pass=$((pass+1)); else fail=$((fail+1)); echo "FAIL $1: got [$2] want [$3]"; fi; }
+sum() { sha256sum "$1" | cut -c1-64; }
 S=$L/display/k114s-dcp-colour; H=$BASE/hypr; mkdir -p "$H"; export K114S_HYPR_DIR=$H
 M=$H/monitors.lua; printf -- '-- rules\nhl.monitor({ output = "eDP-1", mode = "preferred", position = "auto", scale = 2 })\n' > "$M"; orig=$(sum "$M")
 bash -n "$S"; ok "the script parses" $? 0
@@ -51,16 +55,14 @@ out=$(bash "$S" 2>&1); ok "a symlinked monitors.lua stays a link and its target 
 bash "$S" --undo >/dev/null 2>&1; ok "undo through the link too" "$(test -L "$M"; echo $?) $(grep -c 'k114s-dcp-colour begin' "$T/monitors.lua")" "0 0"
 rm "$M"; bash "$S" >/dev/null 2>&1; ok "no monitors.lua: refuses, creates nothing" "$? $(test -e "$M"; echo $?)" "1 1"
 bash "$S" --bogus >/dev/null 2>&1; ok "an unknown option fails" $? 1
-if command -v lua >/dev/null; then
-  stub='hl = { config = function(t) print("cm=" .. tostring(t.render.cm_enabled)) end, monitor = function(t) print("mon=" .. t.output .. "/" .. t.cm .. "/" .. tostring(t.bitdepth)) end }'
-  run_snip() { ASAHI_M5_BRINGUP=$1 K114S_EDR_PARAM=$2 lua -e "$stub" "$L/display/dcp-colour.lua" 2>&1 | tr '\n' ' ' | sed 's/ $//'; }
-  P=$BASE/edr-cap; rm -f "$P"
-  for v in "" 0; do ok "snippet with ASAHI_M5_BRINGUP='$v' does nothing" "$(echo 1200 > "$P"; run_snip "$v" "$P")" ""; done
-  ok "no EDR parameter (an older kernel): dp3" "$(rm -f "$P"; run_snip 1 "$P")" "cm=true mon=eDP-1/dp3/10"
-  ok "the K114s default cap 500 (EDR off): dp3" "$(echo 500 > "$P"; run_snip 1 "$P")" "cm=true mon=eDP-1/dp3/10"
-  ok "a cap of 1000 (not above the SDR maximum): dp3" "$(echo 1000 > "$P"; run_snip 1 "$P")" "cm=true mon=eDP-1/dp3/10"
-  ok "the k114s-edr-cap cap 1200 (EDR on): hdredid" "$(echo 1200 > "$P"; run_snip 1 "$P")" "cm=true mon=eDP-1/hdredid/10"
-  ok "cap 0 (the panel's own peak, EDR on): hdredid" "$(echo 0 > "$P"; run_snip 1 "$P")" "cm=true mon=eDP-1/hdredid/10"
-  ok "an unreadable value: dp3" "$(echo x > "$P"; run_snip 1 "$P")" "cm=true mon=eDP-1/dp3/10"
-else echo "SKIPPED the snippet run (no lua here)"; fi
-finish "dcp colour tests"
+stub='hl = { config = function(t) print("cm=" .. tostring(t.render.cm_enabled)) end, monitor = function(t) print("mon=" .. t.output .. "/" .. t.cm .. "/" .. tostring(t.bitdepth)) end }'
+run_snip() { ASAHI_M5_BRINGUP=$1 K114S_EDR_PARAM=$2 "$LUA" -e "$stub" "$L/display/dcp-colour.lua" 2>&1 | tr '\n' ' ' | sed 's/ $//'; }
+P=$BASE/edr-cap; rm -f "$P"
+for v in "" 0; do ok "snippet with ASAHI_M5_BRINGUP='$v' does nothing" "$(echo 1200 > "$P"; run_snip "$v" "$P")" ""; done
+ok "no EDR parameter (an older kernel): dp3" "$(rm -f "$P"; run_snip 1 "$P")" "cm=true mon=eDP-1/dp3/10"
+ok "the K114s default cap 500 (EDR off): dp3" "$(echo 500 > "$P"; run_snip 1 "$P")" "cm=true mon=eDP-1/dp3/10"
+ok "a cap of 1000 (not above the SDR maximum): dp3" "$(echo 1000 > "$P"; run_snip 1 "$P")" "cm=true mon=eDP-1/dp3/10"
+ok "the k114s-edr-cap cap 1200 (EDR on): hdredid" "$(echo 1200 > "$P"; run_snip 1 "$P")" "cm=true mon=eDP-1/hdredid/10"
+ok "cap 0 (the panel's own peak, EDR on): hdredid" "$(echo 0 > "$P"; run_snip 1 "$P")" "cm=true mon=eDP-1/hdredid/10"
+ok "an unreadable value: dp3" "$(echo x > "$P"; run_snip 1 "$P")" "cm=true mon=eDP-1/dp3/10"
+echo "dcp colour tests: $pass passed, $fail failed"; [ "$fail" = 0 ]
