@@ -2,7 +2,7 @@
 # k114s-mac-boot-initramfs delegates to the shared hash without altering its state.
 #   usage: test-mac-boot-initramfs.sh [LINUX_DIR]
 set -u
-. "$(dirname "$0")/r3-lib.sh" "${1:-}"
+. "$(dirname "$0")/lib.sh" "${1:-}"
 d=$BASE/mbi; mkdir -p "$d"
 cat > "$d/sync" <<'S'
 #!/bin/bash
