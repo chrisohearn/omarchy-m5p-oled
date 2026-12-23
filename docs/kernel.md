@@ -45,8 +45,8 @@ Way back: the newest rollback sets on the Mac are `owner-session-r3s-spk` (kerne
   the Mac by themselves under normal desktop use. Never make either one Main again. Every kernel newer than r3s needs
   a soak on Backup under real use, and only the owner makes it Main. Reported as
   [linux #7199](https://github.com/aurora-silicon/linux/issues/7199); which upstream change causes it is not known.
-- **If a kernel crashes, leave it first.** Boot Backup once, then roll back from there. Change no package and no boot
-  file while the crashing kernel is running.
+- **If a kernel crashes, leave it first.** Start the other kernel, then roll back from there. Change no package and no
+  boot file while the crashing kernel is running.
 - **The device tree in use comes from Stage 2, not from the kernel package.** A new kernel can need something the
   running tree does not have: r3k could not be tried until Stage 2 carried `apple,machine-kind`.
 - **Keep the boot flash closed.** `0001-K114s-keep-the-boot-NOR-write-gates.patch` stops Linux from writing the chip
@@ -57,8 +57,6 @@ Way back: the newest rollback sets on the Mac are `owner-session-r3s-spk` (kerne
 - **`make olddefconfig` can pick a bad default without a word.** It once set `CAPTURE_PRIVACY_DEFAULT_MODE=0`; the
   owner wants the strict mode, 1. Always run `build/validate-config.py --k114s-release` on the result. It also holds
   the other fixed choices: `APPLE_SOC_SLEEP` off, `DRM_APPLE` and `DRM_APPLE_FABRIC_CORE` as modules.
-- **The display modules stay out of the early boot image.** `appledrm` and `dcp_fabric_core` must not be in the
-  initramfs of either kernel.
 - **The EFI partition holds two kernel images, not three.** See [esp-space.md](esp-space.md).
 - **Leave `M1N1_UPDATE_DISABLED=1` in `/etc/default/update-m1n1`.** Without it `update-m1n1` takes the device trees of
   the highest-numbered kernel, rewrites `m1n1/boot.bin` and needs about 20 MB spare on the EFI partition.
