@@ -155,6 +155,10 @@ ok "Stage 2: use-packaged-dtb takes the kernel package's K114s tree" "$? $(resul
 stage2 second-copy; mv "$esp/k114s-repair/k114s.dtb" "$lib/"; rebuild
 ok "Stage 2: without the tree on the EFI partition, the copy on the Linux disk is used" "$? $(result)" "0 loader + pinned tree + U-Boot"
 
+stage2 loader-override; echo override > "$r/usr/lib/asahi-boot/m1n1-ctxr.bin"; rebuild
+ok "Stage 2: m1n1-ctxr.bin, if it exists, is the loader that is written" \
+  "$? $(cat "$r/usr/lib/asahi-boot/m1n1-ctxr.bin" "$BASE/pinned.dtb" "$BASE/u-boot" | cmp - "$ctxr" 2>&1)" "0 "
+
 stage2 no-tree; rm "$esp/k114s-repair/k114s.dtb"; refused "no pinned tree"
 stage2 other-tree; cp "$BASE/j714s.dtb" "$esp/k114s-repair/k114s.dtb"; refused "the pinned tree is for another Mac"
 stage2 cut-tree; truncate -s -8 "$esp/k114s-repair/k114s.dtb"; refused "the pinned tree is cut short"

@@ -5,10 +5,8 @@ set -u
 here=$(cd "$(dirname "$0")" && pwd)
 patch_file=$here/../../patches/omarchy/0007-initcpio-sync-rebuilds-only-k114s-images.patch
 base=${patch_file%.patch}.base/bin/omarchy-boot-sync-initcpio
-src=${1:-/usr/bin/omarchy-boot-sync-initcpio}
-if [[ $# -eq 0 && ! -f $src ]] || grep -qs '^# K114s local change:' "$src"; then
-  src=$base
-fi
+src=${1:-$base}
+! grep -qs '^# K114s local change:' "$src" || src=$base   # a file that already has the patch
 
 t=$(mktemp -d "${TMPDIR:-/tmp}/k114s-initcpio-sync.XXXXXX") || exit 1
 trap 'rm -r -- "$t" </dev/null' EXIT

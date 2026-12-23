@@ -1,6 +1,6 @@
 #!/bin/bash
-# Test of patches/omarchy/0006-boot-screen-rebuilds-only-k114s-images.patch against the installed
-# omarchy-update-boot-splash (or the file named by $1). Stubs cover the initcpio hook
+# Test of patches/omarchy/0006-boot-screen-rebuilds-only-k114s-images.patch against the stock
+# omarchy-update-boot-splash it was written for (or the file named by $1). Stubs cover the initcpio hook
 # list, kernel packages, Omarchy backend and EFI space, and model Limine's mutex.
 #   usage: test-boot-screen-rebuild.sh [OMARCHY_UPDATE_BOOT_SPLASH]
 set -u
@@ -8,8 +8,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 patch_file=$(ls "$here"/../../patches/omarchy/0006-*.patch)
 command=omarchy-update-boot-splash
 base=${patch_file%.patch}.base/bin/$command
-src=${1:-/usr/bin/$command}
-[[ $# != 0 || -f $src ]] || src=$base
+src=${1:-$base}
 pass=0; fail=0
 ok() { if [ "$2" = "$3" ]; then pass=$((pass+1)); echo "PASS $1"; else fail=$((fail+1)); echo "FAIL $1: got '$2' want '$3'"; fi; }
 [ -f "$src" ] || { echo "FAIL: $src does not exist"; exit 1; }
