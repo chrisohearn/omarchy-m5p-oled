@@ -20,7 +20,7 @@ ones recorded when each kernel was built and installed.
 | Limine entry | `Omarchy/linux-k114s-r3b` | `Omarchy/linux-k114s` |
 | Upstream commit | `44e5d71a3b36945aa0cfe2252f82f8f80db5a9ab` | `83a914b881b8eeebb464d0ae30cf2f1c600230af` |
 | Source tree after the patch | `356aa48574941e9dc88a0448a72b3a41cf744943` | `676f4ad31391c70bfc1184e7046a926f196dea98` |
-| Our patch, in `patches/linux/` | `0001-K114s-keep-the-boot-NOR-write-gates.patch` | the same |
+| Our patch | [boot flash write protection](../patches/linux/0001-K114s-keep-the-boot-NOR-write-gates.patch) | the same |
 
 SHA-256 of the files:
 
@@ -41,15 +41,15 @@ Way back: the newest rollback sets on the Mac are `owner-session-r3s-spk` (kerne
 
 ## Hard lessons
 
-- **Passing the boot checks is not enough.** r3t.spk and r3u.spk passed all 41 and 43 automated checks and then reset
-  the Mac by themselves under normal desktop use. Never make either one Main again. Every kernel newer than r3s needs
+- **Passing the boot checks is not enough.** r3t.spk passed 41 automated checks and r3u.spk 43. Then each of them
+  reset the Mac in normal desktop use. Never make either one Main again. Every kernel newer than r3s needs
   a soak on Backup under real use, and only the owner makes it Main. Reported as
   [linux #7199](https://github.com/aurora-silicon/linux/issues/7199); which upstream change causes it is not known.
 - **If a kernel crashes, leave it first.** Start the other kernel, then roll back from there. Change no package and no
   boot file while the crashing kernel is running.
 - **The device tree in use comes from Stage 2, not from the kernel package.** A new kernel can need something the
   running tree does not have: r3k could not be tried until Stage 2 carried `apple,machine-kind`.
-- **Keep the boot flash closed.** `0001-K114s-keep-the-boot-NOR-write-gates.patch` stops Linux from writing the chip
+- **Keep the boot flash closed.** Our one patch stops Linux from writing the chip
   that holds the boot settings (SPI NOR and NVRAM). Every kernel must carry it, and
   `git patch-id --stable` must keep saying `f82b823f9bc3…` after a rebase. Never write that flash.
 - **The graphics driver is built in as `CONFIG_DRM_ASAHI=y`.** It calls itself `aurora` when running, but it is not
@@ -100,4 +100,4 @@ shared M5 patches. "Main" is the date it became the default.
 | r3t.spk | `9e644d8c8d06` | 2026-12-20 | Rolled back the same day: input froze, then the Mac rebooted |
 | r3u.spk | `db05e9c6e162` | 2026-12-20 | Rolled back the same day: three hard resets in 15 minutes of desktop use |
 
-The full build and test diary of each kernel is in the git history up to commit `9ca10dd`, as `docs/r3X-kernel.md`.
+The build and test diary of each kernel is in git history: `git show 9ca10dd:docs/r3s-kernel.md`, and so on.

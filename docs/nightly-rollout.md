@@ -32,8 +32,6 @@ needs: the new files, their hashes, the scripts that install and check them, and
   Aurora `pipewire 1:1.6.11-2.5` (`pipewire-speaker-graph>=3`) packages pinned in `holds.list`.
 - Before keeping any change, `speakerguardd-gate explain --wait 0` must say `v2=1`, and
   `speakerguardd-selfcheck verify --params /var/lib/speakerguardd/params.bin` must pass.
-- Do not judge the speakers with `linux/audio/speaker-readiness.sh`. It was written for kernels without speakers and
-  raises an alarm on the normal state of these.
 
 **The machine**
 - Never write the boot flash (SPI NOR or NVRAM), and never edit `limine.conf` by hand in a run.
