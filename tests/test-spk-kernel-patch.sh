@@ -1,45 +1,73 @@
 #!/bin/bash
-# Static lint of the K114s speaker kernel patches (no kernel tree, no hardware).
-#   Stage A  (patches/linux/r3k):     apple,k114-macaudio -> macaudio_k114_cfg, enable_speakers = false.
-#   Stage B  (patches/linux/r3k-spk): apple,k114-macaudio -> macaudio_j716_cfg (v2-only protection), and
-#                                     never back to macaudio_j714_cfg, whose legacy "Speaker Volume
-#                                     Unlock" needs no CAP_SYS_ADMIN (docs/r3-audio-protection.md).
-# Whether macaudio_j716_cfg offers only the CAP_SYS_ADMIN interface is upstream's macaudio.c; this lint
-# only keeps the K114 entry from drifting off it.   usage: test-spk-kernel-patch.sh
-set -u
-root=$(cd "$(dirname "$0")/.." && pwd)
-pass=0; fail=0
-ok() { if [ "$2" = "$3" ]; then pass=$((pass+1)); echo "PASS $1"; else fail=$((fail+1)); echo "FAIL $1: got '$2' want '$3'"; fi; }
-entry() { grep -E '^\+[[:space:]]*\{ \.compatible = "apple,k114-macaudio"' "$1" | sed -E 's/.*\.data = &([a-z0-9_]+).*/\1/'; }
-count() { grep -c -E -- "$2" "$1"; true; }
+# Both installed kernels are upstream plus one local patch. It stops Linux from ever writing the boot
+# flash (SPI NOR) of this Mac: the device tree has no flash to write, and the driver's list of flash
+# chips it may write does not hold this Mac's chip (JEDEC c8 83 17). The patch touches nothing else, so
+# the speaker driver stays as upstream ships it.
+# This reads the patch of each kernel named in pins/sources.json, then breaks copies of it to prove
+# that a weakened patch is caught.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+exec python3 - <<'PY'
+import json, pathlib, re, subprocess, sys
 
-for s in r3k r3k-spk r3l-spk r3m-spk r3n-spk r3o-spk r3p-spk r3q-spk r3r-spk r3s-spk r3t-spk; do
-  while read -r p; do
-    case $p in ''|'#'*) continue ;; esac
-    ok "$s.series names an existing patch: $p" "$(test -f "$root/patches/linux/$s/$p"; echo $?)" 0
-  done < "$root/patches/linux/$s.series"
-done
+DTS = "arch/arm64/boot/dts/apple/t6050-k114s.dts"
+POLICY = "drivers/spi/spi-apple-qspi-policy.h"
+FILES = {DTS, POLICY, "drivers/spi/spi-apple-qspi-policy-test.c", "tools/asahi/qspi-nvram-tests.py"}
+DTS_ADDS = '/ { aliases { /delete-property/ nvram; }; }; &qspi { status = "disabled"; /delete-node/ flash@0; };'
+POLICY_DROPS = "#define APPLE_QSPI_JEDEC_GD25UF64E { 0xc8, 0x83, 0x17 } { APPLE_QSPI_JEDEC_GD25UF64E, 0x800000, 0 },"
 
-A=$(ls "$root"/patches/linux/r3k/*speakers-off*.patch)
-ok "Stage A maps apple,k114-macaudio to macaudio_k114_cfg" "$(entry "$A")" macaudio_k114_cfg
-ok "Stage A config keeps enable_speakers = false" "$(count "$A" '^\+[[:space:]]*\.enable_speakers = false,')" 1
 
-for s in r3k-spk r3l-spk r3m-spk r3n-spk r3o-spk r3p-spk; do
-  B=$(ls "$root"/patches/linux/"$s"/*v2-only-speakers*.patch)
-  ok "$s: Stage B maps apple,k114-macaudio to macaudio_j716_cfg" "$(entry "$B")" macaudio_j716_cfg
-  ok "$s: Stage B removes the J714-config K114 entry" "$(count "$B" '^-[[:space:]]*\{ \.compatible = "apple,k114-macaudio", \.data = &macaudio_j714_cfg')" 1
-  ok "$s: Stage B never maps K114 to the J714 (legacy-unlock) config" "$(grep -E '^\+.*apple,k114-macaudio' "$B" | grep -c macaudio_j714_cfg)" 0
-  ok "$s: Stage B does not edit the shared J714/J716 configs" "$(grep -E '^[+-][[:space:]]*(static struct macaudio_platform_cfg|\.enable_speakers|\.unlock|\.speaker)' "$B" | wc -l | tr -d ' ')" 0
-  ok "$s: Stage B adds no k114.conf or legacy-daemon file" "$(grep -c -E '^\+\+\+ .*(k114\.conf|speakersafetyd)' "$B")" 0
-done
+def code(diff, sign):
+    """The lines a file's diff adds or drops, without comments and extra spaces."""
+    lines = [l[1:] for l in diff.splitlines() if l[:1] == sign and l[:3] not in ("+++", "---")]
+    text = re.sub(r"/\*.*?\*/", " ", "\n".join(lines), flags=re.S)
+    return " ".join(" ".join(l for l in text.splitlines() if not l.lstrip().startswith("*")).split())
 
-# From r3q, upstream #5595 supplies the v2-only K114 mapping.
-for s in r3q-spk r3r-spk r3s-spk r3t-spk; do
-  patch=0001-K114s-keep-the-boot-NOR-write-gates.patch
-  list=$(grep -vE '^[[:space:]]*(#|$)' "$root/patches/linux/$s.series")
-  ok "$s carries only the NOR gate patch" "$list" "$patch"
-  ok "$s has no extra patches" "$(ls "$root/patches/linux/$s" | wc -l | tr -d ' ')" 1
-  ok "$s leaves upstream macaudio.c intact" "$(grep -c 'macaudio\.c' "$root/patches/linux/$s/$patch")" 0
-done
 
-echo "$pass passed, $fail failed"; [ "$fail" -eq 0 ]
+def problems(patch):
+    diffs = dict(re.findall(r"^diff --git a/(\S+) b/\1\n(.*?)(?=^diff --git |\Z)", patch, re.M | re.S))
+    if set(diffs) != FILES:
+        yield f"changes {sorted(diffs)}, not exactly {sorted(FILES)}"
+    want = {(DTS, "+"): DTS_ADDS, (DTS, "-"): "", (POLICY, "+"): "", (POLICY, "-"): POLICY_DROPS}
+    for (path, sign), text in want.items():
+        got = code(diffs.get(path, ""), sign)
+        if got != text:
+            yield f"{path}: '{sign}' code is [{got}], not [{text}]"
+
+
+failed = 0
+in_use = json.loads(pathlib.Path("pins/sources.json").read_text())["in_use"]
+for slot in ("kernel", "backup_kernel"):
+    series = pathlib.Path(in_use[slot]["plus"])
+    names = [l for l in series.read_text().splitlines() if l.strip() and not l.startswith("#")]
+    patch = "".join((series.with_suffix("") / n).read_text() for n in names)
+    found = list(problems(patch))
+    if len(names) != 1:
+        found.append(f"{len(names)} patches, not one")
+    # git reads the whole patch and rejects a cut-off or miscounted one; nothing is applied.
+    git = subprocess.run(["git", "apply", "--numstat"], input=patch, capture_output=True, text=True)
+    if git.returncode:
+        found.append(git.stderr.strip())
+    for f in found:
+        print(f"FAIL {slot} ({series}): {f}")
+    failed += len(found)
+
+broken = {
+    "empty patch": "",
+    "flash controller switched on": patch.replace('+\tstatus = "disabled";', '+\tstatus = "okay";'),
+    "flash node kept": patch.replace("+\t/delete-node/ flash@0;\n", ""),
+    "nvram alias kept": patch.replace("+\t\t/delete-property/ nvram;\n", ""),
+    "device tree part commented out": patch.replace("+&qspi {", "+/* &qspi {").replace("flash@0;\n+};", "flash@0;\n+}; */"),
+    "chip still on the write list": patch.replace("-\t{ APPLE_QSPI_JEDEC_GD25UF64E,", " \t{ APPLE_QSPI_JEDEC_GD25UF64E,"),
+    "another chip added to the write list": patch.replace(f"+++ b/{POLICY}\n", f"+++ b/{POLICY}\n+\t{{ {{ 0xc8, 0x83, 0x17 }}, 0x800000, 0 }},\n"),
+    "another board's device tree": patch.replace(DTS, DTS.replace("k114s", "k116s")),
+    "speaker driver touched": patch + "diff --git a/sound/soc/apple/macaudio.c b/sound/soc/apple/macaudio.c\n",
+}
+for what, text in broken.items():
+    if text == patch or not list(problems(text)):
+        print(f"FAIL not caught: {what}")
+        failed += 1
+
+print(f"NOR write protection patch: 2 kernels, {len(broken)} broken copies, {failed} failed")
+sys.exit(failed > 0)
+PY
