@@ -1,0 +1,15 @@
+#!/usr/bin/bash
+set -euo pipefail
+cat >/dev/null
+targets=()
+for package in linux-k114s linux-k114s-r3b; do
+    list=$(pacman -Qlq "$package")
+    mapfile -t modules < <(printf '%s\n' "$list" | grep '^/usr/lib/modules/[^/]\+/modules\.builtin$')
+    if (( ${#modules[@]} != 1 )) || [[ ! -f ${modules[0]} ]]; then
+        printf 'K114s UKI hook: expected one installed kernel for %s\n' "$package" >&2
+        exit 1
+    fi
+    targets+=("${modules[0]#/}")
+done
+printf '%s\n' "${targets[@]}" |
+    /usr/share/libalpm/scripts/limine-apple-gate /usr/share/libalpm/scripts/limine-mkinitcpio-install

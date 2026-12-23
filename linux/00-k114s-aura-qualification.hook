@@ -1,0 +1,12 @@
+[Trigger]
+Type = Package
+Operation = Install
+Operation = Upgrade
+Operation = Remove
+Target = aura
+
+[Action]
+Description = K114s: requiring the qualified Aura boot-chain transaction...
+When = PreTransaction
+Exec = /usr/bin/false
+AbortOnFail

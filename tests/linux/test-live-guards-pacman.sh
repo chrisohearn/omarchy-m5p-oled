@@ -7,7 +7,7 @@ if [[ -z ${K114S_SANDBOX:-} ]]; then
   sandbox=(bwrap --unshare-all --uid 0 --gid 0 --cap-add ALL --die-with-parent --ro-bind /usr /usr
     --symlink usr/bin /bin --symlink usr/lib /lib --symlink usr/lib /lib64 --proc /proc --dev /dev --ro-bind "$PWD" /repo --chdir /repo
     --setenv K114S_SANDBOX 1 --setenv TMPDIR /tmp --setenv LC_ALL C)
-  for folder in /tmp /etc /var /run /boot /boot/efi /usr/local /usr/share/libalpm; do sandbox+=(--tmpfs "$folder"); done
+  for folder in /tmp /etc /var /run /boot /boot/efi /usr/local /usr/lib/modules /usr/share/libalpm; do sandbox+=(--tmpfs "$folder"); done
   "${sandbox[@]}" pacman --version >/dev/null 2>&1 || { echo "live guards, real pacman: no pacman or no user namespaces here"; exit 77; }
   exec "${sandbox[@]}" bash tests/linux/test-live-guards-pacman.sh
 fi
@@ -18,7 +18,7 @@ ok() { # ok NAME GOT WANT
 }
 lib=/usr/local/lib/omarchy-k114s hooks=/etc/pacman.d/hooks scripts=/usr/share/libalpm/scripts
 mkdir -p $lib $hooks $scripts /usr/share/libalpm/hooks /var/lib/pacman /var/log /var/cache/pacman/pkg /etc/omarchy-k114s
-install -m 755 linux/{hold-guard,esp-space-guard,vendor-firmware} $lib/
+install -m 755 linux/{hold-guard,esp-space-guard,vendor-firmware,k114s-uki-install} $lib/
 install -m 644 linux/{00-k114s-hold-guard,00-k114s-vendor-firmware,01-k114s-esp-space,02-k114s-vendor-firmware}.hook $hooks/
 echo uboot-aurora > $lib/holds.list
 refresh() { # a channel refresh: a plain template over pacman.conf, then our hook
@@ -65,13 +65,25 @@ install_package limine-mkinitcpio-hook 2-1 "$tree" >/dev/null
 ok "the package's new hook does not replace ours, it lands beside it" \
   "$(version limine-mkinitcpio-hook) $(cmp -s $hooks/$generic linux/$generic && cat $hooks/$generic.pacnew)" "2-1 # from the new package"
 
-printf '#!/bin/sh\necho "$@" > /run/generic\ncat >/dev/null\n' > $scripts/limine-apple-gate
-printf '#!/bin/sh\ncat > /run/apple\n' > $lib/k114s-uki-install
-chmod 755 $scripts/limine-apple-gate $lib/k114s-uki-install
-tree=$(mktemp -d); mkdir -p "$tree/boot/dtbs"; echo tree > "$tree/boot/dtbs/new.dtb"
-install_package device-trees 1-1 "$tree" >/dev/null
-ok "a new boot file runs the K114s rebuild; the generic one is told to skip Macs" \
-  "$(tail -n 1 /run/apple) $(cat /run/generic)" "boot/dtbs/new.dtb --not-mac $scripts/limine-mkinitcpio-install"
+# limine-apple-gate runs the command behind it on a Mac, or with --not-mac on any other computer; here it only writes down the call
+printf '#!/bin/sh\n{ echo "$*"; cat; } > "/run/gate$(echo "$1" | tr / _)"\n' > $scripts/limine-apple-gate
+chmod 755 $scripts/limine-apple-gate
+device_trees() { # a package with a new device tree, which both 90 hooks react to
+  local tree; tree=$(mktemp -d); mkdir -p "$tree/boot/dtbs"; echo "$1" > "$tree/boot/dtbs/new.dtb"
+  install_package device-trees "$1" "$tree"
+}
+kernel() { # kernel NAME RELEASE
+  local tree; tree=$(mktemp -d); mkdir -p "$tree/usr/lib/modules/$2"; echo x > "$tree/usr/lib/modules/$2/modules.builtin"
+  install_package "$1" 3-1 "$tree" >/dev/null
+}
+out=$(device_trees 1-1)
+ok "with a K114s kernel missing, no image is built" "$(grep -c 'expected one installed kernel for linux-k114s$' <<< "$out")" 1
+kernel linux-k114s 7.3.0-backup; kernel linux-k114s-r3b 7.3.0-main; kernel linux-aurora 7.3.0-stock
+rm -f /run/gate*; device_trees 2-1 >/dev/null
+ok "a new device tree rebuilds the two K114s images, never the stock kernel's" "$(cat /run/gate_usr*)" "$scripts/limine-mkinitcpio-install
+usr/lib/modules/7.3.0-backup/modules.builtin
+usr/lib/modules/7.3.0-main/modules.builtin"
+ok "the generic hook asks for --not-mac" "$(head -n 1 /run/gate--not-mac)" "--not-mac $scripts/limine-mkinitcpio-install"
 
 # --- after a channel refresh ---
 refresh
