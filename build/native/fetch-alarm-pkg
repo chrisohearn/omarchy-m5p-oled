@@ -1,56 +1,22 @@
 #!/bin/bash
-# usage: fetch-alarm-pkg PREFIX PKG...   Download Arch Linux ARM packages (extra, then core) from the
-# mirror this machine uses, verify the sha256 the repository database records, extract into PREFIX.
-# User-local only: nothing is installed system-wide and pacman is not involved.
+# Download Arch Linux ARM packages from the mirror this Mac uses, check them against the repository's own list and
+# unpack them under PREFIX. Nothing is installed system-wide. Dependencies are not followed: run ldd on the result.
+# usage: fetch-alarm-pkg PREFIX PACKAGE...
 set -euo pipefail
-B=${B:-$HOME/k114s-build}; MIRROR=${MIRROR:-https://arm-mirror.omarchy.org/aarch64}
-prefix=$1; shift; mkdir -p "$prefix" "$B/pkgcache/db" "$B/pkgcache/pkg"
-
-check_db() {
-  local entries first
-  entries=$(bsdtar -tf "$1") || return 1
-  first=$(awk '/^[^/]+\/desc$/ && !found { print; found=1 }' <<< "$entries")
-  [[ -n $first ]] || return 1
-  bsdtar -xOf "$1" "$first" | LC_ALL=C awk '
-    /^%FILENAME%$/ { if (getline > 0 && $0 ~ /^[A-Za-z0-9@+._:-]+$/) filename=1 }
-    /^%SHA256SUM%$/ { if (getline > 0 && length($0) == 64 && $0 !~ /[^0-9A-Fa-f]/) digest=1 }
-    END { exit !(filename && digest) }'
-}
-check_package() { printf '%s  %s\n' "$1" "$2" | sha256sum -c --quiet -; }
-
-fetch_cached() (
-  local destination=$1 url=$2 retries=$3 staged
-  shift 3
-  if [[ -s $destination ]] && "$@" "$destination" 2>/dev/null; then
-    return
-  fi
-
-  # Keep partial or invalid downloads away from the cache path used by other invocations.
-  staged=$(mktemp "$destination.XXXXXX")
-  trap 'rm -f -- "$staged" </dev/null' EXIT
-  curl -fsSL --retry "$retries" -o "$staged" "$url"
-  [[ -s $staged ]] || { echo "fetch-alarm-pkg: empty download from $url" >&2; exit 1; }
-  "$@" "$staged" || { echo "fetch-alarm-pkg: invalid download from $url" >&2; exit 1; }
-  mv -fT -- "$staged" "$destination"
-)
-
-for repo in extra core; do
-  db=$B/pkgcache/db/$repo.db
-  fetch_cached "$db" "$MIRROR/$repo/$repo.db" 0 check_db
-done
-for pkg in "$@"; do
-  found=
+mirror=${MIRROR:-https://arm-mirror.omarchy.org/aarch64}
+prefix=$1; shift
+work=$(mktemp -d); trap 'rm -rf -- "$work"' EXIT
+for repo in extra core; do curl -fsSL --retry 3 -o "$work/$repo" "$mirror/$repo/$repo.db"; done
+for pkg; do
   for repo in extra core; do
-    db=$B/pkgcache/db/$repo.db
-    desc=$(bsdtar -tf "$db" | grep -E "^${pkg//+/\\+}-[^-/]+-[^-/]+/desc$" | head -1) || true
-    [[ -n $desc ]] || continue
-    file=$(bsdtar -xOf "$db" "$desc" | awk '/^%FILENAME%$/{getline; print}')
-    sum=$(bsdtar -xOf "$db" "$desc" | awk '/^%SHA256SUM%$/{getline; print}')
-    out=$B/pkgcache/pkg/$file
-    fetch_cached "$out" "$MIRROR/$repo/${file//:/%3A}" 3 check_package "$sum"
-    bsdtar -xf "$out" -C "$prefix" --exclude .PKGINFO --exclude .MTREE --exclude .BUILDINFO --exclude .INSTALL
-    echo "$pkg: $file ($repo) -> $prefix"
-    found=1; break
-  done
-  [[ -n $found ]] || { echo "$pkg: not found in extra or core" >&2; exit 1; }
+    bsdtar -tf "$work/$repo" > "$work/names"
+    desc=$(grep -m1 -E "^${pkg//+/\\+}-[^-/]+-[^-/]+/desc$" "$work/names") && break
+  done || { echo "fetch-alarm-pkg: $pkg is in neither extra nor core" >&2; exit 1; }
+  bsdtar -xOf "$work/$repo" "$desc" > "$work/desc"
+  file=$(sed -n '/^%FILENAME%$/{n;p}' "$work/desc")
+  curl -fsSL --retry 3 -o "$work/package" "$mirror/$repo/${file//:/%3A}"
+  echo "$(sed -n '/^%SHA256SUM%$/{n;p}' "$work/desc")  $work/package" | sha256sum -c --quiet -
+  mkdir -p "$prefix"
+  bsdtar -xf "$work/package" -C "$prefix" --exclude .PKGINFO --exclude .MTREE --exclude .BUILDINFO --exclude .INSTALL
+  echo "$pkg: $file ($repo) -> $prefix"
 done
