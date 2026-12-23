@@ -125,7 +125,7 @@ ok "after P5: status wrote nothing" "$(sum "$E")" "$before"
 for c in "default repair" "default original" "rollback all" "kernel r1a" "apply --yes" "default aurora"; do
   out=$($R $c --esp-dir "$E" 2>&1); has "after P5: '$c' stops" "$out" "STOPPED"; ok "after P5: '$c' wrote nothing" "$(sum "$E")" "$before"
 done
-out=$($R default repair --esp-dir "$E" 2>&1); has "after P5: default repair names the way out" "$out" "Use  default k114s  or  default aurora"
+out=$($R default repair --esp-dir "$E" 2>&1); has "after P5: default repair names the way out" "$out" "Use  default k114s  or  default k114s-r3b"
 out=$($R rollback all --esp-dir "$E" 2>&1); has "after P5: rollback all says why" "$out" "the r3a promotion removed it on purpose"
 out=$($R default aurora --esp-dir "$E" 2>&1); has "after P5: default aurora stops while that entry does not exist" "$out" "has no entry Omarchy/linux-aurora"
 out=$($R stage2 r1 --esp-dir "$E" 2>&1); has "after P5: stage2 r1 works (the way back from the GPU tree)" "$out" "Stage 2 is now: r1"

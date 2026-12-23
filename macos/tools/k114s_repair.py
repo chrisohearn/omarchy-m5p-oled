@@ -16,7 +16,7 @@ Linux-side files go to k114s-repair/r2c.
               Stage 2 of the r3a promotion, from the bundle's promotion/ folder (docs/r3-display-d5-d9.md D9): the way
               back from the display Stage 2, whose loader differs (the whole file is written, loader bytes included)
   default V   after apply: which boot entry starts by default: repair | original, or after the r3a
-              promotion (docs/r3a-promotion.md): k114s | aurora (written as an entry path)
+              promotion: k114s | k114s-r3b (the two kernel slots) | aurora (written as an entry path)
   rollback    restore from the ESP backup:  rollback stage2  (device tree only)
               or  rollback all  (limine.conf and Stage 2; removes the repair kernel)
               or  rollback configured  (the configured Stage 2 set kept in k114s-repair/configured/, below)
@@ -44,7 +44,7 @@ Options: --kernel r1|r1a              which repair kernel apply installs (defaul
          --esp-dir DIR           test mode: treat DIR as the mounted ESP (no diskutil, no root)
 
 A Stage 2 is recognised by its loader and U-Boot tail, both exact sha256 matches: the manifest's, KNOWN_LOADERS and KNOWN_TRAILERS
-below, and k114s-repair/known-loaders.json on the ESP (docs/bundle-r2c.md, "Which Stage 2 the tool knows"). The copy of this
+below, and k114s-repair/known-loaders.json on the ESP (docs/macos-repair.md). The copy of this
 file on the ESP is put there by tools/k114s-repair-tool-install, run by root on Linux.
 
 Nothing here repartitions, touches macOS volumes, the Linux root (LUKS), boot policy or NVRAM.
@@ -74,7 +74,8 @@ K114S_UKI = "EFI/Linux/omarchy_linux-k114s.efi"
 K114S_UKI_R3B = "EFI/Linux/omarchy_linux-k114s-r3b.efi"
 PROMOTED_UKIS = (K114S_UKI, K114S_UKI_R3B)
 # default V for the promoted layout: the Limine entry path written as default_entry, and the image it must boot.
-PATH_DEFAULTS = {"k114s": ("Omarchy/linux-k114s", K114S_UKI), "aurora": ("Omarchy/linux-aurora", UKI)}
+PATH_DEFAULTS = {"k114s": ("Omarchy/linux-k114s", K114S_UKI), "k114s-r3b": ("Omarchy/linux-k114s-r3b", K114S_UKI_R3B),
+                 "aurora": ("Omarchy/linux-aurora", UKI)}
 # Stage 2 files built on this Mac outside the bundle (docs/r3-gpu-result.md, docs/r3-integration.md), named in status.
 LOCAL_STAGE2 = {"9825a10317866865b49d26bc1df2d0d04a818d385ca62c1a3ce81d96f3d6b8fc": "r3-gpu (GPU tree, not in this bundle)",
                 "5164bb1e1be1fba39aee64229863b2f835828edd8b4f90e8cfa91e71a6fd8cd9": "r3a (r3a tree, not in this bundle)",
@@ -111,7 +112,7 @@ KNOWN_TRAILERS = (("aurora9", "6ee8bd9f81e5d409973b6f5cab69d67aa2ff292e0f570e3d9
 # {"loaders": [{"name", "bytes", "sha256"}], "trailers": [{"name", "sha256"}]}. It only adds to the lists above.
 KNOWN_JSON = "k114s-repair/known-loaders.json"
 # The configured Stage 2 set: a whole copy of the configured m1n1/boot-ctxr.bin and the pinned tree it carries, kept on the
-# ESP by the Linux kit that configured or trialled it (docs/stage2-b21.md). rollback stage2 and rollback configured put both
+# ESP by tools/k114s-repair-tool-install --configured. rollback stage2 and rollback configured put both
 # back. Only a pair listed here is restored: (name, Stage 2 sha256, tree sha256, loader name from KNOWN_LOADERS, tail name
 # from KNOWN_TRAILERS). The Stage 2 must be exactly <loader> <that tree> <that U-Boot tail>.
 CONFIGURED_DIR = "k114s-repair/configured"
@@ -122,6 +123,9 @@ CONFIGURED_SETS = (
     # proven 2026-12-15: aura b21 loader + Stage-B tree 4a481d02 + aurora12 U-Boot
     ("stage-b-b21-20261215", "c30439d97fb2acc1ea1617d14ff45df2a21bd8db60f0bcd4bea92cf9a75af8eb",
      "4a481d025d6abd1845137711a90e07c3d97fce89afc4bea5cfaf90c61ece7745", "aura-b21", "aurora12"),
+    # signed aura 1.0.0b21.3-1 loader + r3r tree aa4590f3 + aurora12 U-Boot, in use since 2026-12-18
+    ("stage-b-b21.3-20261218", "8c26139f1d9e85ab38e2dadf04fcf1a0f698b38e3cc62d804683d11c2259b4cd",
+     "aa4590f3050d3590aeacedca2135201e0741f23549476d2fa831677e33e423a9", "aura-b21.3", "aurora12"),
 )
 TRIAL_MARKER = "aura-try"
 # Stage 2 files kept in the bundle's promotion/ folder (copied from the ESP's k114s-repair/promotion/ by the owner's macOS
@@ -148,6 +152,8 @@ STAGE2_FILES = {"r1": ("boot-ctxr-k114s-r1.bin", "t6050-k114s-r1.dtb"),
 STAGE2 = "m1n1/boot-ctxr.bin"
 LIMINE = "limine.conf"
 VENDORFW = ("vendorfw/firmware.cpio", "vendorfw/firmware.tar", "vendorfw/manifest.txt")
+NEEDED_FOR = {STAGE2: ": Linux does not start without it", VENDORFW[0]: ": Linux reads it at every start",
+              "m1n1/boot.bin": ": Linux needs it to rebuild Stage 2"}
 REPAIR_DIR = "k114s-repair"
 REV = "r2c"
 # The backup of the boot files as they were before any repair (the name is r1's).
@@ -166,6 +172,8 @@ FTAB_DIRS = ("vendorfw", "vendorfw/apple", "vendorfw/apple/centauri")
 UKI_RECORD = "repair-uki.txt"
 # Kept free on the ESP after every step: directory entries, FAT bookkeeping, a margin.
 RESERVE = 8 << 20
+# rollback replaces two files of about the same size, one at a time: a few clusters are enough beside them.
+ROLLBACK_RESERVE = 1 << 20
 
 
 class Stop(Exception):
@@ -213,10 +221,14 @@ def has_verified_stage2_backup(mount):
     return bool(data) and sha(data) == expected
 
 
-def is_omarchy_esp(mount, stage2_recovery=False):
+def is_omarchy_esp(mount, stage2_recovery=False, rescue=False):
     def have(path):
         return os.path.isfile(os.path.join(mount, path))
 
+    # rollback only: a rescue set that verifies identifies the partition, though boot.bin or vendorfw is gone.
+    if rescue and have(LIMINE) and any(have(path) for path in (REPAIR_UKI,) + PROMOTED_UKIS) \
+            and configured_set_at(mount)[0] is None:
+        return True
     if not (any(have(path) for path in (UKI, REPAIR_UKI) + PROMOTED_UKIS)
             and all(have(path) for path in (LIMINE, "m1n1/boot.bin"))
             and os.path.isdir(os.path.join(mount, "vendorfw"))):
@@ -278,23 +290,25 @@ class Esp:
                     found.append(part["DeviceIdentifier"])
         return found
 
+    def _info(self, device):
+        return plistlib.loads(run("/usr/sbin/diskutil", "info", "-plist", device))
+
     def _mount(self, device, writable):
-        info = plistlib.loads(run("/usr/sbin/diskutil", "info", "-plist", device))
-        if info.get("MountPoint"):
-            run("/usr/sbin/diskutil", "unmount", device)
         point = tempfile.mkdtemp(prefix="k114s-esp-")
         command = ["/usr/sbin/diskutil", "mount"] + ([] if writable else ["readOnly"]) + ["-mountPoint", point, device]
         try:
+            if self._info(device).get("MountPoint"):
+                run("/usr/sbin/diskutil", "unmount", device)
             run(*command)
         except subprocess.CalledProcessError as error:
             os.rmdir(point)
             raise Stop("could not mount %s: %s" % (device, error.stderr.decode().strip()))
         return point
 
-    def open(self, writable=False, stage2_recovery=False):
+    def open(self, writable=False, stage2_recovery=False, rescue=False):
         if self.test_dir:
             self.mount, self.device, self.writable = self.test_dir, "test-dir", True
-            if not is_omarchy_esp(self.mount, stage2_recovery):
+            if not is_omarchy_esp(self.mount, stage2_recovery, rescue):
                 raise Stop("%s is not an Omarchy ESP" % self.mount)
             self._note_appledouble()
             return self
@@ -306,9 +320,16 @@ class Esp:
         if self.device is None:
             matches = []
             for device in self._efi_partitions():
-                point = self._mount(device, False)
                 try:
-                    if is_omarchy_esp(point, stage2_recovery):
+                    point = self._mount(device, False)
+                except Stop as stop:
+                    # Never skip the Mac's own partition: a rollback would then write to another disk's.
+                    if self._info(device).get("Internal") is not False:
+                        raise
+                    say("skipped %s, which is on an external disk: %s" % (device, stop))
+                    continue
+                try:
+                    if is_omarchy_esp(point, stage2_recovery, rescue):
                         matches.append(device)
                 finally:
                     self._unmount(device, point)
@@ -471,21 +492,26 @@ def split_known(data, m, esp=None):
     return None
 
 
-def configured_set_at(mount):
-    """(None, name, Stage 2, tree) when CONFIGURED_DIR under mount holds a pair listed in CONFIGURED_SETS whose Stage 2 is
-    exactly <its loader> <its tree> <its U-Boot tail>, the tree one apple,k114s blob, the whole within Aura's 16 MiB slot;
-    else (why, None, None, None). Absent: why is "absent"."""
-    folder = os.path.join(mount, CONFIGURED_DIR)
+def configured_set_at(mount, where=CONFIGURED_DIR):
+    """(None, name, Stage 2, tree) when the folder WHERE under mount holds a set check_set accepts, else (why, None, None,
+    None). Absent: why is "absent"."""
+    folder = os.path.join(mount, where)
     if not os.path.isdir(folder):
         return "absent", None, None, None
     try:
         data, dtb = read(os.path.join(folder, "boot-ctxr.bin")), read(os.path.join(folder, "k114s.dtb"))
     except OSError as error:
-        return "%s/ is incomplete (%s)" % (CONFIGURED_DIR, error.strerror), None, None, None
+        return "%s/ is incomplete (%s)" % (where, error.strerror), None, None, None
+    why, name = check_set(data, dtb, where + "/")
+    return (why, None, None, None) if why else (None, name, data, dtb)
+
+
+def check_set(data, dtb, where):
+    """(None, name) when the pair is listed in CONFIGURED_SETS and the Stage 2 is exactly <its loader> <its tree> <its U-Boot
+    tail>, the tree one apple,k114s blob, the whole within Aura's 16 MiB slot; else (why, None)."""
     hit = [entry for entry in CONFIGURED_SETS if entry[1] == sha(data) and entry[2] == sha(dtb)]
     if not hit:
-        return ("%s/ holds Stage 2 %s... and tree %s..., a pair this tool does not list"
-                % (CONFIGURED_DIR, sha(data)[:8], sha(dtb)[:8])), None, None, None
+        return "%s holds Stage 2 %s... and tree %s..., a pair this tool does not list" % (where, sha(data)[:8], sha(dtb)[:8]), None
     name, _, _, loader_name, tail_name = hit[0]
     loader = [entry for entry in KNOWN_LOADERS if entry[0] == loader_name]
     tail = [entry for entry in KNOWN_TRAILERS if entry[0] == tail_name]
@@ -493,11 +519,22 @@ def configured_set_at(mount):
         prefix, trees, trailer = tool.stage2_split(data, loader[0][1])
         compatible = tool.fdt_root_compatible(dtb)[0]
     except (SystemExit, Exception):
-        return "%s/boot-ctxr.bin does not parse as <loader> <tree> <gzip U-Boot>" % CONFIGURED_DIR, None, None, None
+        return "the Stage 2 in %s does not parse as <loader> <tree> <gzip U-Boot>" % where, None
     if sha(prefix) != loader[0][2] or trees != [dtb] or sha(trailer) != tail[0][1] or compatible != "apple,k114s" \
             or len(data) > (16 << 20):
-        return "%s/ is not the %s set this tool knows" % (CONFIGURED_DIR, name), None, None, None
-    return None, name, data, dtb
+        return "%s is not the %s set this tool knows" % (where, name), None
+    return None, name
+
+
+def rescue_set(mount):
+    """What rollback stage2 would restore now, in words."""
+    why, name, _, _ = configured_set_at(mount)
+    if why is None:
+        return "%s (rollback stage2 restores it)" % name
+    if why == "absent":
+        return "NONE: %s/ is absent; rollback stage2 would restore %s" % (
+            CONFIGURED_DIR, "the pre-r1 backup" if has_verified_stage2_backup(mount) else "nothing")
+    return "NOT USABLE: %s" % why
 
 
 def stage2_state(data, m, esp=None):
@@ -528,7 +565,9 @@ def tar_files(data):
 
 
 def live_state(esp, m):
-    state = {"device": esp.device, "files": {}}
+    """What is on the ESP now. A missing or damaged file is reported in the state, never raised, so a command that has done
+    its work can always show it."""
+    state = {"device": esp.device, "files": {}, "missing": []}
     tar_optional = any(esp.has(path) for path in (REPAIR_UKI,) + PROMOTED_UKIS) or os.path.isdir(esp.path(CONFIGURED_DIR))
     for rel in (UKI, STAGE2, LIMINE, "m1n1/boot.bin") + VENDORFW:
         if not esp.has(rel):
@@ -536,7 +575,8 @@ def live_state(esp, m):
                 continue   # removed on purpose to make room (docs/r3-integration.md); not an error
             if rel == VENDORFW[1] and tar_optional:
                 continue   # offloaded to Linux root (/var/lib/omarchy/k114s-firmware.tar); not an error
-            raise Stop("the ESP has no " + rel)
+            state["missing"].append(rel)
+            continue
         state["files"][rel] = sha(esp.get(rel))
     if UKI in state["files"]:
         try:
@@ -548,11 +588,14 @@ def live_state(esp, m):
         state["kernel"] = {m["original_kernel_sha256"]: "original v272-4"}.get(state["uki_linux_sha256"], "unknown")
     else:
         state["uki_uname"], state["uki_linux_sha256"], state["kernel"] = None, None, "removed"
-    state["stage2"] = stage2_state(esp.get(STAGE2), m, esp)
+    state["stage2"] = stage2_state(esp.get(STAGE2), m, esp) if STAGE2 in state["files"] else "MISSING"
+    state["rescue_set"] = rescue_set(esp.mount)
     state["known_loaders_json"] = known_sets(m, esp)[2]
-    state["boot_bin"] = "image combined" if state["files"]["m1n1/boot.bin"] == m["stage2_sha256"]["image-combined"] else "other"
     if VENDORFW[1] in state["files"]:
-        names = [n for n, _ in tar_files(esp.get(VENDORFW[1]))]
+        try:
+            names = [n for n, _ in tar_files(esp.get(VENDORFW[1]))]
+        except Exception:   # tarfile raises many kinds for a damaged archive
+            names = []
         state["vendorfw_tar_present"] = True
         state["vendorfw_files"] = len(names)
         state["vendorfw_has_tpmtfw"] = TPMTFW in names
@@ -564,7 +607,7 @@ def live_state(esp, m):
         state["vendorfw_has_ftab"] = None
     state["new_uki_present"] = any(esp.has(p) for p in (REPAIR_UKI,) + OLD_REPAIR_UKIS)
     state["repair_variant"] = repair_variant(esp, m)
-    limine = esp.get(LIMINE).decode("utf-8")
+    limine = esp.get(LIMINE).decode("utf-8", "replace")
     state["limine_has_repair_entry"] = tool.LIMINE_MARKER in limine or any(
         p in limine for p in (REPAIR_UKI,) + OLD_REPAIR_UKIS)
     state["limine_default"] = default_text(limine)
@@ -645,13 +688,14 @@ def show(state):
     else:
         say("  installed kernel UKI:  %s (%s)" % (state["kernel"], state["uki_uname"]))
     say("  Stage 2 (boot-ctxr):   %s" % state["stage2"])
+    say("  rescue set:            %s" % state["rescue_set"])
     say("  known-loaders.json:    %s" % state["known_loaders_json"])
     if state.get("vendorfw_tar_present", True):
         say("  vendor firmware:       %d files; trackpad firmware %s; N1 firmware %s" % (
             state["vendorfw_files"], "present" if state["vendorfw_has_tpmtfw"] else "MISSING",
             "present" if state["vendorfw_has_ftab"] else "absent"))
     else:
-        say("  vendor firmware:       offloaded to Linux root (absent from ESP; firmware.cpio and manifest.txt present)")
+        say("  vendor firmware:       firmware.tar is offloaded to Linux root (absent from ESP)")
     say("  repair UKI on ESP:     %s; Limine repair entry: %s" % (
         state["repair_variant"] or ("other" if state["new_uki_present"] else "no"),
         "yes" if state["limine_has_repair_entry"] else "no"))
@@ -662,6 +706,30 @@ def show(state):
     say("  Linux-side files:      %s" % (", ".join(state["linux_revisions"]) or "none"))
     say("  backup on ESP:         %s; free space %.0f MB" % (
         "yes" if state["backup_present"] else "no", state["free_bytes"] / 1e6))
+    for rel in state["missing"]:
+        say("  PROBLEM: the ESP has no %s%s" % (rel, NEEDED_FOR.get(rel, "")))
+
+
+def require_complete(state):
+    if state["missing"]:
+        raise Stop("the ESP has no " + ", ".join(state["missing"]))
+
+
+def finish(esp, m, *lines):
+    """Say what a command did, then show the state. The work is done and verified: nothing here may call it a failure."""
+    for line in lines:
+        say(line)
+    try:
+        show(live_state(esp, m))
+    except Exception as error:
+        say("  the status could not be read (%s: %s)" % (type(error).__name__, error))
+
+
+def menu_text(esp):
+    try:
+        return esp.get(LIMINE).decode("utf-8")
+    except UnicodeDecodeError as error:
+        raise Stop("limine.conf is not valid UTF-8 (byte %d), so it is not rewritten; nothing written" % error.start)
 
 
 # --- building the new files --------------------------------------------------
@@ -772,6 +840,7 @@ def space_plan(esp, steps, free, cluster, new_dirs):
 
 def plan(esp, m, stage2_choice, variant, work):
     state = live_state(esp, m)
+    require_complete(state)
     if state["kernel"] == "removed":
         raise Stop("the original kernel image is not on the ESP; apply needs it. Nothing written")
     if state["uki_uname"] != KVER:
@@ -927,9 +996,9 @@ def rollback_configured(esp, explicit):
             marker = b"\n".join([b"spent"] + lines[1:])
     need = sum(clusters(len(d), esp.cluster()) for rel, d in ((STAGE2, data), (pinned, dtb))
                if not (esp.has(rel) and sha(esp.get(rel)) == sha(d)))
-    if esp.free() - need < RESERVE:
+    if esp.free() - need < ROLLBACK_RESERVE:
         raise Stop("the ESP has %.1f MB free; restoring needs %.1f MB plus %.1f MB kept free. Nothing written"
-                   % (esp.free() / 1e6, need / 1e6, RESERVE / 1e6))
+                   % (esp.free() / 1e6, need / 1e6, ROLLBACK_RESERVE / 1e6))
     done = []
     if marker is not None:
         esp.put(TRIAL_MARKER, marker)
@@ -946,26 +1015,28 @@ def rollback_configured(esp, explicit):
 
 
 def rollback(esp, m, what):
-    esp.open(True, stage2_recovery=(what in ("stage2", "configured")))
+    esp.open(True, stage2_recovery=(what in ("stage2", "configured")), rescue=(what in ("stage2", "configured")))
     try:
         if what == "configured" or (what == "stage2" and os.path.isdir(esp.path(CONFIGURED_DIR))):
             name, done = rollback_configured(esp, what == "configured")
-            state = live_state(esp, m)
-            say("Rolled back to the configured Stage 2 set %s: %s" % (name, ", ".join(done) or "already in place, nothing written"))
-            say("In Linux, before any package update: drop a loader override the trial or promotion left "
-                "(/usr/lib/asahi-boot/m1n1-ctxr.bin) and put %s back as /usr/local/lib/omarchy-k114s/k114s.dtb, "
-                "or the next kernel install rebuilds Stage 2 from them (docs/stage2-b21.md)." % (REPAIR_DIR + "/k114s.dtb"))
-            show(state)
+            _, _, tree, loader, _ = next(entry for entry in CONFIGURED_SETS if entry[0] == name)
+            finish(esp, m,
+                   "Rolled back to the configured Stage 2 set %s: %s" % (name, ", ".join(done) or "already in place, nothing written"),
+                   "In Linux, change no kernel, aura or uboot-aurora package until these two match the set. If they do not, the "
+                   "package hook builds another, untested Stage 2 (docs/macos-repair.md):",
+                   "  /usr/lib/asahi-boot/m1n1-ctxr.bin, or m1n1.bin if that file is absent: %s, sha256 %s..."
+                   % (loader, next(entry[2] for entry in KNOWN_LOADERS if entry[0] == loader)[:16]),
+                   "  /usr/local/lib/omarchy-k114s/k114s.dtb: sha256 %s..., the same file as %s/k114s.dtb here" % (tree[:16], REPAIR_DIR))
             return
         if not esp.has(BACKUP_DIR + "/backup.json"):
             raise Stop("the ESP has no %s: nothing to roll back to" % BACKUP_DIR)
         record = json.loads(esp.get(BACKUP_DIR + "/backup.json").decode())
         if what not in ("stage2", "all"):
             raise Stop("rollback takes  stage2  or  all")
-        if what == "all" and REPAIR_UKI not in esp.get(LIMINE).decode("utf-8"):
+        if what == "all" and REPAIR_UKI not in menu_text(esp):
             raise Stop("limine.conf has no repair entry (the r3a promotion removed it on purpose). rollback all would put back "
                        "the menu from before the repair, whose entry names an image that is no longer the one on the ESP. "
-                       "Nothing written. Use  stage2 r1  or  default k114s / default aurora  instead")
+                       "Nothing written. Use  rollback stage2  or  default k114s / default k114s-r3b  instead")
         if what == "all" and not esp.has(UKI):
             raise Stop("the original kernel image (%s) is not on the ESP. rollback all would restore a menu that points "
                        "at it and delete the repair image, leaving no Linux entry that starts. Nothing written. "
@@ -994,11 +1065,9 @@ def rollback(esp, m, what):
                 restore(rel)
         # The pinned tree the Linux-side hook rebuilds the Stage 2 from goes back as well.
         esp.put(REPAIR_DIR + "/k114s.dtb", payload(STAGE2_FILES["trial1"][1], m))
-        state = live_state(esp, m)
+        finish(esp, m, "Rolled back: %s" % ", ".join(wanted))
     finally:
         esp.close()
-    say("Rolled back: %s" % ", ".join(wanted))
-    show(state)
 
 
 def switch_stage2(esp, m, choice):
@@ -1020,11 +1089,9 @@ def switch_stage2(esp, m, choice):
         esp.put(REPAIR_DIR + "/k114s.dtb", dtb)
         if sha(esp.get(STAGE2)) != sha(data):
             raise Stop("Stage 2 did not verify after writing: run  rollback stage2")
-        state = live_state(esp, m)
+        finish(esp, m, "Stage 2 is now: %s" % choice)
     finally:
         esp.close()
-    say("Stage 2 is now: %s" % choice)
-    show(state)
 
 
 def drop_staged(esp, rels):
@@ -1043,7 +1110,7 @@ def switch_kernel(esp, m, variant):
     esp.open(True)
     try:
         current = repair_variant(esp, m)
-        text = esp.get(LIMINE).decode("utf-8")
+        text = menu_text(esp)
         # A swap stopped between removing the old image and writing the new one leaves no image; its menu entry
         # and APPLIED still say a repair is applied, so this finishes the swap (issue #473).
         if (current is None and esp.has(REPAIR_UKI)) or REPAIR_UKI not in text or not esp.has(APPLIED):
@@ -1078,6 +1145,7 @@ def switch_kernel(esp, m, variant):
             raise Stop("the repair kernel is built from the original kernel image, which is not on the ESP. Nothing written")
         # The same checks as apply (issue #480): a rebuilt original image would give a repair kernel for another kernel.
         state = live_state(esp, m)
+        require_complete(state)
         if state["uki_uname"] != KVER:
             raise Stop("the installed kernel is %s, not %s: this repair is built for that exact kernel; nothing written"
                        % (state["uki_uname"], KVER))
@@ -1116,11 +1184,9 @@ def switch_kernel(esp, m, variant):
         for rel in old_modules:
             esp.remove(rel)
         drop_staged(esp, swap_files)
-        state = live_state(esp, m)
+        finish(esp, m, "Repair kernel is now: %s" % variant)
     finally:
         esp.close()
-    say("Repair kernel is now: %s" % variant)
-    show(state)
 
 
 def first_repair_target(text):
@@ -1173,7 +1239,7 @@ def check_repair_default(esp, text, m):
 def switch_default(esp, m, choice):
     esp.open(True)
     try:
-        text = esp.get(LIMINE).decode("utf-8")
+        text = menu_text(esp)
         if choice in PATH_DEFAULTS:
             # The promoted layout (docs/r3a-promotion.md): written as an entry path, which keeps naming the same
             # entry when the Linux hook adds or removes entries in front of it.
@@ -1198,7 +1264,7 @@ def switch_default(esp, m, choice):
         else:
             if REPAIR_UKI not in text:
                 raise Stop("limine.conf has no repair entry (after the r3a promotion it is gone on purpose); nothing written. "
-                           "Use  default k114s  or  default aurora")
+                           "Use  default k114s  or  default k114s-r3b")
             titles = [l for l in text.split("\n") if l.lstrip().startswith("/")]
             if not titles or titles[0] not in REPAIR_TITLES:
                 raise Stop("the repair entry is not the first menu entry; not changing the default")
@@ -1212,7 +1278,7 @@ def switch_default(esp, m, choice):
                 value = [l.split(":", 1)[1].strip() for l in old.split("\n") if l.startswith("default_entry")]
                 index = (int(value[0]) if value and value[0].isdigit() else 1) + 1
             else:
-                raise Stop("default must be repair, original, k114s or aurora")
+                raise Stop("default must be k114s, k114s-r3b, repair, original or aurora")
             new = tool.limine_default(text, index)
             if index == 1:
                 check_repair_default(esp, new, m)
@@ -1221,11 +1287,9 @@ def switch_default(esp, m, choice):
                 if hit is None or hit[2].split("#", 1)[0] != UKI:
                     raise Stop("the proposed default does not boot the original image; nothing written")
             esp.put(LIMINE, new.encode("utf-8"))
-        state = live_state(esp, m)
+        finish(esp, m, "Default boot entry changed.")
     finally:
         esp.close()
-    say("Default boot entry changed.")
-    show(state)
 
 
 # --- restore-repair: the static repair image back from macOS after the promotion -------------------------------------
@@ -1331,7 +1395,7 @@ def restore_repair(esp, m, image_path, check_only):
             raise Stop("%s is not the repair image the ESP's record names (%d bytes, sha256 %s...); nothing written. "
                        "If a  kernel <variant>  swap was interrupted, run it again instead" % (image_path, size, digest[:16]))
         block, sources = saved_repair_block(esp)
-        text = esp.get(LIMINE).decode("utf-8")
+        text = menu_text(esp)
         present = tool.LIMINE_MARKER in text or REPAIR_UKI in text
         repair_present = esp.has(REPAIR_UKI)
         have_image = repair_present and sha(esp.get(REPAIR_UKI)) == digest
@@ -1441,12 +1505,10 @@ def restore_repair(esp, m, image_path, check_only):
         esp.publish_staged(LIMINE, temporary, keep_on_error=True)
         if esp.get(LIMINE) != new:
             raise Stop("limine.conf does not read back as written: run this again")
-        state = live_state(esp, m)
+        finish(esp, m, "Restored the repair entry as entry 1 and the default (default_entry: 1), booting %s." % REPAIR_UKI,
+               "Start Linux: the repair kernel runs on the configured Stage 2 (docs/macos-repair.md).")
     finally:
         esp.close()
-    say("Restored the repair entry as entry 1 and the default (default_entry: 1), booting %s." % REPAIR_UKI)
-    say("Start Linux: the repair kernel runs on the configured Stage 2. Then see docs/r3a-promotion.md, section 5.")
-    show(state)
 
 
 def main(argv):
@@ -1474,10 +1536,11 @@ def main(argv):
     if command == "status":
         esp.open(False)
         try:
-            show(live_state(esp, m))
+            state = live_state(esp, m)
+            show(state)
         finally:
             esp.close()
-        return 0
+        return 1 if state["missing"] else 0
     if command == "restore-repair":
         rest = arguments[1:]
         check_only = "--check" in rest

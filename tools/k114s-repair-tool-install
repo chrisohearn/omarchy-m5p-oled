@@ -1,26 +1,30 @@
 #!/usr/bin/python3 -I
-"""K114s (omarchy-m5p-oled): put the macOS repair tool and the Stage 2 list it needs on the ESP. Run as root, on Linux.
+"""K114s (omarchy-m5p-oled): keep the macOS repair tool's files on the ESP current. Run as root, on Linux.
 
-    sudo python3 -I tools/k114s-repair-tool-install [--check] [--esp DIR] [--loader FILE]
+    sudo python3 -B -I tools/k114s-repair-tool-install [--check] [--loader FILE]     the tool and its Stage 2 list
+    sudo python3 -B -I tools/k114s-repair-tool-install --configured [--check]        the rescue set
 
-Two files on the ESP, both written whole (a temporary file, a sync, a rename, a read back); nothing else is touched:
+--check reads everything, says what it would write, and writes nothing. When to run which: docs/macos-repair.md.
 
-  k114s-repair/promotion/k114s_repair.py   this repository's macos/tools/k114s_repair.py. The copy on the ESP is the one the
-        owner copies to the Mac (docs/r3a-promotion.md P4b, docs/r3-display-d5-d9.md M9). Nothing updates it by itself: this
-        script is the step that does, after every change to the tool. The copy it replaces is kept as k114s_repair.py.prev.
-  k114s-repair/known-loaders.json          the Aura loader and the U-Boot tail of the configured Stage 2 (m1n1/boot-ctxr.bin),
-        added to the entries already in the file, so the tool on the Mac can read a Stage 2 that its built-in lists do not
-        carry yet (docs/bundle-r2c.md, "Which Stage 2 the tool knows"). Valid entries are kept. Malformed entries are dropped.
+The plain run writes two files:
 
-The loader is the file the configured Stage 2 was built from (default: usr/lib/asahi-boot/m1n1-ctxr.bin, else m1n1.bin, the
-two the Stage 2 hook reads). The Stage 2 must start with it, carry one K114s device tree and end in a gzip U-Boot; otherwise
-nothing is written. --check does all the reading and says what it would write. Run it again after every Stage 2 promotion
-(k114s-release stage2) and after every change to macos/tools/k114s_repair.py.
+  k114s-repair/promotion/k114s_repair.py   this repository's macos/tools/k114s_repair.py, for the owner to copy to the Mac.
+        The copy it replaces is kept as k114s_repair.py.prev.
+  k114s-repair/known-loaders.json          the loader and the U-Boot tail of the Stage 2 in use (m1n1/boot-ctxr.bin), added to
+        the entries already in the file, so the tool can name a Stage 2 its built-in lists do not carry yet. Malformed
+        entries are dropped. The Stage 2 must start with the loader file it was built from (default:
+        usr/lib/asahi-boot/m1n1-ctxr.bin, else m1n1.bin), carry one K114s device tree and end in a gzip U-Boot.
+
+--configured copies the Stage 2 in use and its pinned tree to k114s-repair/configured/, the set  rollback stage2  restores
+from macOS. Only a pair listed in the tool's CONFIGURED_SETS is accepted. It is a separate step because the tool in the
+macOS folder must list the new pair first: an older one refuses it, and then has no way back. The old set stays until the
+new one has been written beside it and read back.
 """
 import argparse
 import hashlib
 import json
 import os
+import shutil
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -92,11 +96,56 @@ def entries(esp, loader_path):
     return (json.dumps({"loaders": loaders, "trailers": trailers}, indent=1) + "\n").encode(), len(loaders), len(trailers)
 
 
+def refresh_rescue_set(esp, check):
+    """--configured: put the Stage 2 in use and its pinned tree where  rollback stage2  finds them."""
+    pinned = repair.REPAIR_DIR + "/k114s.dtb"
+    try:
+        new = {"boot-ctxr.bin": read(os.path.join(esp, STAGE2)), "k114s.dtb": read(os.path.join(esp, pinned))}
+    except OSError as error:
+        die(str(error))
+    why, name = repair.check_set(new["boot-ctxr.bin"], new["k114s.dtb"], "%s with %s" % (STAGE2, pinned))
+    if why:
+        die(why)
+    print("rescue set:   %s" % repair.rescue_set(esp))
+    same = repair.configured_set_at(esp)[1] == name
+    print("in use:       %s  (%s)" % (name, "the rescue set is up to date" if same else "will be written to %s/" % repair.CONFIGURED_DIR))
+    if same or check:
+        return 0
+    stat = os.statvfs(esp)
+    if stat.f_bavail * stat.f_frsize < sum(map(len, new.values())) + NEEDS:
+        die("the ESP has too little free space for a second copy of the set")
+    folder, staged = os.path.join(esp, repair.CONFIGURED_DIR), os.path.join(esp, repair.CONFIGURED_DIR + ".new")
+    shutil.rmtree(staged, ignore_errors=True)
+    try:
+        os.mkdir(staged)
+        for file, data in new.items():
+            write_whole(os.path.join(staged, file), data)
+        why = repair.configured_set_at(esp, repair.CONFIGURED_DIR + ".new")[0]
+        if why:
+            raise OSError(why)
+        os.sync()
+    except OSError as error:
+        shutil.rmtree(staged, ignore_errors=True)
+        sys.exit("k114s-repair-tool-install: the new set did not verify (%s); the old set is still in place" % error)
+    os.makedirs(folder, exist_ok=True)
+    for file in new:
+        os.replace(os.path.join(staged, file), os.path.join(folder, file))
+    os.rmdir(staged)
+    os.sync()
+    print("rescue set:   %s" % repair.rescue_set(esp))
+    if repair.configured_set_at(esp)[1] != name:
+        sys.exit("k114s-repair-tool-install: the rescue set does not read back; run this again")
+    print("done. On the Mac,  sudo ./k114s-repair status  must name this rescue set")
+    return 0
+
+
 def main(argv):
     ap = argparse.ArgumentParser(description="install the macOS repair tool and its Stage 2 list on the ESP")
     ap.add_argument("--esp", default="/boot/efi", help="the mounted ESP (default /boot/efi)")
     ap.add_argument("--loader", help="the loader file the configured Stage 2 was built from")
     ap.add_argument("--check", action="store_true", help="read everything, write nothing")
+    ap.add_argument("--configured", action="store_true",
+                    help="instead: copy the Stage 2 in use to the rescue set (only after the Mac's folder has this version of the tool)")
     args = ap.parse_args(argv)
     esp = args.esp
     # the default ESP must be a mount point: a failed /boot/efi mount leaves a stale tree under it on the root filesystem
@@ -104,23 +153,29 @@ def main(argv):
         die("%s is not a mount point; mount the ESP first (or pass --esp for a copy)" % esp)
     if not os.path.isfile(os.path.join(esp, STAGE2)):
         die("%s has no %s; is the ESP mounted?" % (esp, STAGE2))
+    new_tool, tool_path = read(TOOL_SRC), os.path.join(esp, TOOL_DST)
+    old_tool = read(tool_path) if os.path.exists(tool_path) else None
+    if args.configured:
+        if old_tool != new_tool:
+            die("the tool copy on the ESP is not this repository's: run this without --configured first, copy the tool to the "
+                "Mac and see its status there")
+        return refresh_rescue_set(esp, args.check)
     loader = args.loader or next((p for p in ("/usr/lib/asahi-boot/m1n1-ctxr.bin", "/usr/lib/asahi-boot/m1n1.bin") if os.path.isfile(p)), None)
     if not loader:
         die("no loader file: pass --loader")
     try:
-        compile(read(TOOL_SRC), TOOL_SRC, "exec")
+        compile(new_tool, TOOL_SRC, "exec")
     except SyntaxError as error:
         die("%s does not parse (%s)" % (TOOL_SRC, error))
-    new_tool = read(TOOL_SRC)
     new_json, nl, nt = entries(esp, loader)
-    tool_path, json_path = os.path.join(esp, TOOL_DST), os.path.join(esp, repair.KNOWN_JSON)
-    old_tool = read(tool_path) if os.path.exists(tool_path) else None
+    json_path = os.path.join(esp, repair.KNOWN_JSON)
     old_json = read(json_path) if os.path.exists(json_path) else None
     stat = os.statvfs(esp)
     if stat.f_bavail * stat.f_frsize < 2 * len(new_tool) + len(new_json) + NEEDS:
         die("the ESP has too little free space for the two files and the kept copy")
     print("repair tool:  %s  sha256 %s  (%s)" % (TOOL_DST, sha(new_tool), "up to date" if old_tool == new_tool else "will be written"))
     print("stage 2 list: %s  %d loaders, %d U-Boot tails  (%s)" % (repair.KNOWN_JSON, nl, nt, "up to date" if old_json == new_json else "will be written"))
+    print("rescue set:   %s" % repair.rescue_set(esp))
     if args.check:
         return 0
     os.makedirs(os.path.dirname(tool_path), exist_ok=True)
@@ -131,7 +186,7 @@ def main(argv):
     if old_json != new_json:
         write_whole(json_path, new_json)
     os.sync()
-    print("done. On the Mac, copy %s over tools/k114s_repair.py in the repair bundle folder, then run  sudo ./k114s-repair status" % TOOL_DST)
+    print("done. On the Mac, copy %s over tools/k114s_repair.py in the repair folder, then run  sudo ./k114s-repair status" % TOOL_DST)
     return 0
 
 

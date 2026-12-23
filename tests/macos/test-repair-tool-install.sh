@@ -82,4 +82,67 @@ for case in "wrong loader" "no tree" "no esp" "damaged list"; do
   s=$(sum "$E"); out=$($I 2>&1); code=$?
   ok "$case: stops" "$code" 1; has "$case: says nothing written" "$out" "nothing written"; ok "$case: wrote nothing" "$(sum "$E")" "$s"
 done
+
+# --- --configured: the rescue set follows the Stage 2 in use, only when asked and only when that pair is listed --------
+# RS runs the installer with the fixture's Stage 2 (loader "B21LDR", its tree and tail) as the one listed set, "new-set".
+# CUT=N makes the N-th rename fail; ROT=1 spoils the staged Stage 2 after it is written.
+cat > "$W/rs.py" <<'PY'
+import gzip, hashlib, importlib.machinery, importlib.util, os, sys
+repo, esp = sys.argv[1:3]
+spec = importlib.util.spec_from_loader("install", importlib.machinery.SourceFileLoader("install", repo + "/tools/k114s-repair-tool-install"))
+install = importlib.util.module_from_spec(spec); spec.loader.exec_module(install)
+r, h = install.repair, lambda b: hashlib.sha256(b).hexdigest()
+data = open(esp + "/m1n1/boot-ctxr.bin", "rb").read()
+tree = data[6:6 + int.from_bytes(data[10:14], "big")]; tail = data[6 + len(tree):]
+r.KNOWN_LOADERS += (("new-loader", 6, h(data[:6])),); r.KNOWN_TRAILERS += (("new-tail", h(tail)),)
+if not os.environ.get("UNLISTED"):
+    r.CONFIGURED_SETS += (("new-set", h(data), h(tree), "new-loader", "new-tail"),)
+rename, count = os.replace, [0]
+def replace(source, target):
+    count[0] += 1
+    if str(count[0]) == os.environ.get("CUT"):
+        raise OSError(5, "simulated power cut")
+    rename(source, target)
+    if os.environ.get("ROT") and target.endswith("configured.new/boot-ctxr.bin"):
+        with open(target, "ab") as stream:
+            stream.write(b"rot")
+os.replace = replace
+sys.exit(install.main(["--esp", esp] + sys.argv[3:]))
+PY
+RS() { python3 -I "$W/rs.py" "$R" "$E" "$@" 2>&1; }
+S=$E/k114s-repair/configured
+old_set() { (cd "$S" && cat boot-ctxr.bin k114s.dtb); }
+left() { find "$E" -name '*.new' -o -name '*k114s-new' | wc -l | tr -d ' '; }
+usable() { cmp "$S/boot-ctxr.bin" "$E/m1n1/boot-ctxr.bin" && cmp "$S/k114s.dtb" "$E/k114s-repair/k114s.dtb" && echo new; }
+mkset() { # a listed Stage 2 in use with its pinned tree, the tool copy already installed, and an older rescue set
+  mkesp B21LDR aurora12-uboot; mkdir "$S"; printf 'old stage 2' > "$S/boot-ctxr.bin"; printf 'old tree' > "$S/k114s.dtb"
+  python3 -I -c 'import sys; d = open(sys.argv[1] + "/m1n1/boot-ctxr.bin", "rb").read()
+open(sys.argv[1] + "/k114s-repair/k114s.dtb", "wb").write(d[6:6 + int.from_bytes(d[10:14], "big")])' "$E"
+  [ "${1:-}" = no-tool ] || RS --loader "$L" > /dev/null
+}
+mkset no-tool; out=$(RS --loader "$L"); ok "a normal run leaves the rescue set as it was" "$? $(old_set)" "0 old stage 2old tree"
+has "and says whether it is usable" "$out" "rescue set:   NOT USABLE: .*a pair this tool does not list"
+out=$(RS --loader "$L" --check); has "--check says so too" "$out" "rescue set:   NOT USABLE"
+rm -r "$S"; RS --loader "$L" > /dev/null; ok "a normal run does not create a rescue set" "$(test -e "$S"; echo $?)" 1
+mkset no-tool; before=$(sum "$E"); out=$(RS --configured)
+ok "--configured refuses before the tool copy on the ESP is this one" "$? $(grep -c 'without --configured first.*nothing written' <<< "$out") $(sum "$E")" "1 1 $before"
+mkset; before=$(sum "$E"); out=$(RS --configured --check)
+ok "--configured --check names the set and writes nothing" "$? $(grep -c 'new-set.*will be written' <<< "$out") $(sum "$E")" "0 1 $before"
+out=$(RS --configured); ok "--configured writes the set in use, nothing staged is left" "$? $(usable) $(left)" "0 new 0"
+has "and says what rollback stage2 restores now" "$out" "rescue set:   new-set (rollback stage2 restores it)"
+before=$(sum "$E"); out=$(RS --configured); ok "a second run is up to date" "$? $(grep -c 'up to date' <<< "$out") $(sum "$E")" "0 1 $before"
+rm -r "$S"; out=$(RS --configured); ok "--configured creates a missing set" "$? $(usable) $(left)" "0 new 0"
+mkset; before=$(sum "$E"); out=$(UNLISTED=1 RS --configured)
+ok "a Stage 2 the tool does not list never becomes the rescue set" "$? $(grep -c 'does not list.*nothing written' <<< "$out") $(sum "$E")" "1 1 $before"
+mkset; printf x >> "$E/k114s-repair/k114s.dtb"; before=$(sum "$E"); out=$(RS --configured)
+ok "nor does one whose pinned tree is another file" "$? $(grep -c 'nothing written' <<< "$out") $(sum "$E")" "1 1 $before"
+mkset; out=$(ROT=1 RS --configured)
+ok "a staged copy that does not read back leaves the old set in place" "$? $(grep -c 'old set is still in place' <<< "$out") $(old_set) $(left)" "1 1 old stage 2old tree 0"
+for cut in 1 2 3; do
+  mkset; out=$(CUT=$cut RS --configured); rc=$?
+  ok "stopped before rename $cut: the old set is still whole" "$rc $(old_set)" "1 old stage 2old tree"
+done
+mkset; out=$(CUT=4 RS --configured); ok "stopped between the two files: the tool refuses the mixed pair" "$? $(RS --loader "$L" --check | grep -c 'rescue set:   NOT USABLE')" "1 1"
+out=$(RS --configured); ok "and running it again finishes" "$? $(usable) $(left)" "0 new 0"
+
 echo "macOS tool ESP copy and Stage 2 list tests: $pass passed, $fail failed"; [ "$fail" = 0 ]
