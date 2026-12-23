@@ -30,7 +30,7 @@ from the root snapshot taken at the installation. What stayed from that day:
 
 | Guard | What it does |
 | --- | --- |
-| `holds.list` and [`apply-holds`](../linux/apply-holds), in `/usr/local/lib/omarchy-k114s/` | writes `IgnorePkg` and `NoUpgrade` into `/etc/pacman.conf`. Omarchy's `pre-refresh-pacman` user hook runs it after the template is copied and before the upgrade starts. In `holds.list`, write one plain package name per line, with nothing after it |
+| `holds.list` and [`apply-holds`](../linux/apply-holds), in `/usr/local/lib/omarchy-k114s/` | writes `IgnorePkg`, `NoUpgrade` and `NoExtract` into `/etc/pacman.conf`. Omarchy's `pre-refresh-pacman` user hook runs it after the template is copied and before the upgrade starts. `holds.list` has one package name per line; `#` starts a comment. Both K114s kernels, `linux-aurora`, `aura` and `uboot-aurora` are held even if the list does not name them |
 | [`00-k114s-hold-guard.hook`](../linux/00-k114s-hold-guard.hook) | stops a transaction that would change or remove the packages it names. To allow one on purpose, create `/etc/omarchy-k114s/allow-coupled-update` and delete it afterwards |
 | `00-k114s-aura-qualification.hook`, only on the Mac | stops every change of `aura` |
 | [`01-k114s-esp-space.hook`](../linux/01-k114s-esp-space.hook) | stops every transaction when the EFI partition has less than 95,000,000 bytes free ([esp-space.md](esp-space.md)) |
@@ -98,12 +98,13 @@ To go back, restore both files together with the old package.
 
 ## December 14, 2026 adoption
 
-Settings made by hand on the Mac. An update, a channel refresh or a new install can lose them, and nothing puts them back.
+Settings made by hand on the Mac. An update, a channel refresh or a new install can lose them. Only the first is put back
+by itself.
 
-- **Notch hook.** `/etc/pacman.conf` needs this line under `[options]`, outside the block that `apply-holds` writes:
-  `NoExtract = usr/share/libalpm/hooks/91-omarchy-mac-notch-initramfs.hook`. That hook of `omarchy-mac` would rebuild both
-  boot images and the boot loader for a setting these kernels do not have. **A channel refresh removes the line**; add it
-  again and check with `pacman-conf NoExtract`. Check then as well that `pacman-conf IgnorePkg` still lists the holds.
+- **Notch hook.** `apply-holds` puts this one back: `pacman-conf NoExtract` must list
+  `usr/share/libalpm/hooks/91-omarchy-mac-notch-initramfs.hook`. That hook of `omarchy-mac` would rebuild both boot images and
+  the boot loader for a setting these kernels do not have. An `apply-holds` from before December 23 does not write the line,
+  and a channel refresh then removes it. After a refresh, check that `pacman-conf IgnorePkg` still lists the holds as well.
 - **SSH after a restart.** Tailscale reports ready about six seconds before its address exists, so `sshd` could not listen
   on it. `/etc/systemd/system/sshd.service.d/20-omarchy-tailnet.conf` makes it wait:
 
