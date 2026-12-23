@@ -36,7 +36,7 @@ strip() { # print pacman.conf without our block
 [[ ${1:-} != --show ]] || { names; exit 0; }
 [[ -f $conf ]] || die "$conf is missing"
 awk -v begin="$BEGIN" -v end="$END" '$0 == begin { open = 1 } $0 == end { open = 0 } END { exit open }' "$conf" ||
-  die "the holds block in $conf has no end line. Nothing was changed. Add this line after its last line and run this again: $END"
+  die "the holds block in $conf has no end line. Nothing was changed. Put this line back at the end of the block, then run this again: $END"
 case ${1:-} in
   --remove)
     grep -Fxq "$BEGIN" "$conf" || exit 0

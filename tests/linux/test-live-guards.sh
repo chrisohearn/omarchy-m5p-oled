@@ -115,7 +115,9 @@ for operation in Install Upgrade Remove; do
 done
 ok "the space guard runs before the transaction and can stop it" "$(aborts $hook)" 2
 ok "space guard: 176 MB free passes" "$(space 176000000; echo $?)" 0
-ok "space guard: 90 MB free stops" "$(space 90000000 | grep -c 'space guard: stopped')" 1
+ok "space guard: 96 MB free passes, 94 MB stops" "$(space 96000000; echo $?) $(space 94000000 | grep -c 'space guard: stopped')" "0 1"
+ok "space guard: a hook that sets no minimum gets the stricter one, 104 MB" \
+  "$(PATH=$BASE/bin:$PATH K114S_ROOT=$r DF='Avail\n104000000\n' sh "$L/esp-space-guard" 2>&1 | grep -c 'space guard: stopped')" 1
 for reading in 'Avail\nunknown\n' 'Used\n200000000\n' '1000\n200000000\n' ''; do
   ok "space guard: df says [$reading]" "$(DF=$reading space 0 | grep -c 'could not be measured')" 1
 done
