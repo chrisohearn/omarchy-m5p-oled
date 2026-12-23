@@ -1,0 +1,68 @@
+#!/bin/bash
+# run.sh: skip (needs pacman and bwrap)
+# The installed update guards under a real pacman, in a throwaway system: the shipped hooks, the shipped scripts and
+# small stand-in packages. It shows what pacman does with our hooks, not that a Mac boots.
+set -u
+cd "$(dirname "$0")/../.." || exit 1
+if [[ -z ${K114S_SANDBOX:-} ]]; then
+  sandbox=(bwrap --unshare-all --uid 0 --gid 0 --cap-add ALL --die-with-parent --ro-bind /usr /usr
+    --symlink usr/bin /bin --symlink usr/lib /lib --symlink usr/lib /lib64 --proc /proc --dev /dev --ro-bind "$PWD" /repo --chdir /repo
+    --setenv K114S_SANDBOX 1 --setenv TMPDIR /tmp --setenv LC_ALL C)
+  for folder in /tmp /etc /var /run /boot /boot/efi /usr/local /usr/share/libalpm; do sandbox+=(--tmpfs "$folder"); done
+  "${sandbox[@]}" pacman --version >/dev/null 2>&1 || { echo "live guards, real pacman: no pacman or no user namespaces here"; exit 77; }
+  exec "${sandbox[@]}" bash tests/linux/test-live-guards-pacman.sh
+fi
+
+pass=0 fail=0
+ok() { # ok NAME GOT WANT
+  if [[ $2 == "$3" ]]; then pass=$((pass + 1)); else fail=$((fail + 1)); printf 'FAIL %s\n  got  [%s]\n  want [%s]\n' "$1" "$2" "$3"; fi
+}
+lib=/usr/local/lib/omarchy-k114s hooks=/etc/pacman.d/hooks scripts=/usr/share/libalpm/scripts
+mkdir -p $lib $hooks $scripts /usr/share/libalpm/hooks /var/lib/pacman /var/log /var/cache/pacman/pkg /etc/omarchy-k114s
+install -m 755 linux/{hold-guard,esp-space-guard,vendor-firmware} $lib/
+install -m 644 linux/{00-k114s-hold-guard,00-k114s-vendor-firmware,01-k114s-esp-space,02-k114s-vendor-firmware}.hook $hooks/
+printf '[options]\nArchitecture = auto\nSigLevel = Never\nLocalFileSigLevel = Never\n' > /etc/pacman.conf
+echo uboot-aurora > $lib/holds.list; bash linux/apply-holds >/dev/null
+
+package() { # package NAME VERSION [TREE]: a package with the files in TREE, or with one file of its own; prints its path
+  local tree=${3:-} file=/tmp/$1-$2-any.pkg.tar
+  [[ $tree ]] || { tree=$(mktemp -d); mkdir -p "$tree/opt"; echo "$2" > "$tree/opt/$1"; }
+  printf '%s\n' "pkgname = $1" "pkgver = $2" 'arch = any' 'size = 1' 'builddate = 1' > "$tree/.PKGINFO"
+  (cd "$tree" && bsdtar -cf "$file" .PKGINFO *) && echo "$file"
+}
+install_package() { pacman -U --noconfirm "$(package "$@")" 2>&1; }
+version() { pacman -Q "$1" 2>/dev/null | cut -d' ' -f2; }
+
+# --- the hold guard ---
+touch /etc/omarchy-k114s/allow-coupled-update
+install_package uboot-aurora 1-1 >/dev/null; install_package firefox 1-1 >/dev/null
+ok "with the marker the packages go in" "$(version uboot-aurora) $(version firefox)" "1-1 1-1"
+rm /etc/omarchy-k114s/allow-coupled-update
+out=$(install_package uboot-aurora 2-1); rc=$?
+ok "an upgrade of a boot package is stopped before anything changes" "$rc $(grep -c 'hold guard: stopped' <<< "$out") $(version uboot-aurora)" "1 1 1-1"
+pacman -Rdd --noconfirm uboot-aurora >/dev/null 2>&1
+ok "a removal of a boot package is stopped" "$? $(version uboot-aurora)" "1 1-1"
+install_package firefox 2-1 >/dev/null
+ok "other packages are upgraded" "$? $(version firefox)" "0 2-1"
+
+# --- the 90 hooks: a new limine-mkinitcpio-hook package, which owns the generic one ---
+generic=90-mkinitcpio-install.hook apple=90-mkinitcpio-apple-install.hook
+touch /etc/omarchy-k114s/allow-coupled-update
+tree=$(mktemp -d); mkdir -p "$tree$hooks"; echo '# from the old package' > "$tree$hooks/$generic"
+install_package limine-mkinitcpio-hook 1-1 "$tree" >/dev/null
+install -m 644 linux/$generic linux/$apple $hooks/
+echo '# from the new package' > "$tree$hooks/$generic"
+install_package limine-mkinitcpio-hook 2-1 "$tree" >/dev/null
+ok "the package's new hook does not replace ours, it lands beside it" \
+  "$(version limine-mkinitcpio-hook) $(cmp -s $hooks/$generic linux/$generic && cat $hooks/$generic.pacnew)" "2-1 # from the new package"
+
+printf '#!/bin/sh\necho "$@" > /run/generic\ncat >/dev/null\n' > $scripts/limine-apple-gate
+printf '#!/bin/sh\ncat > /run/apple\n' > $lib/k114s-uki-install
+chmod 755 $scripts/limine-apple-gate $lib/k114s-uki-install
+tree=$(mktemp -d); mkdir -p "$tree/boot/dtbs"; echo tree > "$tree/boot/dtbs/new.dtb"
+install_package device-trees 1-1 "$tree" >/dev/null
+ok "a new boot file runs the K114s rebuild; the generic one is told to skip Macs" \
+  "$(tail -n 1 /run/apple) $(cat /run/generic)" "boot/dtbs/new.dtb --not-mac $scripts/limine-mkinitcpio-install"
+
+echo "live guards, real pacman: $pass passed, $fail failed"
+((fail == 0))
