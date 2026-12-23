@@ -30,7 +30,7 @@ from the root snapshot taken at the installation. What stayed from that day:
 
 | Guard | What it does |
 | --- | --- |
-| `holds.list` and [`apply-holds`](../linux/apply-holds), in `/usr/local/lib/omarchy-k114s/` | writes `IgnorePkg` and `NoUpgrade` into `/etc/pacman.conf`. Omarchy's `pre-refresh-pacman` user hook runs it after the template is copied and before the upgrade starts. `apply-holds --show` prints the list. In `holds.list`, write one plain name per line, with nothing after it |
+| `holds.list` and [`apply-holds`](../linux/apply-holds), in `/usr/local/lib/omarchy-k114s/` | writes `IgnorePkg` and `NoUpgrade` into `/etc/pacman.conf`. Omarchy's `pre-refresh-pacman` user hook runs it after the template is copied and before the upgrade starts. In `holds.list`, write one plain package name per line, with nothing after it |
 | [`00-k114s-hold-guard.hook`](../linux/00-k114s-hold-guard.hook) | stops a transaction that would change or remove the packages it names. To allow one on purpose, create `/etc/omarchy-k114s/allow-coupled-update` and delete it afterwards |
 | `00-k114s-aura-qualification.hook`, only on the Mac | stops every change of `aura` |
 | [`01-k114s-esp-space.hook`](../linux/01-k114s-esp-space.hook) | stops every transaction when the EFI partition has less than 95,000,000 bytes free ([esp-space.md](esp-space.md)) |
@@ -43,7 +43,8 @@ The hooks are in `/etc/pacman.d/hooks/`, which a channel refresh leaves alone. `
 
 ## What is held, and why
 
-A hold ends when the channel's own version works on this Mac ([the owner's decision](../UPSTREAM.md)).
+A hold ends when the channel's own version works on this Mac ([the owner's decision](../UPSTREAM.md)). This table gives the
+reasons; the list that counts is the one on the Mac (`apply-holds --show`).
 
 | Package | Why it is held |
 | --- | --- |

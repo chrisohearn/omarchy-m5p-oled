@@ -20,7 +20,7 @@ ones recorded when each kernel was built and installed.
 | Limine entry | `Omarchy/linux-k114s-r3b` | `Omarchy/linux-k114s` |
 | Upstream commit | `44e5d71a3b36945aa0cfe2252f82f8f80db5a9ab` | `83a914b881b8eeebb464d0ae30cf2f1c600230af` |
 | Source tree after the patch | `356aa48574941e9dc88a0448a72b3a41cf744943` | `676f4ad31391c70bfc1184e7046a926f196dea98` |
-| Patch list | [r3s-spk.series](../patches/linux/r3s-spk.series) | [r3r-spk.series](../patches/linux/r3r-spk.series) |
+| Our patch, in `patches/linux/` | `0001-K114s-keep-the-boot-NOR-write-gates.patch` | the same |
 
 SHA-256 of the files:
 

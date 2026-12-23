@@ -78,8 +78,8 @@ follows upstream; 120 Hz does block.
    and shows the boot state. **A different build or a failed P9 stops all restarts** until it is explained.
    `preflight --current` checks the installed build, as long as Edge still offers it. Then check that:
    - `checkupdates` lists nothing except [held packages](edge-update-path.md#what-is-held-and-why);
-   - `coredumpctl list` shows no new Plymouth crash, and `linux/plymouth-k114s-status` is happy, or rebuild the local
-     package ([plymouth-k114s.md](plymouth-k114s.md));
+   - `pacman -T plymouth-k114s` prints nothing. If it prints the name, an update replaced our build and brought back a
+     crash at boot ([plymouth-k114s.md](plymouth-k114s.md));
    - `sudo -n /usr/local/lib/omarchy-k114s/omarchy-patches-apply` reports every patch in place;
    - `/lib/firmware/apple/isp_2226_02XX.dat` exists. If not, the camera is dead until you make it again
      ([r3-camera.md](r3-camera.md)).
@@ -118,11 +118,12 @@ The candidate is in Backup, its one-boot check has passed, and Main is still the
 
 1. The owner decides how long the soak lasts and boots Backup once, on the charger: an empty battery leaves the same
    trace as a crash. Note `cat /proc/sys/kernel/random/boot_id`.
-2. The owner works as usual: browser, several workspaces, video, builds. Meanwhile
-   `sudo bash tests/hardware/k114s-gpu-qualify.sh 5 SAMPLES` records graphics load, heat, power and graphics faults
-   every five seconds. It does not see a reset, and a recording without a `RESULT:` line at the end is a failure.
-3. The soak passes only if the boot ID is still the same at the end, and after a normal restart the journal has no new
-   `corrupted or uncleanly shut down` line. One freeze or reset ends it: go back to Main and restore the old Backup.
+2. The owner works as usual: browser, several workspaces, video, builds. An idle Mac proves nothing. Meanwhile
+   `sudo bash tests/hardware/k114s-gpu-qualify.sh 5 720 | tee ~/gpu-soak.log` records graphics load, heat, power and
+   graphics faults for an hour. The last line must be `RESULT: PASS`; no `RESULT` line means that the Mac went down.
+3. The soak passes only if the boot ID is still the same at the end, and after a normal restart
+   `journalctl -b -g 'uncleanly shut down'` prints nothing. One freeze or reset ends it: go back to Main and restore the
+   old Backup.
 4. With the owner there, package the same kernel for the Main slot and put the old Main into Backup. Restart normally and
    check again. Keep the kit; it is the way back.
 
