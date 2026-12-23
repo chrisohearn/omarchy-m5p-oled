@@ -84,15 +84,24 @@ ok "linux/audio ships no speaker profile and no udev rule" \
   sh -c 'test -z "$(find "$1" -name k114.conf -o -name "*.rules")"' sh "$A"
 
 # --- the installer in a fake root -------------------------------------------------------------------------
-R=$W/root; mkdir -p "$R/proc/device-tree" "$R/usr/share/alsa/ucm2/conf.d/macaudio/cs42l84" "$W/bin"
-: > "$R/usr/share/alsa/ucm2/conf.d/macaudio/cs42l84/HiFi-jack.conf"
-printf '#!/bin/sh\necho http://lsp-plug.in/plugins/lv2/limiter_mono\n' > "$W/bin/lv2ls"; chmod +x "$W/bin/lv2ls"
+# The fake root looks like the Mac today: a device tree with loudspeakers and the owner's marker.
+R=$W/root; T=$R/proc/device-tree; M=$R/etc/omarchy-k114s/speaker-qualification
+mkdir -p "$T/sound/dai-link@0" "$T/sound/dai-link@1" "$T/speaker" "$T/aop-audio" "$(dirname "$M")"
+printf 'apple,k114-macaudio\0apple,macaudio\0' > "$T/sound/compatible"
+printf 'Speaker\0' > "$T/sound/dai-link@1/link-name"
+printf 'ti,sn012776\0' > "$T/speaker/compatible"
+printf 'cout\0cin\0spkr\0sense\0' > "$T/aop-audio/dma-names"
 printf 'apple,k114s\0apple,t6050\0' > "$W/k114s"; printf 'apple,j714s\0apple,t6050\0' > "$W/j714s"
-inst() { PATH="$W/bin:$PATH" K114S_ROOT="$R" K114S_DT_COMPATIBLE="$W/${MAC:-k114s}" bash "$A/install-audio.sh" "$@"; }
+inst() { K114S_ROOT="$R" K114S_DT_COMPATIBLE="$W/${MAC:-k114s}" bash "$A/install-audio.sh" "$@"; }
 refused() { ! "$@"; }
 MAC=j714s ok "installer: refuses another Mac" refused inst
-ok "installer: wrote nothing on another Mac" test ! -e "$R/etc"
-ok "installer: runs" inst
+ok "installer: wrote nothing on another Mac" test ! -e "$R/etc/systemd"
+ok "installer: --check fails before an install" refused inst --check
+ok "installer: says that the loudspeakers stay off without the owner's marker" sh -c 'grep -q "loudspeakers stay off"' < <(inst 2>&1)
+ok "installer: never creates the owner's marker" test ! -e "$M"
+: > "$M"
+ok "installer: runs on a Mac with loudspeakers" inst
+ok "installer: puts no condition on WirePlumber, which would end all sound" test ! -e "$R/etc/systemd/user/wireplumber.service.d"
 guards=$(cd "$R" && find . -name 99-k114s-speaker-guard.conf | LC_ALL=C sort)
 ok "installer: guards every unit that can drive the loudspeakers" diff - <(cat <<'EOF2'
 ./etc/systemd/system/aurora-speaker-upgrade.service.d/99-k114s-speaker-guard.conf
@@ -111,12 +120,16 @@ EOF2
 ) <<< "$guards"
 ok "the guard asks for the owner's marker" \
   grep -qx 'ConditionPathExists=/etc/omarchy-k114s/speaker-qualification' "$A/systemd/99-k114s-speaker-guard.conf"
-ok "installer: never creates the owner's marker" test ! -e "$R/etc/omarchy-k114s"
 ok "installer: puts the WirePlumber rules in place" \
   cmp "$A/wireplumber/82-k114-audio.conf" "$R/etc/wireplumber/wireplumber.conf.d/82-k114-audio.conf"
 ok "installer: --check passes after an install" inst --check
-echo >> "$R/etc/systemd/system/speakerguardd-v2.service.d/99-k114s-speaker-guard.conf"
+G=$R/etc/systemd/system/speakerguardd-v2.service.d/99-k114s-speaker-guard.conf
+echo >> "$G"
 ok "installer: --check notices a changed guard" refused inst --check
+ok "installer: a second run" inst
+ok "installer: repairs a changed guard" cmp "$A/systemd/99-k114s-speaker-guard.conf" "$G"
+rm "$G"
+ok "installer: --check notices a missing guard" refused inst --check
 
 echo "sound files: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]
