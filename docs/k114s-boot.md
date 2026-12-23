@@ -10,7 +10,8 @@ Linux mounts the EFI partition at `/boot/efi`; paths without a leading slash are
 
 ## Which kernel is Main
 
-`k114s-boot status` (`linux/k114s-boot`, installed in `/usr/local/bin`) only reads. For example:
+`k114s-boot status` answers that and changes nothing. (To install it: `sudo install -m755 linux/k114s-boot /usr/local/bin/`.)
+For example:
 
     K114s boot
       Backup  Omarchy/linux-k114s          <kernel release>
@@ -19,8 +20,8 @@ Linux mounts the EFI partition at `/boot/efi`; paths without a leading slash are
       Stage 2: the configured m1n1/boot-ctxr.bin (8c26139f)
 
 - **Main** is the entry `default_entry` names. **Backup** is the other kernel, the way back. **Test** is an entry asked for
-  once ([below](#try-a-kernel-once)). A new kernel goes into the Backup slot first, so the names swap roles over time.
-  [kernel.md](kernel.md) says which kernel is in which slot.
+  once ([below](#try-a-kernel-once)). The entry names do not say which is which, and the roles have swapped before, so ask
+  the tool. [kernel.md](kernel.md) lists the two kernels installed now.
 - The menu keeps the package names because the repair tool and the checks look entries up by them, and
   `limine-snapper-sync` reserves words such as "Backup". The built-in keyboard does not work in that menu.
 - `default_entry` must appear once and be an entry path such as `Omarchy/linux-k114s-r3b`, with no blank after it. A number
@@ -52,7 +53,8 @@ changes a kernel's device trees or `/usr/lib/asahi-boot/`. It joins the installe
 from `boot.bin`. In doubt it stops and leaves the old file. Three things to know:
 
 - The tree comes from `k114s-repair/k114s.dtb`, or from `/usr/local/lib/omarchy-k114s/k114s.dtb` if that is missing. Keep
-  the two identical. A new kernel package never changes the tree.
+  the two identical. A new kernel package never changes the tree, unless someone creates the file
+  `/usr/local/lib/omarchy-k114s/use-packaged-dtb`. Do not.
 - A file `/usr/lib/asahi-boot/m1n1-ctxr.bin` replaces the packaged loader. There is none today. While one exists, a new
   `aura` package does not reach Stage 2.
 - `M1N1_UPDATE_DISABLED=1` in `/etc/default/update-m1n1` stops only the rebuild of `boot.bin`, not this hook.
