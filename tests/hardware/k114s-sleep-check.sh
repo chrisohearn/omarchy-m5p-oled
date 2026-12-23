@@ -1,5 +1,5 @@
 #!/bin/bash
-# K114s suspend-to-idle checks for the owner to run on the Mac. See docs/r3-sleep-lid.md.
+# K114s suspend-to-idle checks for the owner to run on the Mac. See docs/r3-lid-sleep-battery.md.
 #
 #   k114s-sleep-check.sh status             no root: what the machine would do on a lid close
 #   sudo k114s-sleep-check.sh pm-test LEVEL  LEVEL = freezer | devices | platform
