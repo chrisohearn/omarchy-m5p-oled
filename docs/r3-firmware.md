@@ -1,64 +1,41 @@
-# K114s firmware inventory (issue #66)
+# Firmware files
 
-Which firmware this Mac needs, where each piece comes from, and how to check it. Hashes and names only:
-no Apple bytes are in this repository (`manifests/k114s-firmware.json`).
+This Mac needs firmware that comes from Apple, or that Asahi wrote to replace Apple's. None of it is in this
+repository. [`manifests/k114s-firmware.json`](../manifests/k114s-firmware.json) lists names and hashes, and one
+command compares them with the Mac:
 
-## What the issue assumed, and what is true
+    sudo python3 -I tests/hardware/k114s-firmware-check.py
 
-The issue said AOP, ISP and AVD firmware were "not extracted or checked". Read from the running system
-on 2026-11-15 (agent-run):
+It only reads. Exit 0 means that every file and every identity matches.
 
-| Firmware | Where it comes from | State |
-|---|---|---|
-| Wi-Fi ftab, Bluetooth, trackpad (`tpmtfw-k114s.bin`) | extracted from Apple's 27.2 image on the owner's side | in the vendor tarball; checked |
-| ISP (`isp_*.dat`, six files) | the same vendor tarball | **already extracted**; hashes recorded. These are not the setfile this Mac's IMX958 uses |
-| ISP setfiles `isp_2226_02XX.dat` and `isp_2224_01XX.dat` | carved on the owner's Mac from its own `appleh16camerad` ([docs/r3-camera.md](r3-camera.md), 2026-11-24); the driver logs `setfile apple/isp_2226_02XX.dat` | installed there; listed in the manifest with `hash_pending` (name known, hash not yet recorded) |
-| Ambient-light sensor factory calibration (`aop-als-cal.bin` and the raw `HmCA-*` file; Asahi's `asahi_firmware/als.py` copies both from macOS factory data) | the same vendor tarball | already extracted. Per-unit data: **no hash or file suffix is recorded**; the check only needs a non-empty match |
-| ASMedia USB | the same vendor tarball | already extracted; hash recorded |
-| AVD (`avd-fw-*.bin`, seven files) | the `avd-fw` package, Asahi's **open replacement**, not Apple's | nothing to extract; owned by the package, so a changed hash is reported as INFO, not FAIL (refresh the manifest after an `avd-fw` update) |
-| AOP coprocessor image (ADT firmware name `k114saop`) | loaded by iBoot from macOS's own copy; Linux's `aop` driver talks to the running image | **no file exists to extract**; the ADT identity (build UUID, segment names) is recorded instead |
-| PMP, SMC, MTP, DCP, SIO, ANS, ANE | iBoot-loaded; no Linux file | ADT identity recorded |
-| GPU | from the GPU tree | not part of this inventory |
+## What it covers
 
-So the extraction gap is smaller than the issue said: the owner's earlier extraction already produced
-the ISP and ALS calibration files. What was missing was the record and a check, which this PR adds.
-The vendor tarball on the ESP (names and hashes of its 465 lines, Wi-Fi and Bluetooth included) is what
-the `omarchy-vendor-firmware` unit unpacks; `vendor firmware unchanged` is that unit saying the tarball
-is no newer than the last unpack.
+| Firmware | Where it comes from | What is checked |
+| --- | --- | --- |
+| Trackpad and keyboard, `tpmtfw-k114s.bin` | Apple's 27.2 restore image | hash |
+| ASMedia USB controller | Apple's 27.2 restore image | hash |
+| Camera, `isp_*.dat` for six other sensors | Apple's 27.2 restore image | hash |
+| Camera, `isp_2226_02XX.dat` (this Mac's sensor) and `isp_2224_01XX.dat` | copied out of this Mac's own macOS ([r3-camera.md](r3-camera.md)) | present and not empty; **no hash recorded yet** |
+| Light sensor calibration, `HmCA-*` and `aop-als-cal.bin` | this Mac's factory data | present and not empty. It belongs to one Mac, so its hash is never recorded |
+| Video decoder, seven `avd-fw-*.bin` | the `avd-fw` package, Asahi's open replacement | hash; a difference is only a note, because the package may update it |
+| 13 coprocessors, such as audio, power, display and GPU | loaded by Apple's boot code; there is no file | name and build ID, from the device tree Apple's boot code hands over |
 
-## Tools
+**Not covered:** the Wi-Fi and Bluetooth, touchscreen and Touch ID files. If one is missing, this check still passes.
+`build/make_k114s_ftab.py` makes the Wi-Fi file from Apple's 27.2 restore image (26B8125), the only one it accepts until
+its checks are updated.
 
-- `sudo build/k114s-adt.py firmware-report [--json]`: lists every ADT node that names a firmware image:
-  firmware name, type, build UUID and segment names. Address ranges are left out (this boot's memory
-  layout). Read only.
-- `sudo python3 -I tests/hardware/k114s-firmware-check.py`: hashes the files under `/lib/firmware` and
-  compares the ADT identities with the manifest. Exit 0 means all match.
-- `python3 tests/test-firmware-check.py`: replica test with a made-up ADT and made-up bytes. It proves
-  the comparisons, not a real machine.
+It passed on November 15, 2026 with 17 files and 13 identities (agent-run). The two camera files copied from macOS were
+added later and have not been through it.
 
-Run ADT fact probes from a repository checkout. The sound, speaker, display and USB probes
-use the ADT decoder in `build/k114s-adt.py`. Each probe owns its own board checks and output.
+## Open
 
-Result on this Mac (agent-run, 2026-11-15): 17 files and 13 ADT identities, 0 failed. The two ISP
-setfiles were added to the manifest later (offline, from [docs/r3-camera.md](r3-camera.md)) and have not
-been run through the check on the Mac.
+- Record the two missing hashes. The check prints them. Put each in its manifest row as `sha256` and delete the row's
+  `hash_pending`.
+- Linux's boot files come from macOS 27.2, while macOS itself is newer. If a build ID changes after a macOS update, extract
+  the firmware again from the matching restore image.
 
-## Findings
+`sudo build/k114s-adt.py firmware-report` lists the identities. `tests/test-firmware-check.py` tests the check with made-up
+data.
 
-- The AOP firmware is a board image (`k114saop`) with a build UUID of its own (see
-  `docs/r3-audio-kernel.md`). It cannot be extracted as a file; the question for audio is whether the
-  `aop` driver's endpoint set matches this image, which needs the owner's sound trial, not extraction.
-- Every boot logs `dockchannel-hid ... Direct firmware load for apple/tpmtfw-k114s.bin failed with
-  error -2` about 0.9 s in, then the multi-touch interface comes up at about 1.4 s. The file is in the
-  tarball and passes the hash check; the first attempt happens before the unpack. Worth a look in the
-  initramfs ordering, not a missing file.
-- The Linux stub stays 27.2 while macOS is 27.3. The recorded ADT UUIDs are those the boot chain
-  handed over now; after a macOS update run the check again: a changed UUID there means the board
-  images changed and the extraction should be redone from the matching restore image.
-
-## Left for the owner
-
-Nothing is needed to keep the current state. The two ISP setfiles have no recorded hash yet: the check
-prints the hash of each. Put it in the manifest row as `sha256` and delete that row's `hash_pending`. To
-refresh after macOS moves to 27.3: provide the 27.3 restore image (or run the extraction from macOS), then
-run the check above and send the output. No boot trial is needed.
+One message in every boot log is harmless: `Direct firmware load for apple/tpmtfw-k114s.bin failed with error -2`, at about
+0.9 seconds. The file is unpacked moments later and the trackpad starts at about 1.4 seconds.
