@@ -49,6 +49,10 @@ while [ "$(magic "$boot" "$off")" = d00dfeed ]; do
 done
 [ "$count" -ge 1 ] || fail "no device trees after the Aura Stage 2"
 [ "$(od -An -tx1 -j "$off" -N 3 "$boot" | tr -d ' \n')" = 1f8b08 ] || fail "no gzip next stage after the device trees"
+# A boot.bin that was cut short still starts like U-Boot. gzip exits with 2 when loader settings follow it, which is fine.
+rc=0
+tail -c +"$((off + 1))" "$boot" | gzip -tq 2>/dev/null || rc=$?
+[ "$rc" = 0 ] || [ "$rc" = 2 ] || fail "U-Boot in $boot is damaged or cut short"
 
 tmp=$esp/.boot-ctxr.bin.k114s-new
 trap 'rm -f "$tmp" "$tmp.dtb"' EXIT

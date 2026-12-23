@@ -198,6 +198,9 @@ stage2 other-tree; cp "$BASE/j714s.dtb" "$esp/k114s-repair/k114s.dtb"; refused "
 stage2 cut-tree; truncate -s -8 "$esp/k114s-repair/k114s.dtb"; refused "the pinned tree is cut short"
 stage2 other-loader; echo LOADER > "$r/usr/lib/asahi-boot/m1n1.bin"; refused "boot.bin does not start with the installed loader"
 stage2 cut-boot; truncate -s $(($(stat -c %s "$esp/m1n1/boot.bin") - 100)) "$esp/m1n1/boot.bin"; refused "boot.bin ends inside a tree"
+stage2 cut-u-boot; truncate -s -9 "$esp/m1n1/boot.bin"; refused "boot.bin ends inside U-Boot"
+stage2 settings; echo 'chosen.name=value' >> "$esp/m1n1/boot.bin"; rebuild
+ok "Stage 2: loader settings after U-Boot are kept" "$? $(tail -c 18 "$ctxr")" "0 chosen.name=value"
 stage2 no-u-boot; cat "$BASE/loader" "$BASE/packaged.dtb" > "$esp/m1n1/boot.bin"; refused "boot.bin has no U-Boot"
 stage2 no-boot; rm "$esp/m1n1/boot.bin"; refused "boot.bin is missing"
 
