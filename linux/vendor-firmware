@@ -21,8 +21,8 @@ if can_touch_changed; then
     rm -f -- "$changed"
 fi
 
-if [[ -e "$pending" ]]; then
-    printf 'K114s vendor-firmware: %s is present; firmware update was deferred.\n' "$pending" >&2
+if [[ -e "$pending" ]]; then   # left by the aurora-fwextract package
+    printf 'K114s vendor-firmware: %s is present: the last asahi-fwupdate failed, so the firmware on the EFI partition may be the old one. The next omarchy update tries again.\n' "$pending" >&2
 fi
 
 if [[ -f "$incoming" ]]; then
@@ -49,7 +49,10 @@ if [[ -f "$archive" ]] && [[ ! -f "$stamp" || "$archive" -nt "$stamp" ]]; then
     ensure_dir "$dest"
     ensure_dir "$(dirname "$stamp")"
     (umask 022 && tar -xpf "$archive" -C "$dest")
-    tar --compare -f "$archive" -C "$dest" >/dev/null 2>&1
+    if ! tar --compare -f "$archive" -C "$dest" >/dev/null 2>&1; then
+        printf 'K114s vendor-firmware: %s does not match %s after unpacking. The next run tries again.\n' "$dest" "$archive" >&2
+        exit 1
+    fi
     touch -r "$archive" "$stamp"
     sync -f "$dest"
     if can_touch_changed; then

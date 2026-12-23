@@ -74,11 +74,19 @@ out=$(run_vf "$t_dev/absent-pending" "$t_dev/esp/firmware.tar" "$t_dev/lib/archi
 ok "/dev/null changed arg succeeds" "$rc:$out" "0:Vendor firmware extracted from the Linux archive."
 ok "/dev/null remains a character device" "$(test -c /dev/null; echo $?)" 0
 
-# (g) pending marker emits a warning on stderr
+# (g) the marker of a failed asahi-fwupdate emits a warning on stderr
 t_pend=$d/case-g; mkdir -p "$t_pend/esp" "$t_pend/lib" "$t_pend/dest" "$t_pend/run"
 : > "$t_pend/pending"
 err_out=$(run_vf "$t_pend/pending" "$t_pend/esp/firmware.tar" "$t_pend/lib/archive.tar" "$t_pend/dest" "$t_pend/lib/stamp" "$t_pend/run/changed" 2>&1 >/dev/null); rc=$?
-ok "pending marker succeeds with warning on stderr" "$rc:$(printf '%s' "$err_out" | grep -c 'firmware update was deferred')" "0:1"
+ok "pending marker succeeds with warning on stderr" "$rc:$(printf '%s' "$err_out" | grep -c 'the last asahi-fwupdate failed')" "0:1"
+
+# (h) unpacked files that differ from the archive: stops with a message, keeps the copy on the EFI partition
+t_cmp=$d/case-h; mkdir -p "$t_cmp/esp" "$t_cmp/lib" "$t_cmp/dest" "$t_cmp/bin"
+make_tar "$t_cmp/esp/firmware.tar" fw.bin "v4"
+printf '#!/bin/sh\n[ "$1" != --compare ] || exit 1\nexec %s "$@"\n' "$(command -v tar)" > "$t_cmp/bin/tar"; chmod +x "$t_cmp/bin/tar"
+out=$(PATH=$t_cmp/bin:$PATH run_vf "$t_cmp/absent-pending" "$t_cmp/esp/firmware.tar" "$t_cmp/lib/archive.tar" "$t_cmp/dest" "$t_cmp/lib/stamp" /dev/null 2>&1); rc=$?
+ok "a failed comparison says so" "$rc:$(grep -c 'does not match' <<< "$out")" "1:1"
+ok "a failed comparison keeps the incoming copy and writes no stamp" "$(test -s "$t_cmp/esp/firmware.tar"; echo $?) $(test -e "$t_cmp/lib/stamp"; echo $?)" "0 1"
 
 # hook structure checks
 ok "00 hook runs PreTransaction before space guards" "$(grep -c -x -E 'When = PreTransaction|Exec = /usr/local/lib/omarchy-k114s/vendor-firmware|Target = \*' "$L/00-k114s-vendor-firmware.hook")" 3
