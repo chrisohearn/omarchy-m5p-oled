@@ -7,7 +7,7 @@
 # The tool's real pins are checked for consistency only; the synthetic set is injected through a wrapper.
 #   usage: test-configured-rollback.sh
 set -u
-H=$(cd "$(dirname "$0")" && pwd); W=$(mktemp -d "${TMPDIR:-/tmp}/k114s-configured-test.XXXXXX"); trap 'rm -rf -- "$W"' EXIT
+H=$(cd "$(dirname "$0")" && pwd); W=$(mktemp -d "${TMPDIR:-/tmp}/k114s-configured-test.XXXXXX") || exit 1; trap 'rm -rf -- "$W"' EXIT
 pass=0; fail=0
 ok() { if [ "$2" = "$3" ]; then pass=$((pass+1)); echo "PASS $1"; else fail=$((fail+1)); echo "FAIL $1: got [$2] want [$3]"; fi; }
 has() { if printf '%s' "$2" | grep -q -- "$3"; then pass=$((pass+1)); echo "PASS $1"; else fail=$((fail+1)); echo "FAIL $1: lacks [$3]: $(printf '%s' "$2" | tail -3)"; fi; }
@@ -16,7 +16,6 @@ sum() { (cd "$1" && find . -type f -exec sha256sum {} + | sort -k2 | sha256sum |
 B=$W/bundle; E=$W/esp; C=$W/consts.json
 mkdir -p "$B/tools"
 cp "$H"/../../macos/tools/k114s_repair.py "$H"/../../macos/tools/k114s_esp_tool.py "$B/tools/"
-cp -r "$H"/../../macos/tools/asahi_firmware "$B/tools/"
 # Run the tool with the synthetic loaders, tails and sets added (and, with TEST_FREE, a fixed free-space reading).
 cat > "$W/run.py" <<'PY'
 import json, os, sys

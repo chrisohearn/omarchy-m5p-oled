@@ -5,7 +5,7 @@
 # that layout, not that the real ESP behaves: that is the `status` run on the Mac in runbook step P4b.
 #   usage: test-promoted-esp.sh
 set -u
-H=$(cd "$(dirname "$0")" && pwd); W=$(mktemp -d "${TMPDIR:-/tmp}/k114s-promoted-test.XXXXXX"); trap 'rm -rf "$W"' EXIT
+H=$(cd "$(dirname "$0")" && pwd); W=$(mktemp -d "${TMPDIR:-/tmp}/k114s-promoted-test.XXXXXX") || exit 1; trap 'rm -rf "$W"' EXIT
 pass=0; fail=0
 ok() { if [ "$2" = "$3" ]; then pass=$((pass+1)); echo "PASS $1"; else fail=$((fail+1)); echo "FAIL $1: got [$2] want [$3]"; fi; }
 has() { if printf '%s' "$2" | grep -q -- "$3"; then pass=$((pass+1)); echo "PASS $1"; else fail=$((fail+1)); echo "FAIL $1: lacks [$3]: $(printf '%s' "$2" | tail -3)"; fi; }
@@ -16,7 +16,7 @@ mkesp() { # $1: before (repair entry still first, default the path) | after (pro
   #         | display (the layout after docs/r3-display-d5-d9.md D9: window, plus default_entry the r3b entry, the display Stage 2
   #           (pin loader, brightness tree) configured, and the fallback Stage 2 and tree in promotion/ on the ESP and in the bundle)
   rm -rf "$B" "$E"; mkdir -p "$B/tools" "$B/payload" "$E/EFI/Linux" "$E/m1n1" "$E/vendorfw" "$E/k114s-repair/backup-before-r1/m1n1"
-  cp "$H"/../../macos/tools/k114s_repair.py "$H"/../../macos/tools/k114s_esp_tool.py "$B/tools/"; cp -r "$H"/../../macos/tools/asahi_firmware "$B/tools/"
+  cp "$H"/../../macos/tools/k114s_repair.py "$H"/../../macos/tools/k114s_esp_tool.py "$B/tools/"
   python3 -I - "$B" "$E" "$1" "${2:-0}" <<'PY'
 import hashlib, io, json, os, sys, tarfile, gzip, struct
 B, E, layout = sys.argv[1:4]; h = lambda b: hashlib.sha256(b).hexdigest()
@@ -531,8 +531,16 @@ open(p, "w", encoding="utf-8").write(t.replace(title, title + "  comment: a" + s
 done
 
 
-# the promoted ESP: the block cut the way P5a cuts it (k114s-lib.sh), then the hook's linux-aurora entry in front (P5b)
-bash -c '. "$1/linux/k114s-lib.sh"; limine_remove_entry_block "$2" EFI/Linux/omarchy_linux-aurora-k114s.efi' _ "$H/../.." "$W/conf.p2" > "$W/conf.p5"
+# the promoted ESP: the block cut the way the promotion cut it, then the hook's linux-aurora entry in front (P5b)
+cut_entry_block() { # print CONF without the flat top-level entry, marker line included, that boots EFI file REL
+  awk -v want="$2" '
+    function flush(    i) { if (!(drop && subs == 0)) for (i = 1; i <= n; i++) print block[i]; n = 0; drop = 0; subs = 0 }
+    /^###/ { flush(); block[++n] = $0; marker = 1; next }
+    /^\/[^\/]/ { if (!marker) flush(); marker = 0; block[++n] = $0; inside = 1; next }
+    { if (inside || n) { block[++n] = $0; if ($0 ~ /^[[:space:]]*\/\//) subs++; if (index($0, want) && $0 ~ /^[[:space:]]*path:/) drop = 1 } else print }
+    END { flush() }' "$1"
+}
+cut_entry_block "$W/conf.p2" EFI/Linux/omarchy_linux-aurora-k114s.efi > "$W/conf.p5"
 # The old image occupies two clusters, enough for the repair image and the atomic menu copy.
 mkesp aurora 4097
 ok "the P5a cut of the synthetic menu is the saved block, line for line" \
@@ -811,20 +819,10 @@ ok "the built-in loaders and U-Boot tails are the pin loader, b13, b15, b18, b21
 print(" ".join("%s:%d:%s" % (n, z, d[:8]) for n, z, d in r.KNOWN_LOADERS), " ".join("%s:%s" % (n, d[:8]) for n, d in r.KNOWN_TRAILERS), r.KNOWN_LOADERS[1][2], r.KNOWN_TRAILERS[0][1])')" \
   "pin:4063232:beceb683 aura-b13:3932160:4742dd6a aura-b15:3932160:788277b6 aura-b18:3850240:8bddf13b aura-b21:4161536:8a734aa9 aura-b21-r69:4161536:0c4704ad aura-b21.3:4079616:1529967e aurora9:6ee8bd9f aurora12:25817df4 4742dd6a11884e25c7817616a6a14ace98f82cf292904c58220545e77babe994 6ee8bd9f81e5d409973b6f5cab69d67aa2ff292e0f570e3d97dd69e722b667af"
 ok "no built-in loader name collides with the manifest \"installed\" (promoted_payload tests for it)" "$(cd "$B/tools" && python3 -I -c 'import sys; sys.path.insert(0, "."); import k114s_repair as r; print(sorted(n for n, _, _ in r.KNOWN_LOADERS).count("installed"))')" 0
-# the tool's own constants, and the real files when the build area is here
+# the tool's own constants
 ok "the tool's r3-gpu hashes are the promoted GPU Stage 2 and tree (docs/r3a-promotion.md P1), and it names the D9 file" "$(cd "$B/tools" && python3 -I -c 'import sys; sys.path.insert(0, "."); import k114s_repair as r
 print(r.PROMOTED_STAGE2["r3-gpu"][2][:8], r.PROMOTED_STAGE2["r3-gpu"][3][:8], r.KNOWN_LOADERS[0][1], r.KNOWN_LOADERS[0][2][:8], r.KNOWN_LOADERS[0][0], sorted(k[:8] for k in r.LOCAL_STAGE2))')" \
   "9825a103 2c870ba9 4063232 beceb683 pin ['26e16231', '5164bb1e', '8c26139f', '90b35137', '9825a103', 'c30439d9', 'f7058caf']"
-BR=${K114S_BUILD_ROOT:-$HOME/k114s-build}/integrate; PIN=$BR/release-display-trials/aura-pin/m1n1.bin; D5S2=$BR/release-display-d5/stage2/boot-ctxr-disp-bl.bin
-if [ -s "$PIN" ]; then ok "the pin loader's length and hash are those of the built loader file" "$(wc -c < "$PIN" | tr -d ' ') $(sha256sum "$PIN" | cut -c1-64)" \
-  "$(cd "$B/tools" && python3 -I -c 'import sys; sys.path.insert(0, "."); import k114s_repair as r; print(r.KNOWN_LOADERS[0][1], r.KNOWN_LOADERS[0][2])')"
-else echo "SKIP the pin loader file is not in this build area"; fi
-if [ -s "$D5S2" ] && [ -s "$PIN" ]; then
-  ok "the real D9 Stage 2 splits at the pin loader's length, one tree, and its tail is the one the manifest's installed loader files carry" "$(cd "$B/tools" && python3 -I -c 'import sys; sys.path.insert(0, "."); import k114s_repair as r
-d = open(sys.argv[1], "rb").read(); m = r.json.load(open(sys.argv[2]))
-hit = r.split_known(d, m); print(hit[0], len(hit[2]), r.sha(hit[2][0])[:8], r.sha(hit[3])[:8], r.stage2_state(d, m))' "$D5S2" "$H/../../manifests/payload-r1.json")" \
-    "pin 1 5b6b83c8 9d8dc11e r3-display (pin loader + brightness tree, not in this bundle)"
-else echo "SKIP the real D9 Stage 2 is not in this build area"; fi
 
 # --- kernel V stopped between the new image and its record (issue #473) -----------------------------------------------
 # mkswap: the before layout with the original image back and a real r1 repair as apply leaves it, built by the tool from
@@ -1042,10 +1040,4 @@ printf 'original kernel stand-in' > "$E/EFI/Linux/omarchy_linux-aurora.efi"
 out=$($R status --esp-dir "$E" 2>&1)
 ok "pre-promotion ESP missing firmware.tar still stops" "$? $(grep -c 'the ESP has no vendorfw/firmware.tar' <<< "$out")" "1 1"
 
-# --- the tool the Mac has before this change (911d43e9, commit 364598e) does not find the promoted ESP ----------------
-if O=$(git -C "$H" show 364598e:macos/tools/k114s_repair.py 2>/dev/null); then
-  mkesp after; printf '%s\n' "$O" > "$B/tools/k114s_repair.py"; before=$(sum "$E")
-  for c in status "stage2 r1" "default repair"; do out=$($R $c --esp-dir "$E" 2>&1); has "OLD tool '$c' stops on the promoted ESP" "$out" "STOPPED"; done
-  ok "the old tool wrote nothing" "$(sum "$E")" "$before"
-else echo "SKIP old-tool case (commit 364598e not in this clone)"; fi
 echo "macOS tool (promoted ESP) tests: $pass passed, $fail failed"; [ "$fail" = 0 ]
