@@ -14,24 +14,26 @@ layout. Which command fits which failure: [When Linux does not start](k114s-boot
 | --- | --- |
 | `status` | changes nothing; shows what is on the partition |
 | `rollback stage2` | puts back the rescue set, the Stage 2 and device tree kept in `k114s-repair/configured/`, and cancels a Stage 2 trial that is still armed |
-| `default k114s` | makes the `linux-k114s` slot the default, whichever role it has |
+| `default k114s`, `default k114s-r3b` | makes that kernel slot the default. `status` shows which one is the default now |
 | `restore-repair --check`, then `restore-repair` | the last resort: puts an old fixed kernel image back. It has steps before and after, so read the boot page first |
 
-In `status`, `Stage 2 (boot-ctxr)` must show a name, not `unknown`, and `Limine default entry` must end in an entry number.
+In `status`, `Stage 2 (boot-ctxr)` must show a name, not `unknown`; `rescue set` must name a set; `Limine default entry` must end
+in an entry number. A `PROBLEM` line names a file that Linux needs and that is gone, and makes `status` exit with an error.
 `installed kernel UKI: REMOVED` is normal: it means November's original image, which is gone on purpose.
 
 Every file is written beside the old one, read back, and only then put in its place. If the tool stops, it says why, and
-normally that nothing was written. One exception: an error at the end of `rollback stage2` can come from the status it prints
-last, after the files are already back. Three common stops:
+normally that nothing was written. Three common stops:
 
 - `found 2`: another disk with Omarchy on it is plugged in. Unplug it.
-- `could not mount`: a program is using that partition, or a plugged-in stick cannot be read. Close it or unplug it.
-- `found 0`: the partition lacks `limine.conf`, `m1n1/boot.bin`, `vendorfw/` or every kernel image.
+- `could not mount`: a program is using that partition. Close it. An external disk that cannot be mounted is only skipped.
+- `found 0`: the partition lacks `limine.conf`, `m1n1/boot.bin`, `vendorfw/` or every kernel image. `rollback stage2` still
+  works without `boot.bin` or `vendorfw/`, as long as the rescue set is whole.
 
 Do not use `check`, `apply`, `kernel`, `rollback all`, `default original`, `default aurora` or `default repair`. They belong to
 November's layout and stop on today's. `stage2 NAME` is different: it writes a November Stage 2 at once, without asking.
 
-After a rollback, change no kernel or loader package in Linux until its files match the restored set. The boot page says how.
+After a rollback, change no kernel or loader package in Linux until its files match the restored set. The tool prints which
+loader and tree that needs, and the boot page says how.
 
 ## Without the tool
 
@@ -79,9 +81,10 @@ Nothing updates the tool in macOS by itself. After a change to it, or a new Stag
    sudo ./k114s-repair status
    ```
 
-3. Only then renew the rescue set, by copying a proven `m1n1/boot-ctxr.bin` and `k114s-repair/k114s.dtb` into
-   `k114s-repair/configured/`. The order matters: `rollback stage2` restores only pairs listed in the tool's `CONFIGURED_SETS`.
-   An older tool that meets a newer pair stops, and then there is no way back until step 2 is done.
+3. Only then renew the rescue set, in Linux: `sudo python3 -B -I tools/k114s-repair-tool-install --configured --check`, then
+   the same without `--check`. It copies the Stage 2 in use and its tree to `k114s-repair/configured/`, and keeps the old set
+   until the new one has been read back. The order matters: `rollback stage2` restores only pairs listed in the tool's
+   `CONFIGURED_SETS`. An older tool that meets a newer pair stops, and then there is no way back until step 2 is done.
 
 The tool knows a Stage 2 by the exact sha256 of its loader and of its U-Boot. A new Stage 2 therefore needs a line in
 `CONFIGURED_SETS`, and a new loader or U-Boot also one in `KNOWN_LOADERS` or `KNOWN_TRAILERS`, all in

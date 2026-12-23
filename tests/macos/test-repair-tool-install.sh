@@ -109,7 +109,7 @@ def replace(source, target):
 os.replace = replace
 sys.exit(install.main(["--esp", esp] + sys.argv[3:]))
 PY
-RS() { python3 -I "$W/rs.py" "$R" "$E" "$@" 2>&1; }
+RS() { python3 -B -I "$W/rs.py" "$R" "$E" "$@" 2>&1; }
 S=$E/k114s-repair/configured
 old_set() { (cd "$S" && cat boot-ctxr.bin k114s.dtb); }
 left() { find "$E" -name '*.new' -o -name '*k114s-new' | wc -l | tr -d ' '; }
