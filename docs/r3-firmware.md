@@ -33,18 +33,6 @@ is no newer than the last unpack.
   layout). Read only.
 - `sudo python3 -I tests/hardware/k114s-firmware-check.py`: hashes the files under `/lib/firmware` and
   compares the ADT identities with the manifest. Exit 0 means all match.
-- `python3 build/k114s_firmware_record.py components BuildManifest.plist [--json]` (owner side, restore
-  image): checks the `k114sap` `macOS Customer` identity (chip 0x6050, board 0x14, the same gate as
-  `build/make_k114s_ftab.py`) and lists every BuildManifest component with its path and digest, tagged
-  aop, camera or decoder where the component name says so. Digests are the image's own published hashes;
-  nothing is fetched or copied. Which components carry the AOP, ISP and AVE images on 27.2 is
-  **unobserved** until this runs on the image.
-- `python3 build/k114s_firmware_record.py hash FIRMWARE_DIR [--write]` (owner side, after extraction):
-  hashes the manifest's files under the extracted tree, reports match, differs or absent, never hashes
-  per-unit calibration, and with `--write` fills in the `hash_pending` entries (the two ISP setfiles).
-  The checker below reports a `hash_pending` file as INFO when present and FAIL when missing or empty.
-- `python3 tests/test-firmware-record.py`: replica test of the two commands above with a made-up
-  BuildManifest and made-up bytes.
 - `python3 tests/test-firmware-check.py`: replica test with a made-up ADT and made-up bytes. It proves
   the comparisons, not a real machine.
 
@@ -70,8 +58,7 @@ been run through the check on the Mac.
 
 ## Left for the owner
 
-Nothing is needed to keep the current state. To close the remaining gaps: run `components` on the 27.2
-(and later the 27.3) restore image's `BuildManifest.plist` and send the output; run `hash` on the
-directory that holds the carved `isp_2226_02XX.dat` and `isp_2224_01XX.dat` with `--write`, then commit
-the manifest change. To refresh after macOS moves to 27.3: provide the 27.3 restore image (or run the
-extraction from macOS), then run the check above and send the output. No boot trial is needed.
+Nothing is needed to keep the current state. The two ISP setfiles have no recorded hash yet: the check
+prints the hash of each. Put it in the manifest row as `sha256` and delete that row's `hash_pending`. To
+refresh after macOS moves to 27.3: provide the 27.3 restore image (or run the extraction from macOS), then
+run the check above and send the output. No boot trial is needed.
