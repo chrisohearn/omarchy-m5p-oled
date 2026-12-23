@@ -1,7 +1,7 @@
 # Sound
 
 The loudspeakers and the built-in microphones work, and so does the headphone jack in daily use. The owner heard
-clean stereo from the loudspeakers on 2026-12-09.
+stereo from the loudspeakers on 2026-12-09.
 
 **A wrong setting can burn the loudspeakers.** Software has to keep them within their limits, in Linux as in macOS.
 Read [the rules](#rules-for-the-loudspeakers) before you change anything here.
