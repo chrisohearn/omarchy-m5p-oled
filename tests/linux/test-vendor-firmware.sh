@@ -2,7 +2,7 @@
 # Tests for linux/vendor-firmware: archive, extract, offload, and guard behaviors.
 #   usage: test-vendor-firmware.sh [LINUX_DIR]
 set -u
-. "$(dirname "$0")/r3-lib.sh" "${1:-}"
+. "$(dirname "$0")/lib.sh" "${1:-}"
 
 VF=$L/vendor-firmware
 ok "vendor-firmware is executable in the repository" "$(test -x "$VF"; echo $?)" 0

@@ -1,8 +1,0 @@
-# K114s (omarchy-m5p-oled) r3: "PATH PACKAGE GLOB". pacman extracts PATH from no package until
-# the installed version of PACKAGE matches GLOB, or PACKAGE has been released (its channel build
-# passed release-criteria.conf). k114s-holds turns this into the NoExtract line.
-#
-# No entries. Until 2026-12-20 this kept the channel's stock-ABI title-bar plugin out while the custom
-# hyprland-m5 was the compositor (it crashed hyprland-m5 on the first click on a floating workspace).
-# Stock signed hyprland 0.57.2-24 and omarchy-hyprland-titlebars 0.7.4-13 are installed now, so the plugin
-# file must extract normally. Add a line only for a package whose file must stay out.
