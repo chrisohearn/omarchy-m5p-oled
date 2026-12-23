@@ -4,8 +4,9 @@
 # so this proves the tool's logic and the bytes it writes, not U-Boot or Limine: that is the self-test on the Mac.
 #   usage: test-boot-once.sh [PATH-TO-k114s-boot-once]
 set -u
+export LC_ALL=C
 H=$(cd "$(dirname "$0")" && pwd); T=${1:-$H/../../linux/r3a-trial/k114s-boot-once}
-W=$(mktemp -d "${TMPDIR:-/tmp}/k114s-boot-once-test.XXXXXX"); trap 'rm -rf "$W"' EXIT
+W=$(mktemp -d) || exit 1; trap 'rm -rf "$W"' EXIT
 pass=0; fail=0
 ok() { if [ "$2" = "$3" ]; then pass=$((pass+1)); echo "PASS $1"; else fail=$((fail+1)); echo "FAIL $1: got [$2] want [$3]"; fi; }
 has() { if printf '%s' "$2" | grep -q -- "$3"; then pass=$((pass+1)); echo "PASS $1"; else fail=$((fail+1)); echo "FAIL $1: lacks [$3]: $(printf '%s' "$2" | tail -2)"; fi; }
