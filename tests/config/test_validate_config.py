@@ -154,19 +154,28 @@ class ReleaseRequirements(ConfigTestCase):
 
     def test_backup_build_and_image(self):
         for image in (False, True):
-            self.assertEqual(self.check_release(self.backup, self.additions, image=image), (385, set()))
-            self.assertEqual(self.check_release(self.current, image=image), (388, set()))
+            self.assertEqual(self.check_release(self.backup, self.additions, image=image), (387, set()))
+            self.assertEqual(self.check_release(self.current, image=image), (390, set()))
 
     def test_older_package_variants(self):
         for suffix in ('18-k114s-r3g', '18-k114s-r3g-pr3461', '22-k114s-r3k', '23-k114s-r3k-spk'):
             with self.subTest(suffix=suffix):
                 self.assertEqual(self.check_release(f'7.3.0-17.v272-{suffix}-ARCH', self.additions),
-                                 (385, set()))
+                                 (387, set()))
 
     def test_new_requirements_are_individually_mandatory(self):
         for option in self.additions:
             with self.subTest(option=option):
-                self.assertEqual(self.check_release(self.current, {option}), (388, {option}))
+                self.assertEqual(self.check_release(self.current, {option}), (390, {option}))
+
+    def test_options_upstream_turns_on_are_refused(self):
+        """Apple SoC sleep and the second GPU driver are on in upstream's shared configuration."""
+        config = self.write('.config', REQUIRED.read_text() + '\n' + DELTA.read_text()
+                            + '\nCONFIG_APPLE_SOC_SLEEP=y\nCONFIG_DRM_AURORA=m\n')
+        code, out, _ = run(config, REQUIRED, DELTA)
+        self.assertEqual(code, 1)
+        for text in ('CONFIG_APPLE_SOC_SLEEP: wanted n, got y', 'CONFIG_DRM_AURORA: wanted n, got m', ' 2 not met'):
+            self.assertIn(text, out)
 
     def test_current_release_rejects_upstream_privacy_default(self):
         mode = 'CONFIG_CAPTURE_PRIVACY_DEFAULT_MODE'
@@ -177,7 +186,7 @@ class ReleaseRequirements(ConfigTestCase):
         self.assertEqual([f['option'] for f in json.loads(out)['failures']], [mode])
 
     def test_common_requirement_still_enforced(self):
-        for release, count in ((self.backup, 385), (self.current, 388)):
+        for release, count in ((self.backup, 387), (self.current, 390)):
             self.assertEqual(self.check_release(release, {'CONFIG_LOCALVERSION'}),
                              (count, {'CONFIG_LOCALVERSION'}))
 
@@ -185,13 +194,13 @@ class ReleaseRequirements(ConfigTestCase):
         for release in ('7.3.0-17.v272-29-k114s-r3q-spk-ARCH', 'unknown', self.backup + '-new',
                         self.backup.replace('v272-27', 'v272-28')):
             with self.subTest(release=release):
-                self.assertEqual(self.check_release(release, self.additions), (388, self.additions))
+                self.assertEqual(self.check_release(release, self.additions), (390, self.additions))
 
     def test_explicit_fragments_still_apply_in_full(self):
         config = self.write('.config', 'CONFIG_LOCALVERSION="-ARCH"\n')
         code, out, _ = run('--json', config, REQUIRED, DELTA)
         self.assertEqual(code, 1)
-        self.assertEqual(json.loads(out)['checked'], 388)
+        self.assertEqual(json.loads(out)['checked'], 390)
         for args in ((config,), ('--k114s-release', self.backup, config, REQUIRED)):
             with self.assertRaises(SystemExit) as error:
                 run(*args)

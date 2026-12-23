@@ -90,7 +90,6 @@ DTS
 }
 board '' '' ''
 sed '/^CONFIG_/!{/^# CONFIG_.* is not set$/!d}' "$repo"/patches/linux/config/*.config > .config
-grep -Fxq '# CONFIG_APPLE_SOC_SLEEP is not set' .config || echo '# CONFIG_APPLE_SOC_SLEEP is not set' >> .config
 echo kernel/exporter.ko: > modules/modules.dep
 echo kernel/builtin.ko > modules/modules.builtin
 touch modules/modules.{order,builtin.modinfo}
