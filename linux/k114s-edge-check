@@ -20,11 +20,11 @@ root=${K114S_ROOT:-}
 lib=$root/usr/local/lib/omarchy-k114s
 conf=$root/etc/pacman.conf
 PACMAN=${K114S_PACMAN:-pacman}
-GUARDED="linux-aurora m1n1-aurora uboot-aurora omarchy-aurora-firmware omarchy-mac-boot limine-mkinitcpio-hook"
+GUARDED="linux-k114s linux-k114s-r3b aura limine linux-aurora m1n1-aurora uboot-aurora omarchy-aurora-firmware omarchy-mac-boot limine-mkinitcpio-hook"
 say() { echo "k114s-edge-check: $*"; }
 [[ $(id -u) == 0 || -n ${K114S_ROOT:-} ]] || { say "run with sudo (pacman refreshes repository lists only as root; it writes to a private copy)"; exit 2; }
 
-work=$(mktemp -d /tmp/k114s-edge-check.XXXXXX)
+work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 chmod 755 "$work"
 mkdir -p "$work/db" "$work/cache"
@@ -57,8 +57,8 @@ if [[ -n $hit ]]; then
   status=1
 fi
 esp_free=$(df -B1 --output=avail "$root/boot/efi" 2>/dev/null | tail -n 1 | tr -d ' ')
-if [[ $esp_free =~ ^[0-9]+$ ]] && (( esp_free < 104857600 )); then
-  say "the EFI partition has $((esp_free / 1000000)) MB free: the space guard stops package changes until it has 100 MB"
+if [[ $esp_free =~ ^[0-9]+$ ]] && (( esp_free < 95000000 )); then   # the minimum in 01-k114s-esp-space.hook
+  say "the EFI partition has $((esp_free / 1000000)) MB free: the space guard stops package changes until it has 95 MB"
   status=1
 fi
 say "$count package(s) would change$( ((count)) && echo ':' )"

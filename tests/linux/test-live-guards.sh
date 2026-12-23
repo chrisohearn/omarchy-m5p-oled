@@ -126,6 +126,18 @@ ok "space guard: df fails" "$(DF_RC=1 space 200000000 | grep -c 'could not be me
 ok "allow-low-esp lets a change through with little room" "$(space 1000; echo $?)" 0
 ok "but never with the EFI partition not mounted" "$(MOUNTED=1 space 200000000 | grep -c 'is not mounted')" 1
 
+# --- k114s-edge-check: what would the next update change? ---
+r=$BASE/edge; mkdir -p "$r/etc" "$r/var/lib/pacman/local" "$r/boot/efi"; echo '[options]' > "$r/etc/pacman.conf"
+printf '#!/bin/sh\ncase "$1" in -Sup) printf "%%b" "$PLAN" ;; esac\n' > "$BASE/bin/pacman"; chmod +x "$BASE/bin/pacman"
+edge_check() { PATH=$BASE/bin:$PATH K114S_ROOT=$r PLAN=$1 DF="Avail\\n$2\\n" bash "$L/k114s-edge-check" 2>&1; }
+ok "edge check: an ordinary update is fine" "$(edge_check 'firefox 2-1 extra\n' 176000000 | tail -n 1 | cut -d: -f2)" " OK"
+for package in linux-k114s-r3b aura limine; do
+  out=$(edge_check "$package 2-1 omarchy\n" 176000000); rc=$?
+  ok "edge check: an update that changes $package is reported, even without holds.list" "$rc $(grep -c "WOULD CHANGE" <<< "$out")" "1 1"
+done
+ok "edge check: the free space limit is the space guard's" \
+  "$(edge_check '' 96000000 | grep -c 'space guard') $(edge_check '' 94000000 | grep -c 'space guard')" "0 1"
+
 # --- the 90 hooks: only the K114s images are rebuilt ---
 generic=90-mkinitcpio-install.hook apple=90-mkinitcpio-apple-install.hook
 ok "both 90 hooks have the same triggers" "$(sed '/^\[Action\]/,$d' "$L/$generic")" "$(sed '/^\[Action\]/,$d' "$L/$apple")"
@@ -199,6 +211,23 @@ ok "booted ESP: another partition" "$(booted_esp "$r/esp" ffffffff-bbbb-cccc-ddd
 echo garbage > "$r/garbage"
 ok "booted ESP: no name, or no partition ID, from the loader is not a mismatch" \
   "$(booted_esp /nonexistent ffffffff-bbbb-cccc-dddd-eeeeeeeeeeee) $(booted_esp "$r/garbage" ffffffff-bbbb-cccc-dddd-eeeeeeeeeeee)" "0 0"
+
+# --- tools/k114s-guards-check: do the installed files match this checkout? ---
+r=$BASE/installed; user_hook=$r$HOME/.config/omarchy/hooks/pre-refresh-pacman.d/k114s-holds
+mkdir -p "$r/etc" "$r/usr/local/lib/omarchy-j714s" "${user_hook%/*}"
+printf '%s\n' "$template" > "$r/etc/pacman.conf"
+echo 'exec /usr/local/lib/omarchy-k114s/update-boot-ctxr "$@"' > "$r/usr/local/lib/omarchy-j714s/update-boot-ctxr"
+echo 'sudo /usr/local/lib/omarchy-k114s/apply-holds' > "$user_hook"
+guards_check() { K114S_ROOT=$r bash "$T/../../tools/k114s-guards-check"; }
+out=$(guards_check); ok "guards check: nothing installed" "$? $(grep -c '^missing or different' <<< "$out") $(grep -c '^the holds' <<< "$out")" "1 15 1"
+while read -r _ _ _ _ mode source target; do install -D -m "$mode" "$source" "$r$target"; done < <(grep '^  sudo install' <<< "$out")
+K114S_ROOT=$r bash "$r/usr/local/lib/omarchy-k114s/apply-holds" >/dev/null 2>&1
+ok "guards check: its own commands put everything right" "$(guards_check; echo $?)" \
+  "The installed update guards are the ones in this checkout, and the holds are in place.
+0"
+echo '# edited' >> "$r/etc/pacman.d/hooks/00-k114s-hold-guard.hook"; mkdir "$r/etc/omarchy-k114s"; : > "$r/etc/omarchy-k114s/allow-low-esp"
+ok "guards check: an edited hook and a forgotten switch" "$(guards_check | grep -v '^  ')" "missing or different: /etc/pacman.d/hooks/00-k114s-hold-guard.hook
+a guard is switched off"
 
 echo "live guards: $pass passed, $fail failed"
 ((fail == 0))
