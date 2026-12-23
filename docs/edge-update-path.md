@@ -32,7 +32,7 @@ from the root snapshot taken at the installation. What stayed from that day:
 | --- | --- |
 | `holds.list` and [`apply-holds`](../linux/apply-holds), in `/usr/local/lib/omarchy-k114s/` | writes `IgnorePkg`, `NoUpgrade` and `NoExtract` into `/etc/pacman.conf`. Omarchy's `pre-refresh-pacman` user hook runs it after the template is copied and before the upgrade starts. `holds.list` has one package name per line; `#` starts a comment. Both K114s kernels, `linux-aurora`, `aura` and `uboot-aurora` are held even if the list does not name them |
 | [`00-k114s-hold-guard.hook`](../linux/00-k114s-hold-guard.hook) | stops a transaction that would change or remove the packages it names. To allow one on purpose, create `/etc/omarchy-k114s/allow-coupled-update` and delete it afterwards |
-| `00-k114s-aura-qualification.hook`, only on the Mac | stops every change of `aura` |
+| [`00-k114s-aura-qualification.hook`](../linux/00-k114s-aura-qualification.hook) | stops every change of `aura` |
 | [`01-k114s-esp-space.hook`](../linux/01-k114s-esp-space.hook) | stops every transaction when the EFI partition has less than 95,000,000 bytes free ([esp-space.md](esp-space.md)) |
 | `00-` and `02-k114s-vendor-firmware.hook` | keep the firmware copy off the EFI partition ([esp-space.md](esp-space.md)) |
 | `03-k114s-omarchy-patches.hook` | puts our fixes back into Omarchy's scripts ([omarchy-patches.md](omarchy-patches.md)) |
