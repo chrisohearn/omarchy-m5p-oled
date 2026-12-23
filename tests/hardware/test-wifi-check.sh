@@ -4,7 +4,7 @@
 # failure detection and read errors from the kernel and iwd sources, resume windowing and redaction.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
-t=$(mktemp -d) || exit 2
+t=$(mktemp -d) || exit 1
 trap 'rm -rf "$t"' EXIT
 fail=0
 ok() { echo "ok   $1"; }
@@ -18,11 +18,15 @@ exit 0
 S
 cat >"$t/bin/ip" <<'S'
 #!/bin/bash
-echo "default via 192.0.2.1 dev wlan0"
+[[ -n ${FAKE_NO_ROUTE:-} ]] || echo "default via 192.0.2.1 dev wlan0"
 S
+# Like the real ping, the exit status is 0 as soon as one reply came back.
 cat >"$t/bin/ping" <<'S'
 #!/bin/bash
-[[ ${FAKE_PING:-ok} == ok ]]
+n=${FAKE_REPLIES:-3}
+printf 'PING 192.0.2.1 (192.0.2.1) 56(84) bytes of data.\n\n--- 192.0.2.1 ping statistics ---\n'
+printf '3 packets transmitted, %s received, %s%% packet loss, time 2003ms\n' "$n" "$(( (3 - n) * 100 / 3 ))"
+((n > 0))
 S
 # journalctl stub: -k reads $FAKE_KERNEL, -u iwd reads $FAKE_IWD; files hold "unixtime|text".
 # -k together with -u prints nothing, like the real tool. -o short-unix prefixes the time.
@@ -74,9 +78,14 @@ FAKE_FREQ=6115 journal_read_fails 6ghz iwd "could not read the iwd journal this 
 FAKE_FREQ=5180 run 6ghz
 [[ $rc -eq 1 && $out == *"not 6 GHz"* ]] && ok "5 GHz link fails" || bad "5 GHz: rc=$rc"
 
-# 3. silent gateway: FAIL
-FAKE_FREQ=6115 FAKE_PING=no run 6ghz
-[[ $rc -eq 1 && $out == *"gateway does not answer"* ]] && ok "silent gateway fails" || bad "gateway: rc=$rc"
+# 3. a gateway that answers no ping, or only some of them: FAIL
+for n in 0 1 2; do
+  FAKE_FREQ=6115 FAKE_REPLIES=$n run 6ghz
+  [[ $rc -eq 1 && $out == *"FAIL gateway answered $n of 3 pings"* && $out == *"RESULT: FAIL"* ]] &&
+    ok "$n of 3 replies fails" || bad "$n of 3 replies: rc=$rc $out"
+done
+FAKE_FREQ=6115 FAKE_NO_ROUTE=1 run 6ghz
+[[ $rc -eq 1 && $out == *"FAIL no default gateway"* ]] && ok "no gateway fails" || bad "no gateway: rc=$rc $out"
 
 # 4. firmware-dead line in the kernel source, and a SAE failure in the iwd source: each FAILs
 mac=$(printf "%s:" aa BB cc dd ee ff); mac=${mac%:}  # built at run time: no MAC literal in the source
