@@ -23,7 +23,8 @@ How a fragment line is judged:
 
     CONFIG_FOO=y              FOO must be y
     CONFIG_FOO=m              FOO must be m, or y (built in is accepted and counted;
-                              --verbose lists them, --exact refuses them)
+                              --verbose lists them, --exact refuses them;
+                              the display driver may never be built in)
     CONFIG_FOO="text" / =123  FOO must have exactly that value
     # CONFIG_FOO is not set   FOO must be off or absent
 
@@ -60,6 +61,9 @@ PRE_R3P_RELEASES = {
     '7.3.0-17.v272-26-k114s-r3n-spk-ARCH',
     '7.3.0-17.v272-27-k114s-r3o-spk-ARCH',
 }
+
+# Built in, the display driver would start before the disk is unlocked, so 'y' is refused for these two.
+MODULE_ONLY = {'CONFIG_DRM_APPLE', 'CONFIG_DRM_APPLE_FABRIC_CORE'}
 
 
 class InputError(Exception):
@@ -128,7 +132,7 @@ def judge(wanted, actual, exact=False):
         shown = got if name in actual else 'absent'
         if got == value:
             continue
-        if value == 'm' and got == 'y' and not exact:
+        if value == 'm' and got == 'y' and not exact and name not in MODULE_ONLY:
             promoted.append({'option': name, 'wanted': value, 'got': got, 'fragment': source})
             continue
         failures.append({'option': name, 'wanted': value, 'got': shown, 'fragment': source})
