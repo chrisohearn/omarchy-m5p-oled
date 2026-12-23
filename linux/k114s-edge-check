@@ -13,7 +13,7 @@
 # their install scripts, or removals that a later step of `omarchy update` makes (orphans).
 #
 #   exit 0  the upgrade solves and leaves the K114s boot chain and every held package alone
-#   exit 1  it would change one of them, or the holds are missing from pacman.conf
+#   exit 1  it would change one of them, or the holds are missing from pacman.conf, or holds.list is missing
 #   exit 2  it could not be worked out (no network, or pacman could not solve the upgrade)
 set -euo pipefail
 root=${K114S_ROOT:-}
@@ -49,6 +49,10 @@ hit=$(LC_ALL=C comm -12 <(printf '%s\n' "$held") <(printf '%s\n' "$changing") ||
 status=0
 if [[ -x $lib/apply-holds ]] && ! grep -q '^# >>> K114s holds' "$conf"; then
   say "the K114s holds are NOT in $conf. Put them back: sudo $lib/apply-holds"
+  status=1
+fi
+if [[ ! -s $lib/holds.list ]]; then
+  say "$lib/holds.list is missing or empty, so nobody can say what else is held (the speaker protection, for one)"
   status=1
 fi
 if [[ -n $hit ]]; then

@@ -131,10 +131,15 @@ ok "but never with the EFI partition not mounted" "$(MOUNTED=1 space 200000000 |
 r=$BASE/edge; mkdir -p "$r/etc" "$r/var/lib/pacman/local" "$r/boot/efi"; echo '[options]' > "$r/etc/pacman.conf"
 printf '#!/bin/sh\ncase "$1" in -Sup) printf "%%b" "$PLAN" ;; esac\n' > "$BASE/bin/pacman"; chmod +x "$BASE/bin/pacman"
 edge_check() { PATH=$BASE/bin:$PATH K114S_ROOT=$r PLAN=$1 DF="Avail\\n$2\\n" bash "$L/k114s-edge-check" 2>&1; }
+out=$(edge_check 'firefox 2-1 extra\n' 176000000); rc=$?
+ok "edge check: without holds.list no update is called fine" "$rc $(grep -c 'holds.list is missing' <<< "$out") $(grep -c ' OK: ' <<< "$out")" "1 1 0"
+mkdir -p "$r/usr/local/lib/omarchy-k114s"; echo speakerguardd-v2 > "$r/usr/local/lib/omarchy-k114s/holds.list"
 ok "edge check: an ordinary update is fine" "$(edge_check 'firefox 2-1 extra\n' 176000000 | tail -n 1 | cut -d: -f2)" " OK"
+ok "edge check: an update that changes a package in holds.list is reported" \
+  "$(edge_check 'speakerguardd-v2 2-1 omarchy\n' 176000000 | grep -c 'WOULD CHANGE')" 1
 for package in linux-k114s-r3b aura limine; do
   out=$(edge_check "$package 2-1 omarchy\n" 176000000); rc=$?
-  ok "edge check: an update that changes $package is reported, even without holds.list" "$rc $(grep -c "WOULD CHANGE" <<< "$out")" "1 1"
+  ok "edge check: an update that changes $package is reported, though holds.list does not name it" "$rc $(grep -c "WOULD CHANGE" <<< "$out")" "1 1"
 done
 ok "edge check: the free space limit is the space guard's" \
   "$(edge_check '' 96000000 | grep -c 'space guard') $(edge_check '' 94000000 | grep -c 'space guard')" "0 1"
@@ -223,12 +228,44 @@ printf '%s\n' "$template" > "$r/etc/pacman.conf"
 echo 'exec /usr/local/lib/omarchy-k114s/update-boot-ctxr "$@"' > "$r/usr/local/lib/omarchy-j714s/update-boot-ctxr"
 echo 'sudo /usr/local/lib/omarchy-k114s/apply-holds' > "$user_hook"
 guards_check() { HOME=/owner K114S_ROOT=$r bash "$T/../../tools/k114s-guards-check"; }
-out=$(guards_check); ok "guards check: nothing installed" "$? $(grep -c '^missing or different' <<< "$out") $(grep -c '^the holds' <<< "$out")" "1 16 1"
-while read -r _ _ _ _ mode source target; do install -D -m "$mode" "$source" "$r$target"; done < <(grep '^  sudo install' <<< "$out")
-K114S_ROOT=$r bash "$r/usr/local/lib/omarchy-k114s/apply-holds" >/dev/null 2>&1
-ok "guards check: its own commands put everything right" "$(guards_check; echo $?)" \
-  "The installed update guards are the ones in this checkout, and the holds are in place.
+follow() { # run the commands it prints, without sudo and with every installed path under the fake root
+  guards_check | sed -nE "/^  (sudo|printf) /{ s# (/usr/|/etc/)# $r\1#g; s/sudo //g; p }" | K114S_ROOT=$r bash >/dev/null 2>&1
+}
+all_right="The installed update guards are the ones in this checkout, and the holds are in place.
 0"
+notch=$r/usr/share/libalpm/hooks/91-omarchy-mac-notch-initramfs.hook; mkdir -p "${notch%/*}"; echo '# rebuilds both images' > "$notch"
+out=$(guards_check)
+ok "guards check: nothing installed" "$? $(grep -c '^missing or different' <<< "$out") $(grep -c '^the holds' <<< "$out")" "1 16 1"
+ok "guards check: omarchy-mac's own rebuild of the boot images is there" "$(grep -c '^omarchy-mac.s own rebuild' <<< "$out")" 1
+follow
+ok "guards check: its own commands put everything right" "$(guards_check; echo $?)" "$all_right"
+
+list=$r/usr/local/lib/omarchy-k114s/holds.list; conf=$r/etc/pacman.conf; cp "$list" "$BASE/list"; cp "$conf" "$BASE/conf"
+installed_holds() { K114S_ROOT=$r bash "$r/usr/local/lib/omarchy-k114s/apply-holds" >/dev/null 2>&1; }
+rm "$list"; installed_holds; out=$(guards_check); rc=$?
+ok "guards check: without holds.list the five packages apply-holds falls back to are not enough" \
+  "$rc $(grep -c 'holds.list is missing or does not hold:.* speakerguardd-v2' <<< "$out")" "1 1"
+printf 'own-hold' > "$list"; follow   # no line end behind the last name
+ok "guards check: its command adds the names, and keeps the owner's" "$(guards_check; echo $?) $(grep -cx own-hold "$list")" "$all_right 1"
+for package in alsa-card-profiles gst-plugin-pipewire libpipewire pipewire pipewire-alsa pipewire-audio pipewire-jack pipewire-pulse speakerguardd-v2; do
+  grep -vx "$package" "$BASE/list" > "$list"; installed_holds
+  ok "guards check: $package, part of the speaker protection, is not held" "$(guards_check | grep -c "does not hold: $package\$")" 1
+done
+cp "$BASE/list" "$list"
+ok "guards check: it asks for the packages the update page gives a reason for" \
+  "$(sed -n '/^## What is held, and why/,/^Versions waiting/s/^| \(`[^|]*\)|.*/\1/p' "$T/../../docs/edge-update-path.md" | grep -o '`[a-z][^`]*`' | tr -d '`' | sort)" \
+  "$(sed -n '/^required="/,/"$/p' "$T/../../tools/k114s-guards-check" | sed 's/^required=//' | tr -d '"' | tr -s ' ' '\n' | grep . | sort)"
+written=$(sed -n '/^# >>> K114s holds/,/^# <<< K114s holds$/{ /^#/!p }' "$BASE/conf")
+ok "apply-holds writes four lines" "$(wc -l <<< "$written")" 4
+while read -r line; do
+  grep -Fvx "$line" "$BASE/conf" > "$conf"
+  ok "guards check: pacman.conf has lost '${line:0:45}'" "$(guards_check | grep -Fc -e 'the holds in /etc/pacman.conf' -e "  not there: $line")" 2
+done <<< "$written"
+{ printf '%s\n' "$template"; sed -n '/^# >>> K114s holds/,/^# <<< K114s holds$/p' "$BASE/conf"; } > "$conf"
+ok "guards check: the lines are there, but in the section of a repository" "$(guards_check | grep -c '^  not there: ')" 4
+cp "$BASE/conf" "$conf"
+ln -s /dev/null "$notch"; ok "guards check: anything at the unwanted hook's place is reported" "$(guards_check | grep -v '^  ' | cut -c1-23)" "omarchy-mac's own rebui"
+rm "$notch"; ok "guards check: all of that put back" "$(guards_check; echo $?)" "$all_right"
 echo '# edited' >> "$r/etc/pacman.d/hooks/00-k114s-hold-guard.hook"; mkdir "$r/etc/omarchy-k114s"; : > "$r/etc/omarchy-k114s/allow-low-esp"
 ok "guards check: an edited hook and a forgotten switch" "$(guards_check | grep -v '^  ')" "missing or different: /etc/pacman.d/hooks/00-k114s-hold-guard.hook
 a guard is switched off"

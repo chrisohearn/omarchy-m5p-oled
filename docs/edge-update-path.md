@@ -41,10 +41,15 @@ from the root snapshot taken at the installation. What stayed from that day:
 The hooks are in `/etc/pacman.d/hooks/`, which a channel refresh leaves alone. `k114s-edge-check`, also in
 `/usr/local/lib/omarchy-k114s/`, shows what the next update would change without changing anything.
 
+`bash tools/k114s-guards-check`, from a checkout, compares all of this with the repository, and asks for every hold in the
+table below. `holds.list` itself is only on the Mac: without it `apply-holds` still holds what the Mac boots, but no longer the
+speaker protection.
+
 ## What is held, and why
 
 A hold ends when the channel's own version works on this Mac ([the owner's decision](../UPSTREAM.md)). This table gives the
-reasons; the list that counts is the one on the Mac (`apply-holds --show`).
+reasons; the list that counts is the one on the Mac (`apply-holds --show`). To end a hold, take it out of both, and out of
+[`k114s-guards-check`](../tools/k114s-guards-check).
 
 | Package | Why it is held |
 | --- | --- |
@@ -57,7 +62,7 @@ reasons; the list that counts is the one on the Mac (`apply-holds --show`).
 | `omarchy-mac` | our patch `0004` changes its files, and its notch hook must stay out (below) |
 | `omarchy-aurora-firmware` | Wi-Fi, camera and other firmware that the early boot loads |
 | `aurora-audio`, `alsa-ucm-conf-aurora` | belong together; upgrade both at once |
-| eight Aurora `pipewire` packages, `1:1.6.11-2.5` | carry the speaker protection graph (`pipewire-speaker-graph>=3`), which other builds lack |
+| `alsa-card-profiles`, `gst-plugin-pipewire`, `libpipewire`, `pipewire`, `pipewire-alsa`, `pipewire-audio`, `pipewire-jack`, `pipewire-pulse` | the eight from Aurora, `1:1.6.11-2.5`. They carry the speaker protection graph (`pipewire-speaker-graph>=3`), which other builds lack |
 | `speakerguardd-v2` | the speaker protection itself |
 
 Versions waiting behind a hold are in `held_back` in [pins/sources.json](../pins/sources.json). Archives that were examined,

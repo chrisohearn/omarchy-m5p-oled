@@ -5,6 +5,7 @@ set -u
 repo=$(cd "$(dirname "$0")/.." && pwd) || exit 2
 root=${K114S_ROOT:-}   # tests only
 lib=/usr/local/lib/omarchy-k114s
+notch=/usr/share/libalpm/hooks/91-omarchy-mac-notch-initramfs.hook
 bad=0
 report() { bad=1; printf '%s\n' "$@"; }
 same() { # same MODE FILE INSTALLED_PATH
@@ -21,10 +22,28 @@ for hook in 00-k114s-aura-qualification 00-k114s-hold-guard 00-k114s-vendor-firm
 done
 same 644 30-k114s-archive.conf /etc/systemd/system/omarchy-vendor-firmware.service.d/30-k114s-archive.conf
 
-conf=$root/etc/pacman.conf
+# holds.list exists only on the Mac, and without it apply-holds holds just the five packages this Mac boots. So these names,
+# the ones under "What is held, and why" in docs/edge-update-path.md, are asked for here. The list may hold more.
+required="alsa-card-profiles alsa-ucm-conf-aurora aura aurora-audio gst-plugin-pipewire libpipewire limine limine-mkinitcpio-hook
+  limine-snapper-sync linux-aurora omarchy-aurora-firmware omarchy-mac omarchy-mac-boot pipewire pipewire-alsa pipewire-audio
+  pipewire-jack pipewire-pulse speakerguardd-v2 uboot-aurora"
 held=$(K114S_ROOT=$root bash "$repo/linux/apply-holds" --show 2>/dev/null | tr '\n' ' ')
-grep -Fxq "IgnorePkg = ${held% }" "$conf" && grep -Fxq 'NoExtract = usr/share/libalpm/hooks/91-omarchy-mac-notch-initramfs.hook' "$conf" ||
-  report "the holds in /etc/pacman.conf are missing or old" "  sudo $lib/apply-holds"
+missing=
+for name in $required; do [[ " $held" == *" $name "* ]] || missing+=" $name"; done
+# The empty name first ends a last line that has no line end.
+[[ -z $missing ]] || report "$lib/holds.list is missing or does not hold:$missing" \
+  "  printf '%s\n' ''$missing | sudo tee -a $lib/holds.list && sudo $lib/apply-holds"
+# The lines apply-holds writes count only in the [options] section.
+options=$(awk '/^\[/ { on = /^\[options\]/ } on' "$root/etc/pacman.conf" 2>/dev/null)
+lost=()
+for line in "IgnorePkg = ${held% }" 'NoUpgrade = usr/local/lib/omarchy-j714s/update-boot-ctxr' \
+    'NoUpgrade = etc/pacman.d/hooks/90-mkinitcpio-install.hook' "NoExtract = ${notch#/}"; do
+  grep -Fxq -- "$line" <<< "$options" || lost+=("  not there: $line")
+done
+((${#lost[@]} == 0)) || report "the holds in /etc/pacman.conf are missing or old" "${lost[@]}" "  sudo $lib/apply-holds"
+# NoExtract keeps this hook of omarchy-mac out only when a package is unpacked. One that is already there still runs.
+[[ ! -e $root$notch && ! -L $root$notch ]] || report "omarchy-mac's own rebuild of the boot images is installed: $notch" "  sudo rm $notch"
+
 # Two small files made on the Mac itself: the image's Stage 2 hook hands over to ours, and a channel refresh puts the holds back.
 grep -qs "^exec $lib/update-boot-ctxr" "$root/usr/local/lib/omarchy-j714s/update-boot-ctxr" ||
   report "/usr/local/lib/omarchy-j714s/update-boot-ctxr does not run $lib/update-boot-ctxr"
