@@ -1,101 +1,64 @@
 #!/bin/bash
-# Attended check for a K114s camera trial. The default reports device state.
-# --capture saves one local frame from the Apple ISP once the activity light is described, or the tree opts in to
-# apple,camera-light-undescribed (the K114s: on-screen indicator only).
+# Is the camera up, and does it show that it is on? Read-only.
+#   bash tests/hardware/k114s-camera-check.sh             report the device
+#   bash tests/hardware/k114s-camera-check.sh --capture   also save one frame to a private folder; look for the green
+#                                                         square under the notch while it runs, then at the picture
+# The kernel drives no camera light on this Mac: the square on the screen is the only sign. A tree without it is BAD
+# and nothing is captured. See docs/r3-camera.md.
+# Test hooks: K114S_DT, K114S_SYS and K114S_DEV replace /proc/device-tree, /sys and /dev.
 set -uo pipefail
+dt=${K114S_DT:-/proc/device-tree} sys=${K114S_SYS:-/sys} dev=${K114S_DEV:-/dev}
 
 capture=0
-case ${1:-} in
-  '') ;;
-  --capture) capture=1 ;;
+case $#:${1:-} in
+  0:) ;;
+  1:--capture) capture=1 ;;
   *) echo "usage: k114s-camera-check.sh [--capture]" >&2; exit 2 ;;
 esac
-if (( $# > 1 )); then
-  echo "usage: k114s-camera-check.sh [--capture]" >&2
-  exit 2
-fi
 
 failed=0
 ok() { printf 'ok   %s\n' "$*"; }
 bad() { printf 'BAD  %s\n' "$*"; failed=1; }
 info() { printf 'info %s\n' "$*"; }
+prop() { tr -d '\0' 2>/dev/null <"$1"; }
 
-dt=/proc/device-tree
-if IFS= read -r -d '' compatible 2>/dev/null < "$dt/compatible" &&
-  [[ $compatible == apple,k114s ]]; then
-  ok "K114s device tree"
+if tr '\0' '\n' 2>/dev/null <"$dt/compatible" | grep -Fxq apple,k114s; then ok "K114s device tree"
+else bad "expected a K114s device tree"; fi
+
+isp=$(prop "$dt/aliases/isp")
+if [[ -n $isp && -d $dt$isp ]]; then
+  isp=$dt$isp
+  status=$(prop "$isp/status")
+  [[ $status == okay ]] && ok "camera node enabled by the loader" || bad "camera node status: ${status:-absent}"
+  id=$(od -An -tx1 -v "$isp/apple,platform-id" 2>/dev/null | tr -d ' \n')
+  [[ $id == 000000ba ]] && ok "K114s sensor type 0xba" || bad "sensor type ${id:-absent}, expected 0xba"
+  if [[ -s $isp/apple,camera-indicator ]]; then ok "on-screen indicator linked"
+  else bad "no on-screen indicator in this tree: the camera could run without any sign"; fi
 else
-  bad "expected a K114s device tree"
+  bad "camera node absent"
 fi
 
-isp="$dt/soc/isp@580000000"
-if [[ -d $isp ]]; then
-  status=$(tr -d '\0' 2>/dev/null < "$isp/status" || true)
-  if [[ $status == okay ]]; then
-    ok "ISP node enabled by the loader"
-  else
-    bad "ISP node status: ${status:-absent}"
-  fi
-  platform_id=$(od -An -tx1 -v "$isp/apple,platform-id" 2>/dev/null | tr -d ' \n' || true)
-  if [[ $platform_id == 000000ba ]]; then
-    ok "K114s ISP platform ID 0xba"
-  else
-    bad "ISP platform ID: ${platform_id:-absent} (expected 0xba)"
-  fi
-  if [[ -e $isp/apple,camera-light-undescribed ]] && [[ -s $isp/apple,cil-config ]]; then
-    # The driver lets the opt-in win and drives no light, so a described light here would be misleading.
-    bad "the tree both describes a camera light and opts in to apple,camera-light-undescribed: the driver drives no light"
-  elif [[ -s $isp/apple,cil-config ]] &&
-    grep -zFxq cil "$isp/reg-names" 2>/dev/null; then
-    ok "physical camera activity light described"
-  elif [[ -e $isp/apple,camera-light-undescribed ]]; then
-    # The owner's choice (2026-11-24): no light is described on the K114s; the r3e driver (patches/linux/r3e/0075)
-    # runs the camera without light control and the display's best-effort indicator (#2561) is the only signal.
-    info "no camera light described: the tree opts in to apple,camera-light-undescribed (on-screen indicator only)"
-  else
-    bad "physical camera activity light description is missing (cil and apple,cil-config), and the tree does not opt in to apple,camera-light-undescribed"
-  fi
-else
-  bad "ISP node absent"
-fi
-
-# AVD also creates video and media nodes. Only the ISP driver's capture node counts here.
+# The video decoder also creates video nodes. Only the camera driver's node counts here.
 devices=()
-for node in /sys/class/video4linux/video[0-9]*; do
-  [[ -e $node ]] || continue
+for node in "$sys"/class/video4linux/video[0-9]*; do
   driver=$(readlink -- "$node/device/driver") || continue
-  device="/dev/${node##*/}"
-  if [[ ${driver##*/} == apple-isp && -c $device ]]; then
-    devices+=("$device")
-  fi
+  [[ ${driver##*/} == apple-isp && -c $dev/${node##*/} ]] && devices+=("$dev/${node##*/}")
 done
-case ${#devices[@]} in
-  1) ok "Apple ISP capture device: ${devices[0]}" ;;
-  0) bad "Apple ISP capture device absent" ;;
-  *) bad "expected one Apple ISP capture device, found ${#devices[@]}" ;;
-esac
+[[ ${#devices[@]} == 1 ]] && ok "camera device: ${devices[0]}" || bad "expected one camera device, found ${#devices[@]}"
 
-info "recent ISP kernel messages (if readable)"
-dmesg 2>/dev/null | grep -Ei 'apple[-_]isp|isp0|imx958' | tail -25 || true
+dmesg 2>/dev/null | grep -Ei 'apple[-_]isp|isp0|imx958' | tail -25 | sed 's/^/info /'
 (( failed == 0 )) || exit 1
 (( capture == 1 )) || exit 0
 
-if ! command -v ffmpeg >/dev/null; then
-  bad "ffmpeg required for capture"
-  exit 1
-fi
+command -v ffmpeg >/dev/null || { bad "ffmpeg is needed for a capture"; exit 1; }
 umask 077
-if ! frames=$(mktemp -d); then
-  bad "could not create a private frame directory"
-  exit 1
-fi
-trap 'rm -f -- "$frames/frame.png"; rmdir -- "$frames"' EXIT
+frames=$(mktemp -d) || { bad "could not create a private folder"; exit 1; }
+trap 'rm -rf -- "$frames"' EXIT
 trap 'exit 1' HUP INT TERM
 if ! timeout 20s ffmpeg -nostdin -hide_banner -loglevel error -f v4l2 \
   -i "${devices[0]}" -frames:v 1 "$frames/frame.png" || [[ ! -s $frames/frame.png ]]; then
   bad "no frame saved from ${devices[0]}"
   exit 1
 fi
-trap - EXIT HUP INT TERM
-ok "one local frame saved to $frames/frame.png"
-info "owner checks the physical light during capture and the framing in the saved image"
+trap - EXIT
+ok "one frame saved to $frames/frame.png: look at it, then delete it"

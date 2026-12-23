@@ -1,69 +1,48 @@
 #!/bin/bash
-# Exercise the real camera helper with only synthetic DT/sysfs and video devices.
-set -euo pipefail
-command -v bwrap >/dev/null || { echo "SKIP camera check: bubblewrap is required"; exit 77; }
-helper=$(realpath "$(dirname "$0")/k114s-camera-check.sh")
-fixture=$(mktemp -d)
-trap 'rm -rf -- "$fixture"' EXIT
-dt="$fixture/dt"
-isp="$dt/soc/isp@580000000"
-sys="$fixture/sys"
-mkdir -p "$isp" "$sys/video2/device" "$sys/video9/device" "$fixture/bin" "$fixture/tmp"
-printf 'apple,k114s\0apple,k114\0' > "$dt/compatible"
-printf 'okay\0' > "$isp/status"
-printf '\0\0\0\272' > "$isp/apple,platform-id"
-printf 'gpio\0wdt\0' > "$isp/reg-names"
-ln -s /bus/platform/drivers/avd "$sys/video2/device/driver"
-ln -s /bus/platform/drivers/apple-isp "$sys/video9/device/driver"
-cat > "$fixture/bin/ffmpeg" <<'MOCK'
+# k114s-camera-check.sh against a made-up device tree, /sys and /dev, with a stand-in ffmpeg.
+set -u
+here=$(cd "$(dirname "$0")" && pwd)
+t=$(mktemp -d) || exit 1
+trap 'rm -rf -- "$t"' EXIT
+isp=$t/dt/soc/isp@580000000 v=$t/sys/class/video4linux
+mkdir -p "$isp" "$t/dt/aliases" "$v/video2/device" "$v/video9/device" "$t/dev" "$t/bin" "$t/tmp"
+printf 'apple,k114s\0apple,t6050\0' >"$t/dt/compatible"
+printf '/soc/isp@580000000\0' >"$t/dt/aliases/isp"
+printf 'okay\0' >"$isp/status"
+printf '\0\0\0\272' >"$isp/apple,platform-id"
+printf '\0\0\0\1' >"$isp/apple,camera-indicator"
+ln -s /bus/platform/drivers/avd "$v/video2/device/driver"
+ln -s /bus/platform/drivers/apple-isp "$v/video9/device/driver"
+ln -s /dev/null "$t/dev/video2"; ln -s /dev/null "$t/dev/video9"
+cat >"$t/bin/ffmpeg" <<'MOCK'
 #!/bin/bash
-printf '%s\n' "$@" > "$CAPTURE_CALL"
-printf 'fixture frame' > "${@: -1}"
-exit "$CAPTURE_STATUS"
+printf '%s\n' "$@" >"$CALL"
+echo frame >"${@: -1}"
+exit "$FFMPEG_STATUS"
 MOCK
-chmod +x "$fixture/bin/ffmpeg"
+chmod +x "$t/bin/ffmpeg"
 
-run_case() {
-  local label=$1 has_isp=$2 capture_status=$3 want_status=$4 want_message=$5
-  local status=0
-  local -a devices=(--dev-bind /dev/null /dev/video2)
-  if (( has_isp )); then devices+=(--dev-bind /dev/null /dev/video9); fi
-  rm -f -- "$fixture/ffmpeg-call"
-  bwrap --ro-bind / / --dev /dev "${devices[@]}" \
-    --tmpfs /proc --ro-bind "$dt" /proc/device-tree \
-    --tmpfs /sys --ro-bind "$sys" /sys/class/video4linux \
-    --tmpfs /run --bind "$fixture" /run/camera-check --bind "$fixture/tmp" /tmp --unshare-net --die-with-parent \
-    --setenv TMPDIR /tmp --setenv PATH /run/camera-check/bin:/usr/bin \
-    --setenv CAPTURE_CALL /run/camera-check/ffmpeg-call --setenv CAPTURE_STATUS "$capture_status" \
-    -- /usr/bin/bash "$helper" --capture > "$fixture/result" 2>&1 || status=$?
-  if [[ $status != "$want_status" ]] || ! grep -Fq "$want_message" "$fixture/result"; then
-    cat "$fixture/result" >&2
-    printf 'FAIL %s (exit %s, expected %s)\n' "$label" "$status" "$want_status" >&2
-    exit 1
-  fi
-  printf 'ok   %s\n' "$label"
+fail=0
+check() { # NAME WANT_STATUS WANT_TEXT WANT_CAPTURE(0|1) [FFMPEG_STATUS]
+  local out rc called=0
+  rm -rf -- "$t/call" "$t/tmp"; mkdir "$t/tmp"
+  out=$(PATH="$t/bin:$PATH" TMPDIR=$t/tmp CALL=$t/call FFMPEG_STATUS=${5:-0} K114S_DT=$t/dt K114S_SYS=$t/sys K114S_DEV=$t/dev \
+    bash "$here/k114s-camera-check.sh" --capture 2>&1); rc=$?
+  [[ -e $t/call ]] && called=1
+  [[ $rc = "$2" && $out == *"$3"* && $called = "$4" ]] ||
+    { echo "FAIL $1: exit $rc, ffmpeg called $called, want $2, $4 and '$3'"; echo "$out"; fail=1; }
 }
-
-run_case 'AVD is not a camera' 0 0 1 'Apple ISP capture device absent'
-test ! -e "$fixture/ffmpeg-call"
-run_case 'ISP without a light description refuses capture' 1 0 1 'physical camera activity light description is missing'
-test ! -e "$fixture/ffmpeg-call"
-: > "$isp/apple,camera-light-undescribed"
-run_case 'ISP that opts in to apple,camera-light-undescribed captures from the ISP only' 1 0 0 'one local frame saved'
-grep -Fxq /dev/video9 "$fixture/ffmpeg-call"
-grep -Fq 'on-screen indicator only' "$fixture/result"
-printf 'gpio\0wdt\0cil\0' > "$isp/reg-names"; printf '\0\0\0\1' > "$isp/apple,cil-config"
-run_case 'a light and the opt-in together refuse capture' 1 0 1 'both describes a camera light and opts in'
-printf 'gpio\0wdt\0' > "$isp/reg-names"; rm -f -- "$isp/apple,cil-config"
-rm -f -- "$isp/apple,camera-light-undescribed"
-find "$fixture/tmp" -mindepth 1 -delete
-printf 'gpio\0wdt\0cil\0' > "$isp/reg-names"
-printf '\0\0\0\1' > "$isp/apple,cil-config"
-run_case 'failed capture cleans up the partial image' 1 1 1 'no frame saved'
-grep -Fxq /dev/video9 "$fixture/ffmpeg-call"
-test -z "$(find "$fixture/tmp" -mindepth 1 -print -quit)"
-run_case 'ISP with a light description captures from the ISP only' 1 0 0 'one local frame saved'
-grep -Fxq /dev/video9 "$fixture/ffmpeg-call"
-printf 'apple,k114s-unexpected\0' > "$dt/compatible"
-run_case 'wrong board refuses capture' 1 0 1 'expected a K114s device tree'
-test ! -e "$fixture/ffmpeg-call"
+check "today's tree: capture with the on-screen indicator" 0 'one frame saved' 1
+grep -Fxq "$t/dev/video9" "$t/call" || { echo "FAIL captured from the wrong device"; fail=1; }
+check "a failed capture" 1 'no frame saved' 1 1
+[[ -z $(ls -A "$t/tmp") ]] || { echo "FAIL a failed capture leaves a picture behind"; fail=1; }
+mv "$t/dev/video9" "$t/saved"
+check "the video decoder is not a camera" 1 'found 0' 0
+mv "$t/saved" "$t/dev/video9"
+rm "$isp/apple,camera-indicator"
+check "no indicator: refuse to capture" 1 'without any sign' 0
+printf '\0\0\0\1' >"$isp/apple,camera-indicator"
+printf 'apple,k114s-other\0' >"$t/dt/compatible"
+check "another board" 1 'expected a K114s device tree' 0
+[ "$fail" = 0 ] && echo "camera-check test: 5 cases passed"
+exit $fail
