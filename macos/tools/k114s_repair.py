@@ -21,7 +21,8 @@ Linux-side files go to k114s-repair/r2c.
               or  rollback all  (limine.conf and Stage 2; removes the repair kernel)
               or  rollback configured  (the configured Stage 2 set kept in k114s-repair/configured/, below)
               When k114s-repair/configured/ exists, rollback stage2 restores it (and only it, never the pre-r1
-              backup): the verified Stage 2 and pinned tree the Linux side last configured, plus aura-try spent
+              backup): the verified Stage 2 and pinned tree the Linux side last configured, plus aura-try spent. If a
+              renewal of that set was cut short, both restore the set before it, k114s-repair/configured.prev/
   restore-repair [--check] [IMAGE]
               after the r3a promotion (docs/r3a-promotion.md): put the static repair image back (IMAGE, default
               promotion/omarchy_linux-aurora-k114s.efi in this bundle, checked against the ESP's record) with the
@@ -115,7 +116,10 @@ KNOWN_JSON = "k114s-repair/known-loaders.json"
 # ESP by tools/k114s-repair-tool-install --configured. rollback stage2 and rollback configured put both
 # back. Only a pair listed here is restored: (name, Stage 2 sha256, tree sha256, loader name from KNOWN_LOADERS, tail name
 # from KNOWN_TRAILERS). The Stage 2 must be exactly <loader> <that tree> <that U-Boot tail>.
+# FAT cannot swap two files in one step, so before --configured replaces the pair it puts a whole copy of the old one in
+# PREVIOUS_DIR. Both commands use that copy while CONFIGURED_DIR holds no pair they accept.
 CONFIGURED_DIR = "k114s-repair/configured"
+PREVIOUS_DIR = "k114s-repair/configured.prev"
 CONFIGURED_SETS = (
     # Stage B since 2026-12-09: aura b18 package loader + Stage-B tree d7602874 + aurora12 U-Boot (docs/nightly-rollout.md)
     ("stage-b-20261209", "26e16231569dc6e615d6fc29ae077938118d0dbe568f8eb4a4ca7db8831d1d27",
@@ -227,7 +231,7 @@ def is_omarchy_esp(mount, stage2_recovery=False, rescue=False):
 
     # rollback only: a rescue set that verifies identifies the partition, though boot.bin or vendorfw is gone.
     if rescue and have(LIMINE) and any(have(path) for path in (REPAIR_UKI,) + PROMOTED_UKIS) \
-            and configured_set_at(mount)[0] is None:
+            and way_back(mount)[0] is None:
         return True
     if not (any(have(path) for path in (UKI, REPAIR_UKI) + PROMOTED_UKIS)
             and all(have(path) for path in (LIMINE, "m1n1/boot.bin"))
@@ -236,7 +240,7 @@ def is_omarchy_esp(mount, stage2_recovery=False, rescue=False):
     # Only Stage 2 recovery accepts an absent live file, and requires the verified
     # backup before the discovery scan can include that partition.
     return have(STAGE2) or (stage2_recovery and not os.path.lexists(os.path.join(mount, STAGE2))
-                            and (has_verified_stage2_backup(mount) or configured_set_at(mount)[0] is None))
+                            and (has_verified_stage2_backup(mount) or way_back(mount)[0] is None))
 
 
 # A replacement is written beside its target under this suffix, read back, then renamed over it.
@@ -506,6 +510,14 @@ def configured_set_at(mount, where=CONFIGURED_DIR):
     return (why, None, None, None) if why else (None, name, data, dtb)
 
 
+def way_back(mount):
+    """(None, name, Stage 2, tree) of the pair a rollback restores: the one in CONFIGURED_DIR, else the one in PREVIOUS_DIR.
+    With neither, (why CONFIGURED_DIR is not usable, None, None, None)."""
+    current = configured_set_at(mount)
+    previous = configured_set_at(mount, PREVIOUS_DIR) if current[0] else current
+    return current if previous[0] else previous
+
+
 def check_set(data, dtb, where):
     """(None, name) when the pair is listed in CONFIGURED_SETS and the Stage 2 is exactly <its loader> <its tree> <its U-Boot
     tail>, the tree one apple,k114s blob, the whole within Aura's 16 MiB slot; else (why, None)."""
@@ -528,9 +540,12 @@ def check_set(data, dtb, where):
 
 def rescue_set(mount):
     """What rollback stage2 would restore now, in words."""
-    why, name, _, _ = configured_set_at(mount)
+    why, name = configured_set_at(mount)[0], way_back(mount)[1]
     if why is None:
         return "%s (rollback stage2 restores it)" % name
+    if name:
+        return "%s, the PREVIOUS set, from %s/ (rollback stage2 restores it). PROBLEM: %s" % (
+            name, PREVIOUS_DIR, CONFIGURED_DIR + "/ is absent" if why == "absent" else why)
     if why == "absent":
         return "NONE: %s/ is absent; rollback stage2 would restore %s" % (
             CONFIGURED_DIR, "the pre-r1 backup" if has_verified_stage2_backup(mount) else "nothing")
@@ -620,14 +635,19 @@ def live_state(esp, m):
     return state
 
 
+def limine_lines(text):
+    """The lines of limine.conf as Limine reads them (init_config in its common/lib/config.c): no carriage returns, no
+    blanks at either end. Line N here is line N of the file. The Linux boot tools read the file the same way."""
+    return [line.replace("\r", "").strip(" \t") for line in text.split("\n")]
+
+
 def limine_entries(text):
     """[(visible index or None, path, efi)] in file order. The path joins the names
     with '/'; the '+' of an expanded folder is not part of a name, the name is the rest of the line after blanks, as
     Limine 12.9.6 reads it (common/lib/config.c). efi is the file of its path: line ('' for a folder)."""
     out, names = [], {}
     visible = collapsed = 0
-    for raw in text.split("\n"):
-        line = raw.lstrip(" \t")
+    for line in limine_lines(text):
         if line.startswith("/"):
             depth = len(line) - len(line.lstrip("/"))
             name = line[depth:]
@@ -647,11 +667,30 @@ def limine_entries(text):
     return out
 
 
-def default_value(text):
-    for line in text.split("\n"):
+def default_lines(text):
+    """[(line number, value)] of the default_entry lines Limine looks at. It uses the first, and reads no option below the
+    first menu entry."""
+    out = []
+    for number, line in enumerate(limine_lines(text)):
+        if line.startswith("/"):
+            break
         if line[:14].lower() == "default_entry:":
-            return line[14:].lstrip(" \t")
-    return None
+            out.append((number, line[14:].lstrip(" \t")))
+    return out
+
+
+def default_value(text):
+    return next((value for _, value in default_lines(text)), None)
+
+
+def set_default(text, value):
+    """TEXT with VALUE in its default_entry line, which must be the only one Limine looks at."""
+    found = default_lines(text)
+    if len(found) != 1:
+        raise Stop("limine.conf has %d default_entry lines above its first entry, not one; nothing written" % len(found))
+    lines = text.split("\n")
+    lines[found[0][0]] = "default_entry: " + value
+    return "\n".join(lines)
 
 
 def default_entry(text):
@@ -670,12 +709,13 @@ def default_text(text):
     if value is None:
         return "unset"
     if hit is None:
-        return "%s -> NAMES NO ENTRY (Limine would stop at the menu)" % value
-    if not hit[2]:
-        return "%s -> a folder (Limine would stop at the menu)" % value
-    if hit[0] is None:
-        return "%s -> %s (under a collapsed directory)" % (value, hit[1].split("/")[-1])
-    return "%s -> %s (entry %d)" % (value, hit[1].split("/")[-1], hit[0])
+        said = "NAMES NO ENTRY (Limine would stop at the menu)"
+    elif not hit[2]:
+        said = "a folder (Limine would stop at the menu)"
+    else:
+        said = "%s (%s)" % (hit[1].split("/")[-1], "under a collapsed directory" if hit[0] is None else "entry %d" % hit[0])
+    count = len(default_lines(text))
+    return "%s -> %s%s" % (value, said, "" if count == 1 else "; PROBLEM: the first of %d default_entry lines, and Limine uses only that one" % count)
 
 
 def show(state):
@@ -984,7 +1024,7 @@ def apply(esp, m, stage2_choice, variant, work, assume_yes):
 def rollback_configured(esp, explicit):
     """Put the configured Stage 2 set back: aura-try spent first (so no armed trial outlives the rollback), then the pinned
     tree, then the Stage 2, each written beside its target, read back and renamed; all checked again at the end."""
-    why, name, data, dtb = configured_set_at(esp.mount)
+    why, name, data, dtb = way_back(esp.mount)
     if why:
         raise Stop("%s. Nothing written%s" % (why, "" if explicit else
                    " (rollback stage2 never falls back to the pre-r1 backup while %s/ exists)" % CONFIGURED_DIR))
@@ -1017,7 +1057,7 @@ def rollback_configured(esp, explicit):
 def rollback(esp, m, what):
     esp.open(True, stage2_recovery=(what in ("stage2", "configured")), rescue=(what in ("stage2", "configured")))
     try:
-        if what == "configured" or (what == "stage2" and os.path.isdir(esp.path(CONFIGURED_DIR))):
+        if what == "configured" or (what == "stage2" and (os.path.isdir(esp.path(CONFIGURED_DIR)) or way_back(esp.mount)[0] is None)):
             name, done = rollback_configured(esp, what == "configured")
             _, _, tree, loader, _ = next(entry for entry in CONFIGURED_SETS if entry[0] == name)
             finish(esp, m,
@@ -1190,8 +1230,7 @@ def switch_kernel(esp, m, variant):
 
 
 def first_repair_target(text):
-    # Split only at "\n" as Limine and limine_entries do: splitlines() also breaks at \x0c, \u2028 and others.
-    lines = [line.lstrip() for line in text.split("\n")]
+    lines = limine_lines(text)
     entries = [index for index, line in enumerate(lines) if line.startswith("/")]
     if default_value(text) != "1" or not entries or lines[entries[0]] not in REPAIR_TITLES:
         raise Stop("the default does not resolve to the first repair entry; nothing written")
@@ -1252,12 +1291,7 @@ def switch_default(esp, m, choice):
             if "#" in hit[2] and hashlib.blake2b(esp.get(efi)).hexdigest() != hit[2].split("#", 1)[1]:
                 raise Stop("%s does not match its hash in limine.conf (Limine would wait for a key the keyboard cannot "
                            "give); nothing written" % efi)
-            lines = text.split("\n")
-            at = [i for i, l in enumerate(lines) if l[:14].lower() == "default_entry:"]
-            if len(at) != 1:
-                raise Stop("limine.conf has %d default_entry lines, not one; nothing written" % len(at))
-            lines[at[0]] = "default_entry: " + value
-            new = "\n".join(lines)
+            new = set_default(text, value)
             if default_entry(new) is None or default_entry(new)[2] != hit[2]:
                 raise Stop("internal: the new default does not resolve; nothing written")
             esp.put(LIMINE, new.encode("utf-8"))
@@ -1265,7 +1299,7 @@ def switch_default(esp, m, choice):
             if REPAIR_UKI not in text:
                 raise Stop("limine.conf has no repair entry (after the r3a promotion it is gone on purpose); nothing written. "
                            "Use  default k114s  or  default k114s-r3b")
-            titles = [l for l in text.split("\n") if l.lstrip().startswith("/")]
+            titles = [l for l in limine_lines(text) if l.startswith("/")]
             if not titles or titles[0] not in REPAIR_TITLES:
                 raise Stop("the repair entry is not the first menu entry; not changing the default")
             if choice in ("repair", "r1", "r1a"):
@@ -1355,10 +1389,9 @@ def saved_repair_block(esp):
 def drop_sub_entry(text, name):
     """TEXT without the sub-entry '//NAME' (its line up to the next entry line)."""
     out, skip = [], False
-    for line in text.split("\n"):
-        stripped = line.strip(" \t")
-        if stripped.startswith("/"):
-            skip = stripped == "//" + name
+    for line, read_as in zip(text.split("\n"), limine_lines(text)):
+        if read_as.startswith("/"):
+            skip = read_as == "//" + name
         if not skip:
             out.append(line)
     return "\n".join(out)
@@ -1367,16 +1400,13 @@ def drop_sub_entry(text, name):
 def with_repair_block(text, block):
     """TEXT with BLOCK as the first menu entry (before any '###' lines directly above the first entry, where the
     promotion cut it from) and default_entry 1. An empty BLOCK keeps the existing first repair entry."""
-    lines = text.split("\n")
-    first = next((i for i, l in enumerate(lines) if l.startswith("/")), None)
+    read_as = limine_lines(text)
+    first = next((i for i, l in enumerate(read_as) if l.startswith("/")), None)
     if first is None:
         raise Stop("limine.conf has no menu entry; nothing written")
-    while first > 0 and lines[first - 1].startswith("###"):
+    while first > 0 and read_as[first - 1].startswith("###"):
         first -= 1
-    at = [i for i, l in enumerate(lines[:first]) if l[:14].lower() == "default_entry:"]
-    if len(at) != 1:
-        raise Stop("limine.conf has %d default_entry lines before its first entry, not one; nothing written" % len(at))
-    lines[at[0]] = "default_entry: 1"
+    lines = set_default(text, "1").split("\n")
     new = "\n".join(lines[:first] + block.split("\n")[:-1] + lines[first:])
     if first_repair_target(new) != REPAIR_UKI or new.count(REPAIR_UKI) != 1:
         raise Stop("internal: the restored menu does not start the repair entry; nothing written")

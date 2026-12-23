@@ -63,8 +63,10 @@ entry_id() { printf '%s' "$1" | sed 's#/#.#g; s#[^A-Za-z0-9+_.@-]#-#g'; }
 
 # limine.conf as Limine's config.c reads it: no carriage returns, no blanks at either end of a line.
 conf() { tr -d '\r' < "$CONF" | sed 's/^[[:blank:]]*//; s/[[:blank:]]*$//'; }
+# The global options: Limine reads none below the first menu entry.
+options() { conf | sed '/^\//,$d'; }
 # The value of a global option: the first line that starts with its name (any case) and a colon. Nothing when unset.
-option() { conf | awk -v k="$1:" 'tolower(substr($0, 1, length(k))) == k && !n++ { v = substr($0, length(k) + 1); sub(/^[ \t]+/, "", v); print v }'; }
+option() { options | awk -v k="$1:" 'tolower(substr($0, 1, length(k))) == k && !n++ { v = substr($0, length(k) + 1); sub(/^[ \t]+/, "", v); print v }'; }
 
 # One line per entry in menu order: INDEX<TAB>PATH<TAB>BOOT-PATH ("" for a directory). Depth is the number of
 # leading slashes; a '+' after them marks a directory as expanded and is not part of the name.
@@ -92,7 +94,7 @@ index_label() {
 
 cmd_entries() {
   [ -r "$CONF" ] || die "cannot read $CONF"
-  conf | grep -i '^default_entry:'
+  options | grep -i '^default_entry:'
   list_entries | while IFS="$(printf '\t')" read -r i p bp; do
     [ "$i" -gt 0 ] || i=-
     printf '%2s  %-44s  %s\n' "$i" "$(entry_id "$p")" "${bp:-(directory)}"
@@ -111,12 +113,12 @@ check_boot_file() {
   return 0
 }
 
-default_count() { conf | grep -ci '^default_entry:'; }
+default_count() { options | grep -ci '^default_entry:'; }
 # The list_entries row default_entry names (an index, or a path matched name by name), or nothing and a reason on
 # stderr. A row with an empty boot path is a directory: the caller refuses it.
 default_row() {
   v=$(option default_entry)
-  [ "$(default_count)" = 1 ] || { echo "limine.conf has $(default_count) default_entry lines, not one (with none Limine tries entry 1, with more it uses the first)" >&2; return 1; }
+  [ "$(default_count)" = 1 ] || { echo "limine.conf has $(default_count) default_entry lines above its first entry, not one (with none Limine tries entry 1, with more it uses the first)" >&2; return 1; }
   case $v in
     '') echo "default_entry is empty" >&2; return 1 ;;
     *[!0-9]*)

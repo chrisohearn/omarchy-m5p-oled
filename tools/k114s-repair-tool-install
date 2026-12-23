@@ -17,8 +17,11 @@ The plain run writes two files:
 
 --configured copies the Stage 2 in use and its pinned tree to k114s-repair/configured/, the set  rollback stage2  restores
 from macOS. Only a pair listed in the tool's CONFIGURED_SETS is accepted. It is a separate step because the tool in the
-macOS folder must list the new pair first: an older one refuses it, and then has no way back. The old set stays until the
-new one has been written beside it and read back.
+macOS folder must list the new pair first: an older one refuses it, and then has no way back.
+
+FAT has no way to swap both files in one step. So the new pair is written and read back in configured.new/ first, and then a
+whole copy of the old pair in configured.prev/. Only then are the two files replaced. Wherever that is cut short,  rollback
+stage2  finds a whole pair: the new one, or the copy of the old one. The copy stays there until the next renewal.
 """
 import argparse
 import hashlib
@@ -96,6 +99,19 @@ def entries(esp, loader_path):
     return (json.dumps({"loaders": loaders, "trailers": trailers}, indent=1) + "\n").encode(), len(loaders), len(trailers)
 
 
+def write_pair(esp, where, pair):
+    """The folder WHERE, new, with PAIR in it: on the disk, and accepted by the macOS tool's own check."""
+    folder = os.path.join(esp, where)
+    shutil.rmtree(folder, ignore_errors=True)
+    os.mkdir(folder)
+    for file, data in pair.items():
+        write_whole(os.path.join(folder, file), data)
+    why = repair.configured_set_at(esp, where)[0]
+    if why:
+        raise OSError(why)
+    os.sync()
+
+
 def refresh_rescue_set(esp, check):
     """--configured: put the Stage 2 in use and its pinned tree where  rollback stage2  finds them."""
     pinned = repair.REPAIR_DIR + "/k114s.dtb"
@@ -107,31 +123,38 @@ def refresh_rescue_set(esp, check):
     if why:
         die(why)
     print("rescue set:   %s" % repair.rescue_set(esp))
-    same = repair.configured_set_at(esp)[1] == name
+    unusable, current, data, dtb = repair.configured_set_at(esp)
+    same = current == name
     print("in use:       %s  (%s)" % (name, "the rescue set is up to date" if same else "will be written to %s/" % repair.CONFIGURED_DIR))
-    if same or check:
+    # A pair that is not usable is not worth a copy, and must not replace the good copy of a run that was cut short.
+    old = {} if unusable else {"boot-ctxr.bin": data, "k114s.dtb": dtb}
+    if old and not same:
+        print("kept:         %s  (will be copied to %s/ first)" % (current, repair.PREVIOUS_DIR))
+    if check:
+        return 0
+    staged = os.path.join(esp, repair.CONFIGURED_DIR + ".new")
+    if same:
+        shutil.rmtree(staged, ignore_errors=True)   # empty, left by a run that was cut short at its very end
         return 0
     stat = os.statvfs(esp)
-    if stat.f_bavail * stat.f_frsize < sum(map(len, new.values())) + NEEDS:
-        die("the ESP has too little free space for a second copy of the set")
-    folder, staged = os.path.join(esp, repair.CONFIGURED_DIR), os.path.join(esp, repair.CONFIGURED_DIR + ".new")
-    shutil.rmtree(staged, ignore_errors=True)
+    if stat.f_bavail * stat.f_frsize < sum(map(len, [*new.values(), *old.values()])) + NEEDS:
+        die("the ESP has too little free space for the new set and a copy of the old one")
     try:
-        os.mkdir(staged)
-        for file, data in new.items():
-            write_whole(os.path.join(staged, file), data)
-        why = repair.configured_set_at(esp, repair.CONFIGURED_DIR + ".new")[0]
-        if why:
-            raise OSError(why)
-        os.sync()
+        write_pair(esp, repair.CONFIGURED_DIR + ".new", new)
+        if old:
+            write_pair(esp, repair.PREVIOUS_DIR, old)
     except OSError as error:
         shutil.rmtree(staged, ignore_errors=True)
-        sys.exit("k114s-repair-tool-install: the new set did not verify (%s); the old set is still in place" % error)
-    os.makedirs(folder, exist_ok=True)
-    for file in new:
-        os.replace(os.path.join(staged, file), os.path.join(folder, file))
-    os.rmdir(staged)
-    os.sync()
+        sys.exit("k114s-repair-tool-install: a copy did not verify (%s); the old set is still in place" % error)
+    try:
+        os.makedirs(os.path.join(esp, repair.CONFIGURED_DIR), exist_ok=True)
+        for file in new:
+            os.replace(os.path.join(staged, file), os.path.join(esp, repair.CONFIGURED_DIR, file))
+        os.rmdir(staged)
+        os.sync()
+    except OSError as error:
+        sys.exit("k114s-repair-tool-install: stopped while replacing the set (%s). Run this again. Until then the rescue set is: %s"
+                 % (error, repair.rescue_set(esp)))
     print("rescue set:   %s" % repair.rescue_set(esp))
     if repair.configured_set_at(esp)[1] != name:
         sys.exit("k114s-repair-tool-install: the rescue set does not read back; run this again")

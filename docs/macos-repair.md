@@ -18,7 +18,9 @@ layout. Which command fits which failure: [When Linux does not start](k114s-boot
 | `restore-repair --check`, then `restore-repair` | the last resort: puts an old fixed kernel image back. It has steps before and after, so read the boot page first |
 
 In `status`, `Stage 2 (boot-ctxr)` must show a name, not `unknown`; `rescue set` must name a set; `Limine default entry` must end
-in an entry number. A `PROBLEM` line names a file that Linux needs and that is gone, and makes `status` exit with an error.
+in an entry number. A line that starts with `PROBLEM` names a file that Linux needs and that is gone, and makes `status` exit
+with an error. On the `rescue set` line, `PROBLEM` means that a renewal was cut short: `rollback stage2` still works, with the set
+before it. On the `Limine default entry` line it means that `default_entry` is there more than once; remove all but the first.
 `installed kernel UKI: REMOVED` is normal: it means November's original image, which is gone on purpose.
 
 Every file is written beside the old one, read back, and only then put in its place. If the tool stops, it says why, and
@@ -51,6 +53,9 @@ shasum -a 256 k114s-repair/k114s.dtb m1n1/boot-ctxr.bin        # the same two ha
 cd / && sudo diskutil unmount <EFI volume>
 ```
 
+If the first two hashes are not a pair from that table, a renewal was cut short: use the two files in
+`k114s-repair/configured.prev/` instead.
+
 ## What it needs
 
 | Where | Files | For |
@@ -59,6 +64,7 @@ cd / && sudo diskutil unmount <EFI volume>
 | | `promotion/` | `restore-repair` and `stage2 r3-gpu` |
 | | `payload/` | the other `stage2` names |
 | EFI partition | `k114s-repair/configured/` | `rollback stage2`. Without this folder it restores the Stage 2 from before November's repair |
+| | `k114s-repair/configured.prev/` | the set before that one, for `rollback stage2` while `configured/` is not whole. There since the first renewal |
 | | the rest of `k114s-repair/` | `restore-repair` |
 
 If the macOS folder is lost, its first four files come from this repository: [`macos/k114s-repair`](../macos/k114s-repair), the
@@ -82,9 +88,13 @@ Nothing updates the tool in macOS by itself. After a change to it, or a new Stag
    ```
 
 3. Only then renew the rescue set, in Linux: `sudo python3 -B -I tools/k114s-repair-tool-install --configured --check`, then
-   the same without `--check`. It copies the Stage 2 in use and its tree to `k114s-repair/configured/`, and keeps the old set
-   until the new one has been read back. The order matters: `rollback stage2` restores only pairs listed in the tool's
-   `CONFIGURED_SETS`. An older tool that meets a newer pair stops, and then there is no way back until step 2 is done.
+   the same without `--check`. It copies the Stage 2 in use and its tree to `k114s-repair/configured/`. Before that it puts a
+   whole copy of the old set in `k114s-repair/configured.prev/`, which stays there. So a power cut at any moment leaves a set that
+   `rollback stage2` can use; run the same command again to finish. The order matters: `rollback stage2` restores only pairs
+   listed in the tool's `CONFIGURED_SETS`, and an older tool does not know `configured.prev/`. When it meets a newer pair it
+   stops, and then there is no way back until step 2 is done.
+4. In macOS once more: `sudo ./k114s-repair status` must name the new set on its `rescue set` line. Then put the new hashes in
+   the [table](k114s-boot.md#stage-2).
 
 The tool knows a Stage 2 by the exact sha256 of its loader and of its U-Boot. A new Stage 2 therefore needs a line in
 `CONFIGURED_SETS`, and a new loader or U-Boot also one in `KNOWN_LOADERS` or `KNOWN_TRAILERS`, all in

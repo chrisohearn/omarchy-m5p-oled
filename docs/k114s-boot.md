@@ -24,8 +24,9 @@ For example:
   the tool. [kernel.md](kernel.md) lists the two kernels installed now.
 - The menu keeps the package names because the repair tool and the checks look entries up by them, and
   `limine-snapper-sync` reserves words such as "Backup". The built-in keyboard does not work in that menu.
-- `default_entry` must appear once and be an entry path such as `Omarchy/linux-k114s-r3b`, with no blank after it. A number
-  would shift when an entry is added. A folder or an unknown name stops at the menu. An image that does not match the
+- `default_entry` must appear once, above the first entry (the first line that starts with `/`), and be an entry path such as
+  `Omarchy/linux-k114s-r3b`. Limine uses the first one, and reads none below that point. A number would shift when an entry is
+  added. A folder or an unknown name stops at the menu. An image that does not match the
   `#hash` in its `path:` line makes Limine wait for a key. Either way the only way on is to hold the power button.
 - `limine.conf` also holds the disk-unlock command line. Never print or share the whole file. Leave
   `ENABLE_ENROLL_LIMINE_CONFIG` off: with it on, Limine refuses a file edited by hand, and the ways back below need that.
@@ -90,7 +91,7 @@ tested file. Keep the old files on the Linux disk (today's are in
 **Leave `k114s-repair/configured/` alone at first.** The macOS tool restores only pairs listed in its `CONFIGURED_SETS`. With
 any other pair in that folder, `rollback stage2` writes nothing and the way back is gone. So replace the pair only after a tool
 that lists the new one is in the macOS folder and has shown it there ([in this order](macos-repair.md#keep-it-current)).
-Today's Stage 2 is not listed yet, which is why the older pair is still there.
+The tool in this repository lists today's Stage 2. The older pair stays until that tool is in the macOS folder.
 
 ## Try a kernel once
 
@@ -148,7 +149,8 @@ repair tool's folder ([macos-repair.md](macos-repair.md)) and look first, which 
 | Both kernels fail, for example after an update rebuilt both images | `restore-repair`, the last resort |
 
 **Stage 2.** `rollback stage2` marks a pending trial `spent`, then puts back the tree and Stage 2 from
-`k114s-repair/configured/`. If Main then fails, try Backup, the kernel known to work with that pair.
+`k114s-repair/configured/`. If a renewal of that pair was cut short, it uses the one before it, in `configured.prev/`. If Main
+then fails, try Backup, the kernel known to work with that pair.
 
 If the tool ends with an error, the files may be restored all the same. `status` can stop with the same error, so compare them
 yourself with the last two rows of the [table](#stage-2). If both match, the rollback is done:
@@ -166,8 +168,8 @@ the hook would join today's loader with the older tree, a pair nobody has tried.
 `sudo /usr/local/lib/omarchy-k114s/update-boot-ctxr`. With the table's loader and tree that gives `8c26139f` again (worked out
 from the script, not tried).
 
-**The other kernel.** `sudo ./k114s-repair default k114s` selects the `linux-k114s` slot, whichever role it has. For the
-`linux-k114s-r3b` slot, edit the file by hand:
+**The other kernel.** `sudo ./k114s-repair default k114s` selects the `linux-k114s` slot, whichever role it has, and
+`default k114s-r3b` the other one. If the tool in macOS is too old to know that name, edit the file by hand:
 
     sudo diskutil mount <EFI volume>
     sudo sed -i '' 's#^default_entry: .*#default_entry: Omarchy/linux-k114s-r3b#' /Volumes/EFI/limine.conf

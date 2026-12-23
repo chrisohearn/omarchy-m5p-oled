@@ -19,8 +19,10 @@ if [ ! -r "$CONF" ] && [ "$(id -u)" != 0 ] && [ -z "${K114S_ESP:-}" ]; then exec
 conf=$(tr -d '\r' < "$CONF" | sed 's/^[[:blank:]]*//; s/[[:blank:]]*$//')
 entry_id() { printf '%s' "$1" | sed 's#/#.#g; s#[^A-Za-z0-9+_.@-]#-#g'; }
 efivar() { [ -r "$EFIVARS/$1-$BLI" ] && tail -c +5 "$EFIVARS/$1-$BLI" | iconv -f UTF-16LE -t UTF-8 2>/dev/null | tr -d '\0'; }
-# the value of a global option: the first line that starts with its name (any case) and a colon; fails when unset
-opt() { grep -i -m1 "^$1:" <<<"$conf" | sed 's/^[^:]*:[[:blank:]]*//'; }
+# the value of a global option: the first line that starts with its name (any case) and a colon; fails when unset.
+# Limine reads no option below the first menu entry.
+options=$(sed '/^\//,$d' <<<"$conf")
+opt() { grep -i -m1 "^$1:" <<<"$options" | sed 's/^[^:]*:[[:blank:]]*//'; }
 
 # INDEX<TAB>PATH<TAB>KERNEL-VERSION in menu order. Hidden entries keep their paths but have a negative index;
 # KERNEL-VERSION is empty for entries that boot no kernel (directories, other loaders)
@@ -78,6 +80,8 @@ if [ $defset != 0 ]; then echo "  WARNING: limine.conf has no default_entry"
 elif [ -z "$main" ]; then echo "  WARNING: default_entry '$def' names no kernel entry"
 else case $def in *[!0-9]*) ;; *) echo "  note: default_entry is index $def, which is $main" ;; esac
 fi
+count=$(grep -ci '^default_entry:' <<<"$options")
+[ "$count" -le 1 ] || echo "  WARNING: limine.conf has $count default_entry lines. Limine uses the first; remove the others"
 case $(opt remember_last_entry | tr 'A-Z' 'a-z') in
   yes) echo "  note: remember_last_entry is on: Limine may start the entry it booted last, not Main" ;;
 esac

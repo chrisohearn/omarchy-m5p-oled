@@ -84,65 +84,186 @@ for case in "wrong loader" "no tree" "no esp" "damaged list"; do
 done
 
 # --- --configured: the rescue set follows the Stage 2 in use, only when asked and only when that pair is listed --------
-# RS runs the installer with the fixture's Stage 2 (loader "B21LDR", its tree and tail) as the one listed set, "new-set".
-# CUT=N makes the N-th rename fail; ROT=1 spoils the staged Stage 2 after it is written.
+# rs.py runs the installer, and the macOS tool on the same folder, with two sets listed: "new-set" is the fixture's Stage 2 in
+# use (loader "B21LDR", its tree and tail), "old-set" the pair in $W/old. CUT=N makes the N-th rename fail, ROT=PATH spoils
+# that file after its rename, FREE=N is the free space.
 cat > "$W/rs.py" <<'PY'
-import gzip, hashlib, importlib.machinery, importlib.util, os, sys
-repo, esp = sys.argv[1:3]
+import contextlib, hashlib, importlib.machinery, importlib.util, io, os, shutil, sys, types
+repo, top, command = sys.argv[1], sys.argv[2], sys.argv[3:]
+esp = top + "/esp"
 spec = importlib.util.spec_from_loader("install", importlib.machinery.SourceFileLoader("install", repo + "/tools/k114s-repair-tool-install"))
 install = importlib.util.module_from_spec(spec); spec.loader.exec_module(install)
-r, h = install.repair, lambda b: hashlib.sha256(b).hexdigest()
+r, h, read = install.repair, lambda b: hashlib.sha256(b).hexdigest(), install.read
+def pair(folder):
+    return tuple(read(folder + name) if os.path.exists(folder + name) else None for name in ("/boot-ctxr.bin", "/k114s.dtb"))
+new, old = (read(esp + "/m1n1/boot-ctxr.bin"), read(top + "/new.dtb")), pair(top + "/old")
+whole = {new: "new", old: "old", (None, None): "none"}
+tail = new[0][6 + len(new[1]):]
+r.KNOWN_LOADERS += (("new-loader", 6, h(new[0][:6])), ("old-loader", 6, h(old[0][:6])))
+r.KNOWN_TRAILERS += (("tail", h(tail)),)
+r.CONFIGURED_SETS += (("old-set", h(old[0]), h(old[1]), "old-loader", "tail"),)
+if not os.environ.get("UNLISTED"):
+    r.CONFIGURED_SETS += (("new-set", h(new[0]), h(new[1]), "new-loader", "tail"),)
+r.manifest = lambda: {"stage2_sha256": {}, "payload": {}, "original_kernel_sha256": "x", "aura_prefix_bytes": 4,
+                      "aura_prefix_sha256": "0" * 64, "uboot_trailer_sha256": "0" * 64}
+
+os.sync = lambda: None   # no test needs the whole computer's disks written
+os.fsync = lambda number: None
+
+def rollback(disk):
+    """What the macOS tool's  rollback stage2  puts back on a copy of DISK whose live Stage 2 and pinned tree are broken."""
+    mac = top + "/mac"
+    shutil.rmtree(mac, ignore_errors=True); shutil.copytree(disk, mac)
+    live = [mac + "/m1n1/boot-ctxr.bin", mac + "/k114s-repair/k114s.dtb"]
+    for path in live:
+        install.write_whole(path, b"broken")
+    try:
+        with contextlib.redirect_stdout(io.StringIO()):
+            r.main(["k114s_repair.py", "rollback", "stage2", "--esp-dir", mac])
+    except r.Stop as stop:
+        return "nothing (%s)" % stop
+    return whole.get(tuple(map(read, live)), "a mixed pair")
+
+def renew(disk, cut):
+    """--configured on DISK in a process of its own that dies before its CUT-th change to a file. Its exit status."""
+    child = os.fork()
+    if child:
+        return os.waitstatus_to_exitcode(os.waitpid(child, 0)[1])
+    changes, unsaved, swapping = 0, False, False
+    def step():
+        nonlocal changes
+        changes += 1
+        if changes == cut:
+            os._exit(9)
+    def counted(function):
+        def call(*args, **keys):
+            nonlocal unsaved, swapping
+            if function is replace and os.path.basename(os.path.dirname(args[1])) == "configured":
+                if unsaved and not swapping:   # FAT keeps no order between changes that are not on the disk yet
+                    os._exit(7)
+                swapping = True
+            step()
+            function(*args, **keys)
+            unsaved = True
+        return call
+    def opened(path, mode="r"):
+        if "w" in mode:
+            step()
+        stream = open(path, mode)
+        if "w" in mode:
+            step()   # the file is there, and empty
+        return stream
+    def synced():
+        nonlocal unsaved
+        unsaved = False
+    replace = os.replace
+    for name in ("replace", "mkdir", "rmdir", "unlink", "remove", "fsync"):
+        setattr(os, name, counted(getattr(os, name)))
+    install.open, os.sync = opened, synced
+    status = 8
+    try:
+        with contextlib.redirect_stdout(io.StringIO()):
+            status = install.main(["--esp", disk, "--configured"])
+    finally:
+        os._exit(status)
+
+if command[0] == "cuts":   # cut the power before every single change
+    disk, results, cut, status = top + "/disk", {}, 0, 9
+    while status == 9:
+        cut += 1
+        shutil.rmtree(disk, ignore_errors=True); shutil.copytree(esp, disk)
+        status = renew(disk, cut)
+        got = rollback(disk)
+        if got not in ("old", "new"):
+            print("cut %d: rollback stage2 restores %s" % (cut, got))
+        results[got] = results.get(got, 0) + 1
+        again = renew(disk, 0)
+        done = whole.get(pair(disk + "/k114s-repair/configured")), os.path.exists(disk + "/k114s-repair/configured.new")
+        if (again, done, rollback(disk)) != (0, ("new", False), "new"):
+            print("cut %d: a second run ends with %s %s" % (cut, again, done))
+    print("exit %d, more than 15 cuts: %s, restored: %s" % (status, cut > 15, " ".join(sorted(results))))
+elif command[0] == "rollback":
+    print(rollback(esp))
+elif command[0] == "pair":
+    print(whole.get(pair(esp + "/k114s-repair/" + command[1]), "mixed"))
+else:
+    rename, count = os.replace, [0]
+    def replace(source, target):
+        count[0] += 1
+        if str(count[0]) == os.environ.get("CUT"):
+            raise OSError(5, "simulated write error")
+        rename(source, target)
+        if target.endswith(os.environ.get("ROT", "no such file")):
+            with open(target, "ab") as stream:
+                stream.write(b"rot")
+    os.replace = replace
+    if os.environ.get("FREE"):
+        os.statvfs = lambda path: types.SimpleNamespace(f_bavail=int(os.environ["FREE"]), f_frsize=1)
+    sys.exit(install.main(["--esp", esp] + command))
+PY
+RS() { python3 -B -I "$W/rs.py" "$R" "$W" "$@" 2>&1; }
+S=$E/k114s-repair/configured
+left() { find "$E" -name '*.new' -o -name '*k114s-new' | wc -l | tr -d ' '; }
+build() { # a listed Stage 2 in use with its pinned tree, the tool copy already installed, and the older listed set as rescue set
+  mkesp B21LDR aurora12-uboot; mkdir -p "$S" "$W/old" "$E/EFI/Linux"; echo k > "$E/EFI/Linux/omarchy_linux-k114s.efi"
+  printf 'default_entry: 1\n/K114s\n  protocol: efi\n  path: boot():/EFI/Linux/omarchy_linux-k114s.efi\n' > "$E/limine.conf"
+  python3 -I - "$E" "$W" <<'PY'
+import sys
+esp, top = sys.argv[1:]
 data = open(esp + "/m1n1/boot-ctxr.bin", "rb").read()
 tree = data[6:6 + int.from_bytes(data[10:14], "big")]; tail = data[6 + len(tree):]
-r.KNOWN_LOADERS += (("new-loader", 6, h(data[:6])),); r.KNOWN_TRAILERS += (("new-tail", h(tail)),)
-if not os.environ.get("UNLISTED"):
-    r.CONFIGURED_SETS += (("new-set", h(data), h(tree), "new-loader", "new-tail"),)
-rename, count = os.replace, [0]
-def replace(source, target):
-    count[0] += 1
-    if str(count[0]) == os.environ.get("CUT"):
-        raise OSError(5, "simulated power cut")
-    rename(source, target)
-    if os.environ.get("ROT") and target.endswith("configured.new/boot-ctxr.bin"):
-        with open(target, "ab") as stream:
-            stream.write(b"rot")
-os.replace = replace
-sys.exit(install.main(["--esp", esp] + sys.argv[3:]))
+older = tree[:28] + b"\0\0\0\1" + tree[32:]   # another boot_cpuid_phys: a tree as good as the other one, and not the same
+for path in (esp + "/k114s-repair/k114s.dtb", top + "/new.dtb"):
+    open(path, "wb").write(tree)
+for folder in (esp + "/k114s-repair/configured", top + "/old"):
+    open(folder + "/boot-ctxr.bin", "wb").write(b"B18LDR" + older + tail); open(folder + "/k114s.dtb", "wb").write(older)
 PY
-RS() { python3 -B -I "$W/rs.py" "$R" "$E" "$@" 2>&1; }
-S=$E/k114s-repair/configured
-old_set() { (cd "$S" && cat boot-ctxr.bin k114s.dtb); }
-left() { find "$E" -name '*.new' -o -name '*k114s-new' | wc -l | tr -d ' '; }
-usable() { cmp "$S/boot-ctxr.bin" "$E/m1n1/boot-ctxr.bin" && cmp "$S/k114s.dtb" "$E/k114s-repair/k114s.dtb" && echo new; }
-mkset() { # a listed Stage 2 in use with its pinned tree, the tool copy already installed, and an older rescue set
-  mkesp B21LDR aurora12-uboot; mkdir "$S"; printf 'old stage 2' > "$S/boot-ctxr.bin"; printf 'old tree' > "$S/k114s.dtb"
-  python3 -I -c 'import sys; d = open(sys.argv[1] + "/m1n1/boot-ctxr.bin", "rb").read()
-open(sys.argv[1] + "/k114s-repair/k114s.dtb", "wb").write(d[6:6 + int.from_bytes(d[10:14], "big")])' "$E"
-  [ "${1:-}" = no-tool ] || RS --loader "$L" > /dev/null
 }
-mkset no-tool; out=$(RS --loader "$L"); ok "a normal run leaves the rescue set as it was" "$? $(old_set)" "0 old stage 2old tree"
-has "and says whether it is usable" "$out" "rescue set:   NOT USABLE: .*a pair this tool does not list"
+mkset() { rm -r "$E"; cp -r "$W/${1:-with-tool}" "$E"; }
+build; cp -r "$E" "$W/no-tool"; RS --loader "$L" > /dev/null; cp -r "$E" "$W/with-tool"
+mkset no-tool; out=$(RS --loader "$L"); ok "a normal run leaves the rescue set as it was" "$? $(RS pair configured)" "0 old"
+has "and names it" "$out" "rescue set:   old-set (rollback stage2 restores it)"
+printf x >> "$S/boot-ctxr.bin"; out=$(RS --loader "$L"); has "or says that it is not usable" "$out" "rescue set:   NOT USABLE: .*a pair this tool does not list"
 out=$(RS --loader "$L" --check); has "--check says so too" "$out" "rescue set:   NOT USABLE"
 rm -r "$S"; RS --loader "$L" > /dev/null; ok "a normal run does not create a rescue set" "$(test -e "$S"; echo $?)" 1
 mkset no-tool; before=$(sum "$E"); out=$(RS --configured)
 ok "--configured refuses before the tool copy on the ESP is this one" "$? $(grep -c 'without --configured first.*nothing written' <<< "$out") $(sum "$E")" "1 1 $before"
 mkset; before=$(sum "$E"); out=$(RS --configured --check)
 ok "--configured --check names the set and writes nothing" "$? $(grep -c 'new-set.*will be written' <<< "$out") $(sum "$E")" "0 1 $before"
-out=$(RS --configured); ok "--configured writes the set in use, nothing staged is left" "$? $(usable) $(left)" "0 new 0"
+has "and says which set it keeps a copy of" "$out" "kept:         old-set  (will be copied to k114s-repair/configured.prev/ first)"
+out=$(RS --configured); ok "--configured writes the set in use and keeps the old one; nothing staged is left" \
+  "$? $(RS pair configured) $(RS pair configured.prev) $(left)" "0 new old 0"
 has "and says what rollback stage2 restores now" "$out" "rescue set:   new-set (rollback stage2 restores it)"
+ok "and it does" "$(RS rollback)" new
 before=$(sum "$E"); out=$(RS --configured); ok "a second run is up to date" "$? $(grep -c 'up to date' <<< "$out") $(sum "$E")" "0 1 $before"
-rm -r "$S"; out=$(RS --configured); ok "--configured creates a missing set" "$? $(usable) $(left)" "0 new 0"
+rm -r "$S" "$S.prev"; out=$(RS --configured); ok "--configured creates a missing set" "$? $(RS pair configured) $(RS pair configured.prev) $(left)" "0 new none 0"
 mkset; before=$(sum "$E"); out=$(UNLISTED=1 RS --configured)
 ok "a Stage 2 the tool does not list never becomes the rescue set" "$? $(grep -c 'does not list.*nothing written' <<< "$out") $(sum "$E")" "1 1 $before"
 mkset; printf x >> "$E/k114s-repair/k114s.dtb"; before=$(sum "$E"); out=$(RS --configured)
 ok "nor does one whose pinned tree is another file" "$? $(grep -c 'nothing written' <<< "$out") $(sum "$E")" "1 1 $before"
-mkset; out=$(ROT=1 RS --configured)
-ok "a staged copy that does not read back leaves the old set in place" "$? $(grep -c 'old set is still in place' <<< "$out") $(old_set) $(left)" "1 1 old stage 2old tree 0"
-for cut in 1 2 3; do
-  mkset; out=$(CUT=$cut RS --configured); rc=$?
-  ok "stopped before rename $cut: the old set is still whole" "$rc $(old_set)" "1 old stage 2old tree"
+mkset; before=$(sum "$E"); out=$(FREE=$(((2 << 20) + $(cat "$W/new.dtb" "$E/m1n1/boot-ctxr.bin" | wc -c))) RS --configured)
+ok "without room for the copy of the old set nothing is written" "$? $(grep -c 'too little free space.*nothing written' <<< "$out") $(sum "$E")" "1 1 $before"
+for file in configured.new/boot-ctxr.bin configured.prev/k114s.dtb; do
+  mkset; out=$(ROT=$file RS --configured)
+  ok "$file does not read back: the old set stays in place" "$? $(grep -c 'old set is still in place' <<< "$out") $(RS pair configured) $(left)" "1 1 old 0"
 done
-mkset; out=$(CUT=4 RS --configured); ok "stopped between the two files: the tool refuses the mixed pair" "$? $(RS --loader "$L" --check | grep -c 'rescue set:   NOT USABLE')" "1 1"
-out=$(RS --configured); ok "and running it again finishes" "$? $(usable) $(left)" "0 new 0"
+for cut in 1 2 3 4 5; do
+  mkset; out=$(CUT=$cut RS --configured); rc=$?
+  ok "rename $cut of 6 fails: the old set is still whole" "$rc $(RS pair configured) $(RS rollback)" "1 old old"
+done
+mkset; out=$(CUT=6 RS --configured); rc=$?
+ok "the last rename fails, between the two files: rollback stage2 restores the old set from its copy" "$rc $(RS pair configured) $(RS rollback)" "1 mixed old"
+has "and the run says so" "$out" "Run this again. Until then the rescue set is: old-set, the PREVIOUS set, from k114s-repair/configured.prev/"
+has "and so does the next one" "$(RS --loader "$L" --check)" "rescue set:   old-set, the PREVIOUS set, .*PROBLEM: k114s-repair/configured/ holds .* a pair this tool does not list"
+cp -r "$E" "$W/half"
+out=$(RS --configured); ok "and running it again finishes, and the copy of the old set is still there" \
+  "$? $(RS pair configured) $(RS pair configured.prev) $(left)" "0 new old 0"
+
+# The power goes before each change to a file in turn. The macOS tool must always find a whole pair, old or new, and a second
+# run must finish. It starts from an old set, from one with the copy an earlier renewal left, and from a half-renewed one.
+all="exit 0, more than 15 cuts: True, restored: new old"
+mkset; ok "power cut at any step: rollback stage2 restores a whole pair" "$(RS cuts)" "$all"
+cp -r "$S" "$S.prev"; ok "the same with an earlier copy in the way" "$(RS cuts)" "$all"
+rm -r "$E"; mv "$W/half" "$E"; ok "the same while the copy is the only whole pair" "$(RS cuts)" "$all"
 
 echo "macOS tool ESP copy and Stage 2 list tests: $pass passed, $fail failed"; [ "$fail" = 0 ]

@@ -149,6 +149,25 @@ done
 mkesp damaged; has "damaged: the reason is the unlisted pair" "$(R rollback configured)" "a pair this tool does not list"
 mkesp mismatch; has "mismatch: a listed pair whose Stage 2 carries another tree is refused" "$(R rollback configured)" "is not the test-set set this tool knows"
 
+# --- a renewal of the set that was cut short: the copy of the set before it (configured.prev/) is the way back ----------
+prev() { mkesp set; cp -r "$E/k114s-repair/configured" "$E/k114s-repair/configured.prev"; (cd "$E/k114s-repair/configured" && eval "$1"); }
+for damage in "cp ../../m1n1/boot-ctxr-b21-trial.bin boot-ctxr.bin" "cp ../k114s.dtb k114s.dtb" "rm k114s.dtb" "rm boot-ctxr.bin" ": > k114s.dtb" "rm -r ../configured"; do
+  for c in "rollback stage2" "rollback configured"; do
+    prev "$damage"; out=$(R status)
+    has "'$damage': status names the copy, and the problem" "$out" "rescue set:            test-set, the PREVIOUS set, from k114s-repair/configured.prev/ (rollback stage2 restores it). PROBLEM: k114s-repair/configured/ "
+    out=$(R $c); ok "'$damage': '$c' restores the copy and spends aura-try" \
+      "$? $(h "$E/m1n1/boot-ctxr.bin") $(h "$E/k114s-repair/k114s.dtb") $(sed -n 1p "$E/aura-try")" "0 $(k configured) $(k stageb) spent"
+  done
+done
+prev "rm k114s.dtb"; rm -- "$E/m1n1/boot-ctxr.bin" "$E/m1n1/boot.bin" "$E/k114s-repair/backup-before-r1/backup.json"
+out=$(R rollback stage2); ok "the copy also identifies a partition without its Stage 2 and boot.bin" "$? $(h "$E/m1n1/boot-ctxr.bin")" "0 $(k configured)"
+prev "rm k114s.dtb"; echo x >> "$E/k114s-repair/configured.prev/k114s.dtb"; before=$(sum "$E")
+for c in "rollback stage2" "rollback configured"; do
+  out=$(R $c); ok "with neither pair whole '$c' stops and writes nothing" "$? $(grep -c 'STOPPED: .*configured/ is incomplete.*Nothing written' <<< "$out") $(sum "$E")" "1 1 $before"
+done
+prev ":"; echo x >> "$E/k114s-repair/configured.prev/k114s.dtb"; out=$(R status)
+has "a damaged copy does not matter while the set itself is whole" "$out" "rescue set:            test-set (rollback stage2 restores it)"
+
 # --- low space refuses before writing --------------------------------------------------------------------------------
 mkesp set; before=$(sum "$E"); out=$(TEST_FREE=1000 R rollback configured)
 has "low space stops" "$out" "Nothing written"; ok "low space writes nothing" "$(sum "$E")" "$before"
