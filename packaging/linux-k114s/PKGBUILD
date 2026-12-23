@@ -523,6 +523,8 @@ package() {
     local pr3458=625fd0f156875e90ad8561c5dc5ae1b4e17cd5e7
     local pr3461=0042866636a609694ab0f99b433711b0a12baedc
     local repo="$startdir/../.."
+    # a plain "! grep" also passes when upstream has moved the file away
+    lacks() { [[ -s $1 ]] && ! grep -Fq -- "$2" "$1"; }
     [[ $(git -C "$_src" rev-parse 'HEAD^{tree}') == "$tree" ]] &&
       git -C "$_src" merge-base --is-ancestor "$base" HEAD &&
       git -C "$_src" merge-base --is-ancestor "$pr3458" HEAD &&
@@ -532,8 +534,8 @@ package() {
       grep -Fxq '# CONFIG_APPLE_SOC_SLEEP is not set' "$_out/.config" &&
       python3 "$repo/build/validate-config.py" --k114s-release "$kernel_release" "$_out/.config" &&
       grep -q 'static bool read_only = true;' "$_src/drivers/spi/spi-apple-qspi.c" &&
-      ! grep -q 'apple,k114s' "$_src/drivers/spi/spi-apple-qspi.c" &&
-      ! grep -q '0xc8, 0x83, 0x17' "$_src/drivers/spi/spi-apple-qspi-policy.h" &&
+      lacks "$_src/drivers/spi/spi-apple-qspi.c" 'apple,k114s' &&
+      lacks "$_src/drivers/spi/spi-apple-qspi-policy.h" '0xc8, 0x83, 0x17' &&
       grep -q '/delete-property/ nvram;' "$_src/arch/arm64/boot/dts/apple/t6050-k114s.dts" &&
       grep -q '/delete-node/ flash@0;' "$_src/arch/arm64/boot/dts/apple/t6050-k114s.dts" &&
       grep -q 'apple,min-brightness = <10>;' "$_src/arch/arm64/boot/dts/apple/t6050-k114s.dts" &&
@@ -549,7 +551,7 @@ package() {
       grep -q 'apple,camera-indicator-surface' "$_src/drivers/gpu/drm/apple/dcp-indicator.c" &&
       grep -q 'no firmware stop for a deep sleep: refusing it' "$_src/drivers/gpu/drm/apple/dcp.c" &&
       grep -q 'dcp_v27_sleep_selected' "$_src/drivers/gpu/drm/apple/dcp.c" &&
-      ! grep -q 'fw27_panel_edr_max_nits' "$_src/drivers/gpu/drm/apple/dcp.c" &&
+      lacks "$_src/drivers/gpu/drm/apple/dcp.c" 'fw27_panel_edr_max_nits' &&
       { [[ $_kcand != r3[qrstu]-spk ]] || grep -q 'panel peak luminance %u nits (ADT)' "$_src/drivers/gpu/drm/apple/dcp.c"; } ||
       { echo "$_src differs from the pinned $_kcand source or violates a K114s safety/configuration invariant" >&2; return 1; }
   fi
