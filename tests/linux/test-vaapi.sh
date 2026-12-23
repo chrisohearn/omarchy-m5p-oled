@@ -3,7 +3,7 @@
 set -u
 here=$(cd "$(dirname "$0")/../.." && pwd); S=$here/linux/media/k114s-vaapi; fail=0; n=0; nf=0
 ok() { echo "ok   $1"; n=$((n+1)); }; bad() { echo "FAIL $1"; fail=1; nf=$((nf+1)); }
-R=$(mktemp -d); trap 'rm -rf "$R"' EXIT
+R=$(mktemp -d) || exit 1; trap 'rm -rf "$R"' EXIT
 dst=$R/etc/environment.d/50-k114s-vaapi.conf
 out=$(K114S_ROOT=$R bash "$S" --install 2>&1); rc=$?
 [ $rc = 1 ] && [ ! -e "$dst" ] && grep -q 'asahi_drv_video.so is missing' <<<"$out" && ok "no VA-API driver: refused, nothing written" || bad "missing driver not refused (rc $rc): $out"

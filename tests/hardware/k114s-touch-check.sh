@@ -1,17 +1,9 @@
 #!/bin/bash
-# K114s touchscreen ("kiwi") read-only status check (issue #48). See docs/r3-touchscreen.md.
-#
-#   k114s-touch-check.sh [SECONDS]    no root needed except for dmesg; default idle window 5 s
-#
-# Reports: the kiwi node in the live device tree and its firmware-name, the firmware files under
-# /lib/firmware/apple (size and sha256 only; never contents), whether hid_apple_mtp_kiwi is loaded,
-# the kiwi lines in the kernel log, the "Apple MTP touch screen" input device, and how far the
-# dockchannel interrupt count moves over the idle window (the touch frames stream whether or not
-# anything touches the panel). It writes nothing and loads nothing. To check finger events, run
-# `sudo libinput debug-events --show-keycodes` yourself and touch the screen.
-# Exit 0: the input device exists. Exit 1: it does not. Evidence label: owner-observed when run on the Mac.
-# Test hooks (tests/hardware/test-touch-check.sh only): K114S_DT, K114S_FW_DIR, K114S_MOD, K114S_DMESG,
-# K114S_PROC_INPUT, K114S_PROC_IRQ, K114S_NO_SLEEP.
+# Is everything there that the touchscreen needs? Read-only. See docs/r3-touchscreen.md.
+#   sudo bash tests/hardware/k114s-touch-check.sh [SECONDS]
+# Without root it cannot show the kernel log. Keep your hands off the screen while it counts interrupts for SECONDS
+# (default 5). Exit 0 if the touchscreen exists as an input device; the script cannot tell whether touches arrive.
+# Test hooks: K114S_DT, K114S_FW_DIR, K114S_MOD, K114S_DMESG, K114S_PROC_INPUT, K114S_PROC_IRQ, K114S_NO_SLEEP.
 set -u
 dt=${K114S_DT:-/proc/device-tree}
 fwdir=${K114S_FW_DIR:-/lib/firmware/apple}

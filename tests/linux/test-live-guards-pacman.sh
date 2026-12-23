@@ -1,5 +1,4 @@
 #!/bin/bash
-# run.sh: skip (needs pacman and bwrap)
 # The installed update guards under a real pacman, in a throwaway system: the shipped hooks, the shipped scripts and
 # small stand-in packages. It shows what pacman does with our hooks, not that a Mac boots.
 set -u

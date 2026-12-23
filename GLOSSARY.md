@@ -1,72 +1,61 @@
 # Glossary
 
-The words these docs use for the K114s rollout, boot chain and checks.
+What the words in these pages mean on this Mac. Each entry links to the page with the details.
 
-- **Daily-driver closeout**: acceptance of the owner's current workflows on a verified configuration,
-  including ordinary updates and a verified backup boot. Upstream adoption and features outside those
-  workflows retain their own release criteria.
+## Kernels
 
-## Boot roles
+- **Main**: the kernel that starts by itself. It is the entry `default_entry` names in the boot menu.
+- **Backup**: the other installed kernel, an older one known to work. It is the way back.
+- **Test**: an entry asked for once with `k114s-boot-once arm`. The next start uses it, the one after that uses Main again.
+- **Slot**: the package name a kernel is installed under, `linux-k114s-r3b` or `linux-k114s`. Either slot can be Main, so ask
+  `k114s-boot status` and not the name ([kernel.md](docs/kernel.md)).
+- **`r3s`, `r3r` and so on**: our names for kernel builds, in order. `.spk` means that the loudspeakers work.
+- **UKI**: one file on the EFI partition with a kernel and its early filesystem. There is room for two
+  ([esp-space.md](docs/esp-space.md)).
 
-Defined in [k114s-boot.md](docs/k114s-boot.md), and shown by `k114s-boot status`.
+## Starting
 
-- **Main**: the Limine entry `default_entry` names. Every ordinary boot starts it.
-- **Backup**: the other kernel entry, the way back. Reached with a Limine one-shot from Linux.
-- **Test**: the entry a pending Limine one-shot names (`k114s-boot-once arm`). The next boot starts it once, then Main
-  again.
-- The menu keeps the package names (`Omarchy/linux-k114s`, `Omarchy/linux-k114s-r3b`), because the built-in keyboard
-  does not work in the menu and the repair tool and checks find entries by those names. A kernel update can swap which
-  name is Main, so ask `k114s-boot status`, not the name.
+- **EFI partition**, also **ESP**: the small partition, `/boot/efi` in Linux, that holds all boot files.
+- **Stage 1**: the first loader. It was installed once through Apple's boot policy and is never changed.
+- **Stage 2**: `m1n1/boot-ctxr.bin` on the EFI partition: the Aura loader, one device tree and U-Boot in one file. Both kernels share
+  it ([k114s-boot.md](docs/k114s-boot.md#stage-2)).
+- **Device tree**, also **tree** or **DTB**: the list of this Mac's hardware that the kernel gets from Stage 2. The one in the kernel
+  package is not used.
+- **Pinned tree**: the copy of that device tree from which Stage 2 is rebuilt, kept in two places.
+- **Loader override**: `/usr/lib/asahi-boot/m1n1-ctxr.bin`. If it exists, Stage 2 is built from it and not from the installed Aura
+  package. There is none today.
+- **Ordinary start**: Main through the normal Stage 2, with nothing asked for once.
+- **Trial start**: a start that takes a new Stage 2 (through `aura-try`), a Test kernel, or both, one time only.
+- **`aura-try`**: the file on the EFI partition that asks for a Stage 2 trial. `armed` means the next start takes it, `spent` that it
+  is used up.
+- **Promote**: make something the default after its trial passed. For a kernel, only the owner does that.
+- **Rescue set**: the Stage 2 and device tree in `k114s-repair/configured/` that `rollback stage2` puts back from macOS
+  ([macos-repair.md](docs/macos-repair.md)).
 
-## Boots
+## Checks and guards
 
-- **Ordinary boot**: a boot of Main through the configured Stage 2, with no one-shot and no armed `aura-try`.
-- **Trial boot** (also **one-boot trial**): a boot that takes a test file once: a Stage 2 test file through `aura-try`,
-  a Test kernel through a Limine one-shot, or both. Linux sees a Stage 2 trial as `/proc/device-tree/chosen/aurora,trial`,
-  which names the test file ([r3-integration.md](docs/r3-integration.md), [r3-touchid.md](docs/r3-touchid.md)). The
-  next boot is ordinary again unless something re-arms the trial. The standing re-arm (`linux/gpu-desktop/stage2-rearm`)
-  did that boot after boot; it is retired ([r3-display-plan.md](docs/r3-display-plan.md)).
-- **Promote**: make a tested file or kernel the configured one after its trial boot passed its check.
-
-## Stage 2
-
-- **Stage 2**: `m1n1/boot-ctxr.bin` on the EFI partition, which the first loader stage boots. It is three parts in
-  order: the loader prefix, one K114s device tree, and the gzip U-Boot trailer (`linux/update-boot-ctxr-k114s`,
-  [bundle-r2c.md](docs/bundle-r2c.md)).
-- **Configured Stage 2**: the `m1n1/boot-ctxr.bin` every ordinary boot uses. `update-boot-ctxr` builds it from the
-  loader file, the pinned tree and the trailer of `m1n1/boot.bin`. Once the update tooling is installed
-  (`/etc/omarchy-k114s/stage2-managed`), the pacman hook no longer rewrites it: only `k114s-release` replaces it, after
-  a candidate has booted as a trial ([r3-update-tooling.md](docs/r3-update-tooling.md)).
-- **Stage 2 test file**: a candidate beside the configured one (for example `m1n1/boot-ctxr-r3d-b.bin`), booted once
-  through `aura-try`. The configured file stays the fallback ([r3d-stage2.md](docs/r3d-stage2.md)).
-- **`aura-try`**: a file at the root of the EFI partition. `armed` plus a path makes the next boot take that path
-  once; the loader marks it `spent` before reading the image
-  ([r3-gpu-result.md](docs/r3-gpu-result.md#how-it-was-tried-aura-try)).
-- **Loader override** (`/usr/lib/asahi-boot/m1n1-ctxr.bin`): when this file exists, `update-boot-ctxr` builds the
-  Stage 2 from it instead of the aura package's `m1n1.bin` (`linux/update-boot-ctxr-k114s`,
-  [bundle-r2c.md](docs/bundle-r2c.md)). While it stands, a new aura package does not reach the Stage 2.
-- **Pinned tree**: the K114s device tree `update-boot-ctxr` uses, kept at `k114s-repair/k114s.dtb` on the EFI partition
-  and at `/usr/local/lib/omarchy-k114s/k114s.dtb` ([r3-display-plan.md](docs/r3-display-plan.md)).
-
-## Checks and gates
-
-- **P9**: the read-only check that the promoted configuration holds, run before and after every update and boot-chain
-  change. It pins the configured Stage 2, the pinned trees, the loader files and the default entry, and fails if any
-  of them changed without being promoted. It is described as Block P9 in
-  [r3-display-d5-d9.md](docs/r3-display-d5-d9.md); the script that runs it on the Mac is kept outside this repository
-  ([r3-lid-sleep-battery.md](docs/r3-lid-sleep-battery.md#p9-patch-for-the-root-p9-is-not-in-the-repo)).
-- **Speaker gate**: on Stage B (`r3k.spk` Main), `speakerguardd-v2` protection (`speakerguardd-gate` `v2=1`,
-  `speakerguardd-selfcheck verify --params /var/lib/speakerguardd/params.bin`, 8 pinned Aurora PipeWire packages,
-  and legacy `speakersafetyd`/`speakerguardd` masked). On Stage A (`r3k` Backup and unpromoted Stage A trees),
-  `linux/audio/speaker-readiness.sh` and the WirePlumber tree check (`linux/audio/tree-check`) keep the K114s
-  speakers off and fail if anything would enable them ([r3-audio.md](docs/r3-audio.md),
-  [r3-audio-protection.md](docs/r3-audio-protection.md)).
-- **Package guard**: `linux/k114s-guard`, run by the pacman hooks the update tooling installs. It stops a transaction
-  that would change a held package (from `holds.list`: the boot chain plus pinned packages such as `mesa-aurora` and
-  `omarchy-mac`) unless a release permit or
-  `/etc/omarchy-k114s/allow-coupled-update` allows it ([r3-update-tooling.md](docs/r3-update-tooling.md)). Earlier
-  installs carry its predecessor, `00-k114s-hold-guard.hook`.
-- **Lid-sleep gate**: `k114s-lid-sleep-gate.service`, which runs early on every boot once lid sleep is installed
-  (`k114s-lid-sleep install`). On an ordinary boot it opens lid-close sleep (suspend on battery, lock on external
-  power). On a trial boot it keeps suspend masked, so a trial never sleeps
+- **P9**: the read-only check to pass before every restart that follows an update. The script itself is only on the Mac
+  ([what it checks](docs/k114s-boot.md#what-p9-checks)).
+- **Hold**: a package that ordinary updates leave alone, because the channel's version does not work here yet
+  ([the list](docs/edge-update-path.md#what-is-held-and-why)).
+- **Hold guard**: stops an update that would change certain held packages anyway.
+- **Space guard**: stops an update when the EFI partition is too full.
+- **Speaker protection**: the service `speakerguardd-v2`. It keeps the loudspeakers within safe limits, and the kernel keeps them at
+  the lowest step without it ([r3-audio.md](docs/r3-audio.md)).
+- **Lid-sleep gate**: decides at every start whether the Mac may sleep. A trial start may not
   ([r3-lid-sleep-battery.md](docs/r3-lid-sleep-battery.md)).
+
+## How a result was seen
+
+- **owner-observed**: the owner saw it on the Mac.
+- **agent-run**: a command the AI agent ran on the Mac.
+- **replica**: a test or an emulator without the Mac. It never proves that something works on the hardware.
+- **upstream-reported**: somebody else saw it, on another Mac.
+
+## Hardware names
+
+- **K114s**: Apple's code name for this model. K114c is the same MacBook with the M5 Max. K116s is the 16-inch with M5 Pro, and J714s
+  the 14-inch M5 Pro without OLED. Their patches often apply here, but their firmware and calibration never do.
+- **DCP**: the display coprocessor, which draws the picture on the panel.
+- **SMC**: Apple's controller for power, battery and fans.
+- **AOP**: the always-on processor behind the microphones and the light sensor.

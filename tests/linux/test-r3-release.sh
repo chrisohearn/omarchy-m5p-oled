@@ -5,7 +5,7 @@
 #   usage: test-r3-release.sh [LINUX_DIR]
 set -u
 . "$(dirname "$0")/r3-lib.sh" "${1:-}"
-have flock iconv python3 || { echo "r3 release tests: SKIPPED (flock, iconv and python3 are needed)"; exit 0; }
+have flock iconv python3 || { echo "r3 release tests: SKIPPED (flock, iconv and python3 are needed)"; exit 77; }
 status() { echo $?; }
 MB=1048576
 export MKROOT_KERNEL=1     # a fake root has the proven kernel's files (the tree-drivers check compares with them)

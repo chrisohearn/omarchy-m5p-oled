@@ -1,5 +1,8 @@
 # r3: update handling on the Linux side
 
+**These tools were never installed on the Mac.** What guards it today is in [edge-update-path.md](edge-update-path.md). This page
+stays with the tools until the owner decides whether to delete both.
+
 Branch `r3/update-tooling`, written 2026-11-14. This replaces bundle r2c's guards
 ([edge-update-path.md](edge-update-path.md)) and adds the part r2c did not have: letting a held
 package go, by itself, once Omarchy's channel carries a build that is fit for the K114s.
@@ -94,7 +97,7 @@ Three things about the criteria the lead should know:
 - **`kernel-config.required`** holds the five options whose absence broke something on
   2026-11-14, in the language `build/validate-config.py` reads (branch `r3/config`). To require
   the whole r3 configuration of a channel kernel, replace the file with
-  `patches/linux/config/k114s-r3.config` at integration.
+  `patches/linux/config/k114s.config` at integration.
 - **The tree checks describe the r1 tree.** When the r3 device tree adds what the K114s relies on
   (sound, display, more USB), add a line per node here, or a channel kernel without them would be
   released.
@@ -198,7 +201,7 @@ be an additional boot entry. It can be tried beside the proven file, though: the
 marks the file `spent` before reading the image and tells Linux through `chosen/aurora,trial`.
 If the marker stays spent, the next start uses the configured file. Run the trial with the owner at the Mac. The watchdog
 did not arm in the observed K114s test, so a hung trial may require holding the power button
-and starting again. [Observed Stage 2 trial](r3d-stage2.md)
+and starting again. [Stage 2 trials](k114s-boot.md#try-a-stage-2-once)
 
 So loader packages are installed with Stage 2 frozen, and Stage 2 is tried as its own step, by
 the owner unless `AUTO_STAGE2_SWITCH=yes`: `sudo k114s-release stage2 [--dtb packaged|pinned]`.
@@ -339,7 +342,7 @@ repair boot image is ours, though, and its initramfs is systemd-based
 
 Not tried: that systemd in the real root picks up a unit the initramfs left in
 `/run/systemd/system`. It is how initramfs-made units are documented to carry over, and
-`build/qemu-test-init` is the place to show it before a bundle relies on it.
+an emulator run is the place to show it before a bundle relies on it.
 
 What this does not cover: a first boot of the image's original entry, which has no such
 initramfs. Apply makes the repair entry the default, and the unit installs persistently, so every

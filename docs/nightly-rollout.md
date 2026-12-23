@@ -1,280 +1,149 @@
-# Nightly rollout: the K114s on the latest upstream code, unattended
+# Bringing new upstream code to the Mac
 
-Owner's decision (T3 decision grill, 2026-11-24): "Tonight, then nightly". Each night an agent brings the Mac to the
-newest upstream code, using the same reviewed, one-boot trial path as the manual rounds. It promotes what passes and
-reports in the morning. This runbook is what that agent follows. The scheduled task points here; when the process
-changes, change this file through a PR.
+An unattended run at night updates packages, looks for new upstream code, and prepares what is worth trying. Anything
+that could leave the Mac unable to start waits for the owner. This page is the procedure for both parts. Change it
+through a pull request.
 
-## Standing rules (every run)
+Words used here: [kernel.md](kernel.md) says what **Main** and **Backup** are, [k114s-boot.md](k114s-boot.md) what
+**Stage 2**, a **one-boot trial** and the **P9** check are. A **kit** is a folder on the Mac with everything one change
+needs: the new files, their hashes, the scripts that install and check them, and the files that undo it.
 
+| Change | Unattended run may | Needs the owner |
+| --- | --- | --- |
+| Packages, Mesa | install, restart, keep it if every check passes | only if a check fails |
+| Kernel | build, put it in Backup, boot it once, go back to Main | the soak, and making it Main |
+| Stage 2 (Aura, U-Boot, device tree) | build the test file | every trial boot, and adopting it |
+| A kernel or loader from an open pull request | build it | every boot |
+
+## Standing rules
+
+**Kernels**
+- An unattended run ends with Main unchanged and running, and at most a checked candidate in Backup. It never makes a
+  kernel Main.
+- A kernel newer than r3s.spk becomes Main only with the owner there, after [the soak](#kernel-soak-and-promotion).
+  Passing the boot checks is not enough: r3u.spk passed all 43 and then reset the Mac three times in 15 minutes.
+- Never make r3t.spk or r3u.spk Main again.
+- If a kernel crashes, start the other one first and roll back from there. Change no package or boot file while the
+  crashing kernel runs.
+
+**Speakers**
 - **Stage B v2-only speaker protection stays active.** Never remove or bypass `speakerguardd-v2` protection (`params.bin`,
   `provision.json`, `speaker-qualification`), never unmask legacy `speakersafetyd` or `speakerguardd`, and keep the 8
-  Aurora `pipewire 1:1.6.11-2.5` (`pipewire-speaker-graph>=3`) packages pinned in `holds.list`. Verify `speakerguardd-gate`
-  (`v2=1`) and `speakerguardd-selfcheck verify --params /var/lib/speakerguardd/params.bin` on Stage B boots, and run
-  `linux/audio/speaker-readiness.sh` only on Stage A trees.
-- **Never print disk-unlock details** (Limine `cmdline:` lines), MAC addresses or serial numbers.
-- **Never write the SPI NOR or NVRAM.** Never change a guard except through a PR the owner approved.
-- **No private data in this repository.** Run `build/check-publishable.sh` and the deny-list scan (counts only) before
-  every push or post.
-- **Reboots:** only through a gate script that refuses while a `cew-*` user unit is
-  active, re-checks just before rebooting, and keeps the way back (a Limine one-shot for kernels, `aura-try` for Stage 2).
-  The standing approval is the owner's "Reboot when ready, tell me" (2026-11-24). Nightly runs are unattended, so
-  "tell me" means the morning report.
-- **Window:** start at 09:00Z, which is 02:00 at the Mac. Reboot only while the session is idle (`loginctl`
-  `IdleHint=yes`) or the lid is closed. If the owner is active, build and stage, but leave the reboots for the next
-  night, and say so in the report.
-- **After every boot:** check that `tailscale serve status --json` shows 443 `/` proxying to `http://127.0.0.1:3773`,
-  read-only, for Grokbot (`T3 Orchestrator`). If it doesn't, report it to `T3 Ops inbox` (`omarchy-pc`) and don't fix it.
-- **Keep runs fast and lean.** Merge ready repo PRs on green CI alone (no separate AI review gates, no SQLite ledger row,
-  and no Jarvis routing; global rules in `home-repo#499`). Hardware and package safety gates stay strict.
-- Use `mktemp` for temp files. Keep anything needed after a reboot in `~/k114s-build` or `~/.local/state`; the scratchpad
-  is wiped on reboot.
+  Aurora `pipewire 1:1.6.11-2.5` (`pipewire-speaker-graph>=3`) packages pinned in `holds.list`.
+- Before keeping any change, `speakerguardd-gate explain --wait 0` must say `v2=1`, and
+  `speakerguardd-selfcheck verify --params /var/lib/speakerguardd/params.bin` must pass.
 
-## Kernel state
+**The machine**
+- Never write the boot flash (SPI NOR or NVRAM), and never edit `limine.conf` by hand in a run.
+- Never use Aura b22 with a kernel that contains linux #6536; both installed kernels do. Aura b23 and later carry the
+  fix, but need an attended one-boot trial with a Touch ID check. `aura` stays held.
+- Change an update guard or a hold only through a pull request the owner approved.
+- Restart only through the kit's gate script. It refuses while a `cew-*` user unit is active, checks again just before
+  the restart, and keeps the way back. Start a delayed restart with `systemd-run --on-active=...`; a background shell
+  can die with its session.
+- Start at 09:00 UTC, 02:00 at the Mac. Restart only while the session is idle (`loginctl` shows `IdleHint=yes`) or the
+  lid is closed. If the owner is working, build and prepare, and leave the restarts for another night.
 
-Since 2026-11-26: r3g is Main (`linux-k114s-r3b 7.3.0.r3g-1`) and r3f is Backup (`linux-k114s 7.3.0.r3f-1`). P9's
-slot pins were changed with the promotion (the old guard is kept in the promotion kit's rollback set). The Limine menu's
-`Kernel version` comments still name the previous versions (r3f on Main, r3e1 on Backup) because the promotion
-rendered the menu from its saved copy, so `k114s-boot` notes a mismatch; the entries, hashes and default are correct.
-Leave the comments to Limine's own tools: the config may be hash-enrolled, so never hand-edit `limine.conf`. See the
-[r3g promotion record](r3g-kernel.md).
+**Privacy**
+- Never print the disk-unlock details (`cmdline:` in `limine.conf`), MAC addresses or serial numbers. Read the Bluetooth
+  state only as `bluetoothctl show | grep -E '^\s*Powered:'`.
+- Run `build/check-publishable.sh` before every push or public post.
 
-Since 2026-11-30: `linux-k114s-r3b 7.3.0.r3g.pr3461-1` is Main (r3g plus aurora-silicon/linux #3458 and #3461, the N1
-Bluetooth SCO/headset support) and `linux-k114s 7.3.0.r3g-1` is Backup; r3f is retired. P9 pins both. The promotion kit
-`~/.local/state/k114s-recovery/owner-session-pr3461-promotion` keeps the previous slot pair and P9 for rollback. When
-#3458 and #3461 merge upstream, the next kernel takes them from main instead of as carried patches.
+## After every boot
 
-Since 2026-11-30 (evening): `linux-k114s-r3b 7.3.0.r3h-1` is Main (aurora-silicon/linux `main` `f3fd30f44208`, which
-contains #3458 and #3461, plus `patches/linux/r3h.series`; [r3h-kernel.md](r3h-kernel.md)) and `linux-k114s
-7.3.0.r3g.pr3461-1` is Backup; r3g is retired. The one-shot Backup trial and the promotion each passed all 26 probes
-against the r3g.pr3461 baseline. P9 pins both slots. The configured Stage 2 is `m1n1/boot-ctxr.bin` (`f31a9b27`,
-Aura v1.0.0b18). The kits `~/.local/state/k114s-recovery/owner-session-r3h` and `owner-session-r3h-promotion` keep
-the previous slot pair and P9 for rollback.
+Run the kit's check, then P9. Also check that:
 
-Promoted Stage B (`2026-12-09`): `linux-k114s-r3b 7.3.0.r3k.spk-1` (`7.3.0-17.v272-23-k114s-r3k-spk-ARCH`,
-`aurora-silicon/linux` `main` `f0e5ba150b9c` plus `patches/linux/r3k-spk.series`, carrying Stage B v2-only speaker
-protection via `macaudio_j716_cfg` and `#3181`'s 10-nit floor; [r3k-kernel.md](r3k-kernel.md)) is Main, and Stage A `r3k`
-(`linux-k114s 7.3.0.r3k-1`) is Backup. Configured Stage 2 is `m1n1/boot-ctxr.bin` (`26e16231`, Stage-B DTB `d7602874`).
-The 8 Aurora `pipewire 1:1.6.11-2.5` packages are pinned in `holds.list`, and `speakerguardd-v2 1.0.0alpha.2-24`
-protects `sgv2.voicing.k114` / `sgv2.mic.k114`. `~/.local/state/k114s-recovery/stage-b-20261209-promotion` keeps the
-prior Stage A Main/Backup packages, Stage 2 `b3ecc0b1`, `limine.conf`, `p9.sh`, and `holds.list` for rollback.
+- `systemctl --failed` and `systemctl --user --failed` are empty, and the speaker checks above pass;
+- the Bluetooth sign in the bar matches the `Powered:` line;
+- the owner's remote access works as before. Only look; if it does not, report it and do not repair it.
 
-Promoted Stage B (`2026-12-10`): `linux-k114s-r3b 7.3.0.r3l.spk-1` (`7.3.0-17.v272-24-k114s-r3l-spk-ARCH`,
-`aurora-silicon/linux` `main` `f47b2bce56fe` plus `patches/linux/r3l-spk.series`; [r3l-kernel.md](r3l-kernel.md)) is now
-**Main**, and proven Stage B `r3k.spk` (`linux-k114s 7.3.0.r3k.spk-1`) is rotated into **Backup** (both slots run
-Stage B matching Stage 2 `26e16231` / DTB `d7602874`, while Stage A `r3k-1` stays archived for rollback).
-`~/.local/state/k114s-recovery/owner-session-r3l-spk` and `stage-b-20261209-promotion` keep the rollback sets.
-
-Promoted Stage B (`2026-12-11`): `linux-k114s-r3b 7.3.0.r3m.spk-1` (`7.3.0-17.v272-25-k114s-r3m-spk-ARCH`,
-`aurora-silicon/linux` `main` `38bfb6b2bd37` carrying merged `#3181` at `ae95d771c491`, plus the 2-patch
-`patches/linux/r3m-spk.series`; [r3m-kernel.md](r3m-kernel.md)) is now **Main**, and proven Stage B `r3l.spk`
-(`linux-k114s 7.3.0.r3l.spk-1`, `7.3.0-17.v272-24-k114s-r3l-spk-ARCH`) is rotated into **Backup** (matching Stage 2
-`26e16231` / DTB `d7602874`). `~/.local/state/k114s-recovery/owner-session-r3m-spk`, `owner-session-r3l-spk`, and
-`stage-b-20261209-promotion` keep the rollback sets. Use PID-1 transient timers (`systemd-run --on-active=...`) rather
-than background `nohup ... &` subshells for unattended scheduled reboots so tool-session teardown cannot cancel them.
-
-Promoted Stage B (`2026-12-12`): `linux-k114s-r3b 7.3.0.r3n.spk-1` (`7.3.0-17.v272-26-k114s-r3n-spk-ARCH`,
-`aurora-silicon/linux` `main` `b81fad6814df` + 2-patch `patches/linux/r3n-spk.series`; [r3n-kernel.md](r3n-kernel.md))
-is now **Main**, and proven Stage B `r3m.spk` (`linux-k114s 7.3.0.r3m.spk-1`, `7.3.0-17.v272-25-k114s-r3m-spk-ARCH`)
-is rotated into **Backup** (matching Stage 2 `26e16231` / DTB `d7602874`). Mesa Train 2
-(`1:27.0.0_devel.20261211.242281.b55088aa4ee-1`) is verified on Zink/G17S. `~/.local/state/k114s-recovery/owner-session-r3n-spk`,
-`nightly-20261212-mesa`, `owner-session-r3m-spk`, and `stage-b-20261209-promotion` keep the rollback sets.
-
-Promoted Stage B (`2026-12-13`): `linux-k114s-r3b 7.3.0.r3o.spk-1` (`7.3.0-17.v272-27-k114s-r3o-spk-ARCH`,
-`aurora-silicon/linux` `main` `c703963fe2fe` + 2-patch `patches/linux/r3o-spk.series`; [r3o-kernel.md](r3o-kernel.md))
-is now **Main**, and proven Stage B `r3n.spk` (`linux-k114s 7.3.0.r3n.spk-1`, `7.3.0-17.v272-26-k114s-r3n-spk-ARCH`)
-is rotated into **Backup** (matching Stage 2 `26e16231` / DTB `d7602874`). `mesa-aurora` / `vulkan-aurora`
-`1:27.0.0_devel.20261211.242281.b55088aa4ee-2` is verified on Zink/G17S, and PMP/PMC/CLPC live DT & drivers verified
-(`apple,static-voters` `0 1 3`). `~/.local/state/k114s-recovery/owner-session-r3o-spk`, `nightly-20261213-mesa`,
-`owner-session-r3n-spk`, and `stage-b-20261209-promotion` keep the rollback sets.
-
-Promoted Stage B (`2026-12-14`, owner-attended): `linux-k114s-r3b 7.3.0.r3p.spk-1` (`7.3.0-17.v272-28-k114s-r3p-spk-ARCH`,
-`aurora-silicon/linux` `main` `fdd6cec08843` + `patches/linux/r3p-spk.series`, strict capture-privacy mode 1 and
-`NTSYNC=m`; [r3p-kernel.md](r3p-kernel.md)) is **Main**, and proven `r3o.spk` (`linux-k114s 7.3.0.r3o.spk-1`) is
-**Backup**, on Stage 2 `26e16231` / DTB `d7602874`. `omarchy-mac-boot 20261213-1` is installed. The Aura b21 + r3p-tree
-Stage 2 test file is staged (`m1n1/boot-ctxr-b21-r3p-20261214.bin`, [stage2-b21.md](stage2-b21.md)) and must only be
-armed with the owner at the Mac. `~/.local/state/k114s-recovery/owner-session-r3p-spk` and `owner-session-r3o-spk` keep
-the rollback sets.
-
-Promoted Stage B (`2026-12-16`, owner-attended): `linux-k114s-r3b 7.3.0.r3q.spk-1` (`7.3.0-17.v272-29-k114s-r3q-spk-ARCH`;
-[r3q-kernel.md](r3q-kernel.md)) is **Main**, and proven `r3p.spk` (`linux-k114s 7.3.0.r3p.spk-1`) is **Backup**, on
-Stage 2 `c30439d9` (Aura `v1.0.0b21` + `r3p` DTB `4a481d02`, skipping `v1.0.0b22` because of the `linux#6536` Touch ID
-regression). Official signed Omarchy Edge Mesa (`1:27.0.0_devel.20261215.243611.3373905f2dc-1`) is verified and no longer
-held. `~/.local/state/k114s-recovery/owner-session-r3q-spk`, `nightly-20261216-mesa` and `owner-session-r3p-spk` keep the
-rollback sets.
-
-Staged Stage B (2026-12-17, unarmed). [r3r.spk](r3r-kernel.md) (`linux-k114s 7.3.0.r3r.spk-1`) replaces r3p in
-**Backup**. **Main** remains `linux-k114s-r3b 7.3.0.r3q.spk-1` and is the next boot. P9 passed. Stage 2 remains
-`c30439d9`. The rollback set is in `~/.local/state/k114s-recovery/owner-session-r3r-spk/rollback`.
-
-Promoted Stage B (`2026-12-18`, owner-attended): `linux-k114s-r3b 7.3.0.r3r.spk-1` is **Main** and `linux-k114s
-7.3.0.r3q.spk-1` is **Backup** ([r3r-kernel.md](r3r-kernel.md)). Stage 2 is `8c26139f`: official signed `aura
-1.0.0b21.3-1` plus the `r3r` DTB, with the loader override retired and `b22` still guarded
-([stage2-b21.md](stage2-b21.md)). Edge Mesa is `bd50f401232-1`. The PR #525 Bluetooth fix is cold-boot verified on both
-slots.
-
-Promoted Stage B (2026-12-19). [r3s.spk](r3s-kernel.md) is **Main** (`linux-k114s-r3b 7.3.0.r3s.spk-1`,
-`7.3.0-17.v272-31-k114s-r3s-spk-ARCH`). **Backup** is `linux-k114s 7.3.0.r3r.spk-1`. The base is Aurora Linux
-`44e5d71a3b36` plus the single NOR write protection patch in [r3s-spk.series](../patches/linux/r3s-spk.series).
-The one-shot Backup trial and ordinary Main boot each passed 41 checks. P9 pins both slots and no one-shot remains.
-Stage 2 stayed at `8c26139f` (signed Aura `1.0.0b21.3-1`, r3r DTB `aa4590f3`). Edge Mesa is `72990c0f68f-2`.
-The original r3r Main and r3q Backup are saved in `~/.local/state/k114s-recovery/owner-session-r3s-spk/rollback`.
-
-Promoted Stage B (2026-12-20). [r3t.spk](r3t-kernel.md) is **Main** (`linux-k114s-r3b 7.3.0.r3t.spk-1`,
-`7.3.0-17.v272-32-k114s-r3t-spk-ARCH`) and r3s is **Backup** (`linux-k114s 7.3.0.r3s.spk-1`). The base is Aurora Linux
-`9e644d8c8d06` plus the same single NOR write protection patch. The one-shot Backup trial and ordinary Main boot each
-passed 41 checks. Stage 2 stayed at `8c26139f`. Edge Mesa (`mesa-aurora`, `vulkan-aurora`, `mesa-aurora-fex-guest`)
-is `1:27.0.0_devel.20261220.243657.d3ab9bb2a08-1`, installed through a guarded ordinary reboot with automatic rollback
-(`nightly-20261220-mesa`). The r3s Main and r3r Backup are saved in `owner-session-r3t-spk/rollback`.
-
-Promoted Stage B (2026-12-20), then rolled back. [r3u.spk](r3u-kernel.md) was promoted and then hard-reset three
-times under desktop load, so it was rolled back (`agent-run`, see [r3u-kernel.md](r3u-kernel.md)). The live baseline is
-**Main** `linux-k114s-r3b 7.3.0.r3s.spk-1` (`7.3.0-17.v272-31-k114s-r3s-spk-ARCH`) and **Backup** `linux-k114s
-7.3.0.r3r.spk-1` (`7.3.0-17.v272-30-k114s-r3r-spk-ARCH`). Stage 2 is `m1n1/boot-ctxr.bin` `8c26139f`. Userland: stock
-signed `hyprland 0.57.2-24` with `omarchy-hyprland-titlebars 0.7.4-13`, `omarchy-mac 0.2.14-4`,
-`limine-snapper-sync 1.33.2-1`, `limine-mkinitcpio-hook 1.41.0-3` (held; adopted with local hooks preserved, `agent-run`), `omarchy-dev` / `omarchy-settings-dev 4.6.0.r9538.g88171d0-1`, `mesa-aurora
-1:27.0.0_devel.20261220.243657.d3ab9bb2a08-2`, and Aurora `pipewire 1:1.6.11-2.5` (8 pinned).
-
-The reset is reported upstream as [aurora-silicon/linux #7199](https://github.com/aurora-silicon/linux/issues/7199).
-
-**Guard:** do not re-promote `r3t.spk` or `r3u.spk`, and do not promote any future post-`r3s` kernel unattended. It
-needs an active-use soak on Backup first, because `r3u.spk` passed 43/43 automated checks and still crashed under real
-load.
-
-**Gate for every kernel candidate after r3g.pr3461** (r3h and later): do not trial or promote a candidate unless its
-tree contains aurora-silicon/linux #3458 and #3461, either as carried patches or because its `main` base already has
-them. Without them the AirPods (HFP) microphone is lost. r3h (`docs/r3h-kernel.md`) now carries #3458 and #3461: it
-was rebuilt on a `main` that includes both. The earlier r3h build on `e070a17ceb8d` carries neither and must not be
-trialed.
-
-After each boot, check that the bar's Bluetooth indicator matches `bluetoothctl show | grep -E '^\s*Powered:'`. Never
-print the unfiltered output, which includes the controller address (see docs/r3-bluetooth-audio.md).
+A missing result counts as a failure. The one check that never blocks is the panel height (notch shown or hidden), which
+follows upstream; 120 Hz does block.
 
 ## Steps
 
-1. **Packages.** From a fresh checkout of the nightly runbook, create a temporary file with `mktemp` and keep its path
-   as `update_proof`. Run `tools/k114s-edge-update-check preflight > "$update_proof"` before `omarchy update -y`.
-   Preflight uses a private pacman database. It verifies the planned Edge archives against the repository digests and
-   trusted signatures, then applies the Omarchy patches in a disposable root. If a patch conflicts, refresh or retire
-   it through the [existing patch workflow](omarchy-patches.md#refreshing-without-asking-owners-standing-rule), then rerun
-   preflight. If preflight still fails, skip the package update and report the reason.
+1. **Packages.** From a fresh checkout:
 
-   Run `omarchy update -y` as soon as preflight passes. Use `tools/k114s-edge-update-check report "$update_proof"` after
-   it returns. The report compares the installed package versions and manifests with preflight, runs P9, and prints the
-   verified Main, Backup and Stage 2 state and whether the new root snapshot has a Limine menu entry. Omarchy refreshes
-   its own package lists, so Edge can publish another build in the interval between the two commands. A mismatched build
-   or a failed P9 holds reboots. Diagnose it, qualify the installed build and rerun verification before proceeding. On
-   greetd, P9 uses the greeter's packaged Lua overlay and checks its effective DCP colour setting. The overlay
-   is qualified against the signed settings archive separately from the command patches. Use
-   `preflight --current` for the installed build when it is still available from Edge. If it has been superseded, verify
-   the live patch set and P9, and qualify the replacement before the next update. Remove the temporary proof file at the
-   end of the package step. Then check:
-   - Verify that `checkupdates` lists no packages after `omarchy update -y`. Record the UTC timestamp and result. This records the package state at that time.
-   - If a later `checkupdates` run lists packages, record its timestamp and list separately. It does not turn the earlier empty result into a failure. Run the package step again in the next nightly window.
-   - `#262` is closed after passing Plymouth boot checks; still confirm `coredumpctl list | grep -i plymouth` shows no new dumps;
-   - run `linux/plymouth-k114s-status` and rebuild the local Plymouth package when Arch Linux ARM ships a newer release, per [Plymouth on K114s](plymouth-k114s.md) (a `plymouth` line in the pre-update `checkupdates` means the update will replace the local build; record it in the report);
-   - `sudo -n /usr/local/lib/omarchy-k114s/omarchy-patches-apply` shows active patches in place (or superseded cutouts already skipped by `k114s-edge-update-check`), or refresh any that
-     don't fit, as PR #248 did;
-   - the speaker gate passes and `systemctl --failed` is empty;
-   - `/lib/firmware/apple/isp_2226_02XX.dat` is present. If it is gone, re-carve it as `docs/r3-camera.md` describes.
-2. **Upstream deltas** against what is running:
-   - aurora-silicon/linux `main` (the base in the newest `patches/linux/r3*.series` header);
-   - aurora-silicon/mesa `aurora-wip` (the installed `mesa-aurora` version names the commit);
-   - aurora-silicon/aura `main`, against the configured loader Aura `1.0.0b21.3-1` (`1.0.0b21-gb31fa7f6`, Stage 2 `8c26139f`; skipping
-     `v1.0.0b22` on Touch ID Macs until `linux#6536` is resolved);
-   - omacom/omarchy-mac-pkgs, and the omacom/omarchy-pkgs `pkgbuilds/` for the packages we install.
+       update_proof=$(mktemp)
+       tools/k114s-edge-update-check preflight > "$update_proof"
+       omarchy update -y                                            # only if preflight passed
+       tools/k114s-edge-update-check report "$update_proof"
 
-   Pick out the changes that touch the T6050, K114/K116, M5, G17 or AGX3 hardware, or code our series uses. If nothing
-   relevant changed, skip steps 3 to 7 for the update and say so in the report, but still run step 8.
-3. **Kernel** (when relevant). Rebase the current series onto the new `main`:
-   - drop what main now carries and re-cut what conflicts, as `docs/r3e-kernel.md` sections 1 and 2 describe (Stage A `r3j`/`r3k` carry only the NOR write gates and speaker-off patches, while promoted Stage B `r3k.spk`/`r3l.spk` carry NOR write gates, v2-only speakers, and `#3181`'s 10-nit floor in `patches/linux/r3l-spk.series` — upstream main now carries camera no-light/centered indicator, #2694 EDR, and #3105 brightness floor);
-   - build with a new release name, and package it into the **Backup** slot (whichever of `linux-k114s` and
-     `linux-k114s-r3b` is not Main);
-   - add the PKGBUILD and `check-package.sh` cases, then run `validate-config.py`, the QEMU smoke test and
-     `check-package.sh` against both other kernels;
-   - open a PR, and merge it on green CI alone.
-4. **Mesa** (when relevant). Prefer the official signed Omarchy Edge `mesa-aurora`, `vulkan-aurora` and
-   `mesa-aurora-fex-guest`, which are no longer held in the live `holds.list` or `pacman.conf`. Build locally only if Edge
-   lags behind a required fix: build `mesa-aurora` and `vulkan-aurora` at the new `aurora-wip`, as the
-   `~/k114s-build/build/mesa-*` builds did. `meson test` must show 0 failures.
-5. **Loader** (when Aura has relevant changes and `main` builds as an ESP Stage 2; aura#509 and #511). Build Aura `main`
-   with the Omarchy logo. Do not apply the old K114s camera-row patch (`patches/aura/camera-b15/0001`): it is obsolete,
-   because Aura b18 and later read the T6050 ISP id from the ADT. Assemble a Stage 2 test file with the pinned tree and
-   the configured trailer, and check that the same recipe rebuilds the configured file byte for byte.
-6. **Kits.** Copy the newest kits in `~/.local/state/k114s-recovery/`:
-   - `owner-session-r3l-spk` and `stage-b-20261209-promotion` (latest Stage B promotion/rollback kits alongside `owner-session-r3h` one-shot Backup trial and `owner-session-r3h-promotion` slot move, P9 by atomic rename, postboot comparison) for a kernel. They carry the hardening from the 2026-11-30
-     reviews: update locks before any reboot or transaction, exact menu acceptance (only the rebuilt entry's `path:` hash
-     and `Kernel version:` comment may change), an atomic check receipt, and space guards on every restore path;
-   - `owner-session-mesa2` for packages;
-   - `owner-session-camera` for a Stage 2 (arm, gate, check, promote);
-   - `owner-session-macboot-adopt`, `owner-session-aura-b17-adopt`, and `stage-b-20261209-promotion` for promoting or rolling back an `omarchy-mac-boot` or Stage 2
-     update (re-evaluated, then promoted with automatic rollback).
+   `preflight` checks the signatures of the planned Omarchy packages and tries our patches on a copy. If a patch no longer
+   fits, follow [omarchy-patches.md](omarchy-patches.md#refreshing-without-asking-owners-standing-rule) and run it again.
+   If it still fails, skip the update and say why. `report` compares what was installed with what was checked, runs P9,
+   and shows the boot state. **A different build or a failed P9 stops all restarts** until it is explained.
+   `preflight --current` checks the installed build, as long as Edge still offers it. Then check that:
+   - `checkupdates` lists nothing except [held packages](edge-update-path.md#what-is-held-and-why);
+   - `pacman -T plymouth-k114s` prints nothing. If it prints the name, an update replaced our build and brought back a
+     crash at boot ([plymouth-k114s.md](plymouth-k114s.md));
+   - `sudo -n /usr/local/lib/omarchy-k114s/omarchy-patches-apply` reports every patch in place;
+   - `/lib/firmware/apple/isp_2226_02XX.dat` exists. If not, the camera is dead until you make it again
+     ([r3-camera.md](r3-camera.md)).
 
-   Update every hash, version and slot name. Verify every kit offline (`sha256sum -c`, `pacman-key --verify` where
-   signed, `check-package.sh`, `validate-config.py`, and QEMU smoke for kernels) before staging or arming.
-7. **Trials, one at a time.** After each boot, run the kit's check. Promote only on PASS. Record any failing
-   gates, file an issue, and leave the promoted state as it was.
-   The panel mode (height, notch shown or hidden) follows upstream's default and is recorded as INFO only: it never
-   fails a check, blocks a promotion or triggers a rollback (owner, 2026-12-01). The 120 Hz probe stays a gate.
-   1. packages (Mesa): a guarded ordinary reboot with automatic rollback;
-   2. kernel: stage into Backup from an ordinary boot, then a one-shot trial, then promote;
-   3. Stage 2: prepare the `aura-try` trial and boot it with the owner at the Mac. A spent trial falls back on
-      the next start. The K114s trial watchdog did not arm in the observed test, so the owner may have to hold
-      the power button and start again. [Observed Stage 2 trial](r3d-stage2.md)
-8. **One upstream PR head per night** (owner's decision, 2026-11-25: "Fold into nightly"). Our draft upstream PRs need a
-   hardware result from a boot of their exact head before they leave draft. As of 2026-12-09: `linux-k114s-nvram-2026-11-25`
-   (#3103), `linux-k114-macaudio-jack-2026-11-25` (#3104), `linux-k114s-brightness-floor-2026-11-25` (#3105, merged
-   2026-12-01), #2009 (merged 2026-12-05), and #2285 (merged 2026-12-07) are merged; `linux-2115-sep-dt-rework-2026-11-25`
-   (#2115, closed 2026-12-05) and `aura-k114s-camera-row-2026-11-25` (aura#515, closed 2026-11-29) are closed. The sole
-   remaining open draft PR awaiting an attended hardware result is `linux-k114s-min-brightness-2026-11-26`
-   ([aurora-silicon/linux#3181](https://github.com/aurora-silicon/linux/pull/3181), forward-merged onto `main` at
-   `acd4229d3126`).
+   The Mac also updates itself every day at 06:00 (`omarchy-daily-update.timer`), without `preflight`. If packages have
+   changed since the last run, look at what that update did first.
+2. **What is new upstream.** Compare with what runs now, which is in `in_use` in
+   [pins/sources.json](../pins/sources.json): aurora-silicon `linux` (`main`), `mesa` (`aurora-wip`) and `aura` (`main`),
+   and omacom `omarchy-mac-pkgs` and `omarchy-pkgs`. Look for changes to the T6050, K114/K116, M5, G17 or AGX3, or to
+   code our patch touches. If there are none, go to step 8.
+3. **Kernel.** Build it as [kernel-build.md](kernel-build.md) says, with the build helpers from the fresh checkout and a
+   new release name, and package it for the Backup slot. Open a pull request for the recipe and merge it when CI is green.
+4. **Mesa.** Use the signed packages from Omarchy Edge; they are not held. Build it yourself only when Edge lacks a fix
+   the Mac needs, and then `meson test` must show 0 failures.
+5. **Stage 2.** Use the signed `aura` package. Build the test file with `build/make-stage2.sh`, after the same command has
+   rebuilt today's file byte for byte. Add no local loader patches; none are needed any more.
+6. **Kit.** Copy the newest kit of the same kind (names in [kernel.md](kernel.md#what-is-installed)) beside it, not into
+   a temporary folder that a restart empties. Update every hash, version and slot name. Keep what earlier failures
+   taught: a kit holds the package lock while it works, accepts a boot menu in which only the rebuilt entry changed,
+   writes its result in one step, and checks free space before every restore. Check it before it touches the system:
+   `sha256sum -c`, `pacman-key --verify` for signed files, and for a kernel `check-package.sh` against `linux-aurora` and
+   the other slot, `validate-config.py` and the QEMU smoke test.
+7. **Try, one change at a time.**
+   - *Packages and Mesa:* restart once through the gate. The kit rolls back by itself if its check fails.
+   - *Kernel:* install into Backup while Main runs, run P9, boot Backup once, check, and restart into Main. That is where
+     an unattended run stops. If the trial hangs, the Mac waits until the owner holds the power button.
+   - *Stage 2:* with the owner there, as in [k114s-boot.md](k114s-boot.md#try-a-stage-2-once), including Touch ID.
 
-   **The nightly run prepares; the boot is attended.** A PR head that hangs before userspace is not recovered by the
-   Limine one-shot or `aura-try` alone: someone has to hold the power button (the loader's trial watchdog does not arm
-   on this Mac, `docs/r3-integration.md`). So each night take the oldest PR that has no head result yet, prepare it, and
-   ask in the morning report for an attended window; boot it only while the owner is at the Mac and says go:
-   - **Kernel PRs** (#3104, #3105): build the head as upstream would (a kernel from the PR branch with this Mac's config),
-     keeping the K114s patches the head needs to boot and naming each one in the result, and package it into the
-     **Backup** slot through a stage kit whose rollback set holds the current Backup package, image and `limine.conf`.
-     Boot it once by a Limine one-shot under the same gates as step 7.
-   - **Device-tree PRs** (#3103, #2115): the tree comes from the Stage 2, not the kernel package, so build a Stage 2 test
-     file whose tree is the K114s board file at the PR head (with the includes the head needs) and boot it once by
-     `aura-try`, with the running kernel. The upstream board file has no Wi-Fi node, so the trial boot has no network
-     and the agent cannot reach it: the kit must reboot back to Main by itself once its check unit has written the
-     result (as the #3103 kit did). The #2115 kit on 2026-11-25 did not, and the Mac sat on the trial boot until the
-     owner rebooted it. On such a trial boot (a PR tree with no Wi-Fi node) the after-boot Tailscale check is
-     recorded as "no network, expected" and the coordinator is not messaged (owner's rule, 2026-11-26); the check on
-     the boot back to Main stays strict.
-   - **Loader PRs** (aura#515): a Stage 2 test file built from the PR head, booted once by `aura-try`.
-   - **Never promote a PR-head build**: Main and the configured Stage 2 stay as they were, and the next boot returns to
-     them.
-   - **Put the known-good Backup back from Main**: after the result is recorded, first return to an ordinary boot of
-     Main (the one-shot is spent; reboot through the ordinary-reboot gate if needed), then reinstall the saved Backup
-     package from Main, restore Main's image and block as the stage kits do, and check that P9 holds with the original
-     Backup pin before any other boot. A PR-head build never stays installed past its window.
-   - run the checks that PR's text says are open (its "Not yet" list) and the kit's usual gates;
-   - post the result on the PR as a hardware row for that head SHA, following the destination's rules (no AI
-     attribution in aurora-silicon repos). Mark the PR ready only when the row covers everything its "Not yet" list asked
-     for;
-   - record the post in `ledger/outgoing.json`.
+   If a check fails, put the old state back, write down which check it was, and open an issue.
+8. **Write it down.** Update `pins/sources.json`, the kernel or boot page, and the row in [matrix.md](matrix.md), in one
+   pull request. Report to the owner: what changed, what failed and where, what was skipped and why, and what needs them.
 
-   Ensure v2-only speaker protection holds (`speakerguardd-gate explain --wait 0`, `speakerguardd-selfcheck verify`,
-   active `speakerguardd-v2` units) on Stage B kernels/DTs, and run `speaker-readiness.sh` on Stage A trials.
-9. **Docs.** Update the status lines of the docs that changed (kernel, Stage 2, camera, matrix rows) through a docs PR.
-10. **Report** in the morning to the **K114s bring-up thread**, and post to **T3 Ops inbox** (`omarchy-pc`) only for
-    blockers, escalations, or new owner decisions (never routine completions or informational closeouts per
-    `home-repo/AGENTS.md`). List concisely what was promoted or staged, what was tried and failed (with the failing
-    gates), what was skipped and why, what is new upstream, and anything that needs the owner.
-11. **Verify and settle.** Run final live hardware/unit safety checks (`speakerguardd-gate explain --wait 0`,
-    `speakerguardd-selfcheck verify --params /var/lib/speakerguardd/params.bin`, `p9.sh`, `systemctl --failed`,
-    `systemctl --user --failed`, filtered `k114s-boot status`) and settle this thread when done (`t3_thread_organize` `settle`).
+## Kernel soak and promotion
+
+The candidate is in Backup, its one-boot check has passed, and Main is still the proven kernel.
+
+1. The owner decides how long the soak lasts and boots Backup once, on the charger: an empty battery leaves the same
+   trace as a crash. Note `cat /proc/sys/kernel/random/boot_id`.
+2. The owner works as usual: browser, several workspaces, video, builds. An idle Mac proves nothing. Meanwhile
+   `sudo bash tests/hardware/k114s-gpu-qualify.sh 5 720 | tee ~/gpu-soak.log` records graphics load, heat, power and
+   graphics faults for an hour. The last line must be `RESULT: PASS`; no `RESULT` line means that the Mac went down.
+3. The soak passes only if the boot ID is still the same at the end, and after a normal restart
+   `journalctl -b -g 'uncleanly shut down'` prints nothing. One freeze or reset ends it: go back to Main and restore the
+   old Backup.
+4. With the owner there, package the same kernel for the Main slot and put the old Main into Backup. Restart normally and
+   check again. Keep the kit; it is the way back.
+
+After a new Stage 2 is adopted, the rescue tool must know it too. Run `sudo python3 -I tools/k114s-repair-tool-install
+--check`, then without `--check`. Ask the owner to copy the tool to macOS and run its `status` there. Only then renew the
+rescue copy in `k114s-repair/configured/`, as [macos-repair.md](macos-repair.md) says.
+
+## Trying an open pull request
+
+- Only with the owner there. A kernel that hangs early does not come back without the power button.
+- Never adopt it. Main and the configured Stage 2 stay as they are, and the next start returns to them.
+- Afterwards, from Main, put the original Backup package and image back, and pass P9 before any other restart.
+- A device tree without a Wi-Fi node has no network. That is expected on that boot, but the kit must restart into Main by
+  itself, or nobody can reach the Mac.
+- Post the result for the exact commit that was tested, following [UPSTREAM.md](../UPSTREAM.md).
 
 ## Way back
 
-Each kit keeps its rollback set under `/var/lib/k114s-recovery/<kit>/`:
-- **kernel:** the previous image, `limine.conf` and the package;
-- **Stage 2:** the previous `boot-ctxr.bin`, loader override and pinned trees, in `promote-before/`;
-- **packages:** the signed or previous local builds.
+Each kit keeps its undo files in its `rollback` folder or in `/var/lib/k114s-recovery/<kit>/`:
 
-The Backup kernel entry and the macOS repair tool (`docs/k114s-boot.md`) remain the last resort.
+- kernel: the previous package, kernel image and `limine.conf`;
+- Stage 2: the previous `boot-ctxr.bin`, loader and both copies of the device tree, in `promote-before/`;
+- packages: the previous signed or local packages.
+
+If Main does not start, boot Backup. If neither starts, use the rescue tool from macOS. Both are in
+[k114s-boot.md](k114s-boot.md#when-linux-does-not-start).

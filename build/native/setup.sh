@@ -2,7 +2,7 @@
 # Prepare the kernel build area on the Mac itself (aarch64). Needs no root and installs nothing system-wide.
 # usage: build/native/setup.sh [--helpers]      area: ${K114S_BUILD_ROOT:-$HOME/k114s-build}
 # --helpers only copies kmake and the other helper scripts from this checkout; do that before every build.
-# A step whose result is already there is skipped.
+# A step whose result is already there is skipped. docs/kernel-build.md is the recipe that uses the area.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 export B="${K114S_BUILD_ROOT:-$HOME/k114s-build}"
@@ -51,6 +51,8 @@ rustup toolchain install 1.98.1 --profile minimal --component rust-src,rustfmt
 if [[ ! -d $B/src/linux.git ]]; then
   git init -q --bare "$work/linux.git"
   git -C "$work/linux.git" remote add origin https://github.com/aurora-silicon/linux.git
+  git -C "$work/linux.git" config user.name k114s-build   # for `git am`
+  git -C "$work/linux.git" config user.email build@localhost
   git -C "$work/linux.git" fetch --shallow-since=2026-10-01 origin '+refs/heads/main:refs/remotes/origin/main'
   mv -T "$work/linux.git" "$B/src/linux.git"
 fi

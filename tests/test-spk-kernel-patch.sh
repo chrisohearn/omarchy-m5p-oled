@@ -38,18 +38,15 @@ def problems(patch):
 failed = 0
 in_use = json.loads(pathlib.Path("pins/sources.json").read_text())["in_use"]
 for slot in ("kernel", "backup_kernel"):
-    series = pathlib.Path(in_use[slot]["plus"])
-    names = [l for l in series.read_text().splitlines() if l.strip() and not l.startswith("#")]
-    patch = "".join((series.with_suffix("") / n).read_text() for n in names)
+    path = in_use[slot]["plus"]
+    patch = pathlib.Path(path).read_text()
     found = list(problems(patch))
-    if len(names) != 1:
-        found.append(f"{len(names)} patches, not one")
     # git reads the whole patch and rejects a cut-off or miscounted one; nothing is applied.
     git = subprocess.run(["git", "apply", "--numstat"], input=patch, capture_output=True, text=True)
     if git.returncode:
         found.append(git.stderr.strip())
     for f in found:
-        print(f"FAIL {slot} ({series}): {f}")
+        print(f"FAIL {slot} ({path}): {f}")
     failed += len(found)
 
 broken = {

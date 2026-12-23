@@ -14,7 +14,7 @@
 set -euo pipefail
 here=$(cd "$(dirname "$0")/.." && pwd)
 R=${K114S_PD_ROOT:-}
-W=$(mktemp -d "${TMPDIR:-/tmp}/k114pd.XXXXXX"); trap 'rm -rf "$W"' EXIT
+W=$(mktemp -d "${TMPDIR:-/tmp}/k114pd.XXXXXX") || exit 1; trap 'rm -rf "$W"' EXIT
 pass=0; fail=0; skip=0
 ok() { echo "ok   $1"; pass=$((pass+1)); }
 no() { echo "FAIL $1"; fail=$((fail+1)); }
@@ -146,28 +146,22 @@ else
   sk "overlay (#229 nearby edit): git is not installed for three-way merge test"
 fi
 
-# --- the K114s names, from this repository's own files ---------------------------------------------------------
-dtsi="$here/dts/t6050-k114s-sound.dtsi"
-model=$(sed -n 's/^[[:space:]]*model = "\([^"]*\)".*/\1/p' "$dtsi" | head -1)
-chassis=$(sed -n 's/^[[:space:]]*apple,chassis-name = "\([^"]*\)".*/\1/p' "$dtsi" | head -1)
-card_id="Apple${model##* }"                                    # AppleK114
-mic_hpai="Apple${chassis}HPAI"                                  # AppleK114HPAI
-mic_std="Apple${chassis}Mic"                                    # AppleK114Mic (#5132)
+# --- the K114s names ------------------------------------------------------------------------------------------
+# The kernel names the cards after the device tree: model "MacBook Pro K114", chassis "K114".
+card_id=AppleK114 mic_hpai=AppleK114HPAI mic_std=AppleK114Mic
 mic_dsp=$(sed -n 's/.*"node.name": *"\(effect_output[^"]*\)".*/\1/p' "$here/linux/audio/share/mic.json")
 mic_cap=$(sed -n 's/.*"node.name": *"\(audio_effect[^"]*\)".*/\1/p' "$here/linux/audio/share/mic.json")
 mic_desc=$(sed -n 's/.*"node.description": *"\([^"]*\)".*/\1/p' "$here/linux/audio/share/mic.json" | head -1)
-[ "$card_id" = AppleK114 ] && [ "$mic_hpai" = AppleK114HPAI ] && [ "$mic_std" = AppleK114Mic ] &&
-  [ "$mic_dsp" = effect_output.k114-mic ] && [ "$mic_cap" = audio_effect.k114-mic ] &&
+[ "$mic_dsp" = effect_output.k114-mic ] && [ "$mic_cap" = audio_effect.k114-mic ] &&
   [ "$mic_desc" = "MacBook Microphone (Mono)" ] &&
-  ok "names: cards $card_id, $mic_hpai, $mic_std, filter nodes $mic_dsp and $mic_cap ('$mic_desc')" ||
-  no "names: got '$card_id' '$mic_hpai' '$mic_std' '$mic_dsp' '$mic_cap' '$mic_desc'"
-grep -qE '^[[:space:]]*sound \{' "$dtsi" && grep -q 'SectionUseCase\."HiFi"' "$here/linux/audio/ucm2/macaudio-k114.conf" &&
+  ok "names: filter nodes $mic_dsp and $mic_cap ('$mic_desc')" || no "names: got '$mic_dsp' '$mic_cap' '$mic_desc'"
+grep -q 'SectionUseCase\."HiFi"' "$here/linux/audio/ucm2/macaudio-k114.conf" &&
   grep -q 'File "/conf.d/macaudio/cs42l84/HiFi-jack.conf"' "$here/linux/audio/ucm2/macaudio-k114.conf" &&
   grep -q 'File "/conf.d/aop_audio/k114/HiFi.conf"' "$here/linux/audio/ucm2/aop_audio-k114-hpai.conf" &&
   grep -q 'File "/conf.d/aop_audio/k114/HiFi.conf"' "$here/linux/audio/ucm2/aop_audio-k114-mic.conf" &&
   grep -q 'CapturePCM "hw:\${CardId},0"' "$here/linux/audio/ucm2/aop_audio-k114-HiFi.conf" &&
-  ok "ucm-repo: /sound node and K114 jack/mic UCM profiles point to cs42l84 HiFi-jack and aop_audio k114 HiFi" ||
-  no "ucm-repo: missing /sound node or expected UCM include/CapturePCM"
+  ok "ucm-repo: K114 jack/mic UCM profiles point to cs42l84 HiFi-jack and aop_audio k114 HiFi" ||
+  no "ucm-repo: missing the expected UCM include/CapturePCM"
 
 # --- 2. the upstream display cutout (the shell's own BarModel.js, when it is installed) -------------------------
 if [ -f "$R/usr/$CUTOUTS" ]; then
@@ -492,12 +486,10 @@ if command -v alsaucm >/dev/null && [ -f "$ucm_conf" ]; then
     cp "$here/linux/audio/ucm2/macaudio-k114.conf" "$U/conf.virt.d/k114jack.conf"
     devs=$(ALSA_CONFIG_UCM2=$U alsaucm -c k114jack list _devices/HiFi 2>/dev/null | sed -n 's/^ *[0-9]*: //p' | grep -v ' ' || true)
     # The ACP names a UCM node alsa_<output|input>.<card device name>.<verb>__<device>__<sink|source>; the card's
-    # device name is platform-<DT node name> (the K114s card node is /sound).
-    grep -qE '^	sound \{' "$dtsi" && node_name=sound || node_name=
+    # device name is platform-<name of its device tree node>, and that node is /sound.
     is "headset: the jack verb has the devices Headphones and Headset" "$(echo $devs)" "Headphones Headset"
-    is "headset: the card's device tree node is /sound (so the card is platform-sound)" "$node_name" sound
-    src_name="alsa_input.platform-$node_name.HiFi__Headset__source"
-    snk_name="alsa_output.platform-$node_name.HiFi__Headphones__sink"
+    src_name="alsa_input.platform-sound.HiFi__Headset__source"
+    snk_name="alsa_output.platform-sound.HiFi__Headphones__sink"
     ALSA_CONFIG_UCM2=$U alsaucm -c k114jack get CapturePCM/Headset/HiFi 2>/dev/null | grep -q "hw:$card_id,0" &&
       ok "headset: the Headset capture is PCM 0 of $card_id" || no "headset: the Headset capture is not hw:$card_id,0"
     python3 -I - "$W/hs.json" "$W/names.json" "$src_name" "$snk_name" > "$W/hs.out" 2>&1 <<'EOF' || true

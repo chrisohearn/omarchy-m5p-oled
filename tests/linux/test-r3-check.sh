@@ -6,7 +6,7 @@
 # Needs pacman, repo-add, fakeroot, vercmp, bsdtar, zstd, python3; skips when one is missing.
 set -u
 . "$(dirname "$0")/r3-lib.sh" "${1:-}"
-have pacman repo-add fakeroot vercmp bsdtar zstd python3 || { echo "r3 check tests: SKIPPED (pacman, repo-add, fakeroot, vercmp, bsdtar, zstd and python3 are needed)"; exit 0; }
+have pacman repo-add fakeroot vercmp bsdtar zstd python3 || { echo "r3 check tests: SKIPPED (pacman, repo-add, fakeroot, vercmp, bsdtar, zstd and python3 are needed)"; exit 77; }
 status() { echo $?; }
 P=$BASE/pkgs; mkdir -p "$P"
 export MKROOT_KERNEL=1     # every fake root has the proven kernel (7.3.0-17.v272-4-ARCH, running) and the pinned Stage 2 tree

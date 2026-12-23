@@ -1,16 +1,11 @@
 #!/bin/bash
-# OWNER-AT-THE-MAC, after a boot of a tree that includes dts/t6050-k114s-avd.dtsi (issue #30).
-# Decodes the same short synthetic clip in software and on the Apple Video Decoder (ffmpeg, VAAPI
-# through libva-v4l2_request-avd) and compares the md5 of the frames. Upstream reports equal output
-# at 1080p for H.264, HEVC and VP9 on the K116s; this checks the same on the K114s.
-# Bounded: every decode has a timeout (-k 5). Nothing is installed and no system state changes;
-# clips and logs live in a mktemp directory that is deleted on exit. No root needed.
-#
-#   tests/hardware/k114s-avd-decode-test.sh                 h264 hevc vp9 at 1920x1080, 2 s
-#   tests/hardware/k114s-avd-decode-test.sh h264            one codec
-#   tests/hardware/k114s-avd-decode-test.sh --software-only prove the clip and md5 steps without the decoder (works on any boot)
-#   AVD_SIZE=1280x720 tests/hardware/k114s-avd-decode-test.sh   other sizes (above 1080p and 10-bit are untested upstream: #1995; #1936, the ring-wrap fix, is merged but not in the installed base)
-# Exit: 0 every codec equal, 1 a mismatch or decode failure, 2 usage or a missing tool, 3 no decoder (SKIP).
+# Does the video decoder give the same picture as software? Read docs/r3-avd-decode.md first. No root.
+# It makes a two-second clip per format, decodes it both ways with ffmpeg and compares the md5 of all frames. Every decode
+# has a time limit; clips and logs are deleted at the end.
+#   tests/hardware/k114s-avd-decode-test.sh [h264] [hevc] [vp9]         default: all three, at 1920x1080
+#   tests/hardware/k114s-avd-decode-test.sh --software-only             test the script on a machine without the decoder
+#   AVD_SIZE=3840x2160 tests/hardware/k114s-avd-decode-test.sh          another size
+# Exit: 0 all equal, 1 a difference or a failed decode, 2 wrong use or a missing tool, 3 no decoder here.
 set -u
 size=${AVD_SIZE:-1920x1080}
 sw_only=0 codecs=()
@@ -18,7 +13,7 @@ for a in "$@"; do
   case $a in
     --software-only) sw_only=1 ;;
     h264|hevc|vp9) codecs+=("$a") ;;
-    *) sed -n '2,13p' "$0"; exit 2 ;;
+    *) sed -n '2,8p' "$0"; exit 2 ;;
   esac
 done
 [ ${#codecs[@]} -gt 0 ] || codecs=(h264 hevc vp9)
@@ -34,7 +29,7 @@ fail=0
 pass() { echo "PASS $1"; }; bad() { echo "FAIL $1"; fail=1; }; info() { echo "INFO $1"; }
 
 if [ $sw_only -eq 0 ]; then
-  ls /dev/media* >/dev/null 2>&1 || { echo "SKIP no /dev/media*: this boot has no decoder (not the AVD tree). Use --software-only to test the script."; exit 3; }
+  ls /dev/media* >/dev/null 2>&1 || { echo "SKIP no /dev/media*: this boot has no video decoder. Use --software-only to test the script."; exit 3; }
   dev=${AVD_RENDER_NODE:-$(ls /dev/dri/renderD* 2>/dev/null | head -1)}
   [ -n "$dev" ] || { echo "FAIL no render node"; exit 2; }
   export LIBVA_DRIVER_NAME=${LIBVA_DRIVER_NAME:-v4l2_request}
@@ -59,5 +54,5 @@ for c in "${codecs[@]}"; do
   info "$c vaapi     ${hw#MD5=}"
   [ "$sw" = "$hw" ] && pass "$c: hardware frames equal software at $size" || bad "$c: md5 differs (hardware decode is not bit-exact here; look at it with mpv before judging)"
 done
-info "next: judge a real video in mpv by eye: mpv --hwdec=vaapi-copy --hwdec-codecs=h264,hevc,vp9 <file> (see docs/r3-avd-decode.md)"
+info "next: judge a real video in mpv by eye: mpv --hwdec=vaapi-copy --hwdec-codecs=h264,hevc,vp9 <file>"
 exit $fail

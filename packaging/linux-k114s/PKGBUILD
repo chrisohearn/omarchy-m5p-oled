@@ -593,8 +593,8 @@ package() {
 
   # device trees, flat, and exactly the 46 that linux-aurora ships (dtbs.list): update-m1n1 puts every
   # dtbs/*.dtb of the newest -ARCH directory into m1n1/boot.bin, so the set must not grow.
-  # t6050-k114s.dtb here is the kernel tree's own; the Stage 2 (boot-ctxr.bin) carries the pinned
-  # tree built from dts/, not this file.
+  # The Mac does not start with these files. Stage 2 carries a t6050-k114s.dtb of its own, taken from
+  # one of these packages (device_tree in pins/sources.json).
   install -dm755 "$modpath/dtbs"
   while read -r dtb; do
     install -m644 "$_out/arch/arm64/boot/dts/apple/$dtb" "$modpath/dtbs/$dtb"

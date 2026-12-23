@@ -1,53 +1,46 @@
-# External displays over USB-C (issue 23)
+# External displays: USB-C, HDMI, their sound, and Apple display brightness
 
-Status: **offline evidence gathered; nothing plugged in; blocked on the internal DCP hand-off
-(D4) and on the upstream 27.2 external-display path.** Written 2026-11-15 on the K114s, r3a
-kernel on the GPU tree. The panel is still simpledrm.
+Nobody has connected a display to this Mac under Linux yet. Everything on the Linux side is switched on: the kernel, the
+device tree and the loader support displays on the HDMI port and on the left-front and right USB-C ports, and the kernel lists
+their connectors (agent-run, 2026-12-11). No local patch is needed. What is missing is someone plugging one in.
 
-## What the ADT says (agent-run, read-only)
+| Output | Connector in Linux | Say what you see |
+| --- | --- | --- |
+| HDMI port | `HDMI-A-1` | picture, resolution, refresh rate |
+| USB-C left-front (nearest you) and right | one of `DP-1` to `DP-12` | the same, in both plug directions |
+| USB-C left-back (nearest the hinge) | not known | try it last: the kernel source plans no direct display path for it, only one through Thunderbolt |
+| Sound over any of them | a new output named after the display | sound, no crackle |
 
-Run: `sudo python3 -I tests/hardware/k114s-external-display-adt.py` (new in this change) and
-`tests/k114s-adt-display-facts.py`. Both read the loader's copy of the Apple device tree.
+## Try one
 
-| Fact | K114s value |
-| --- | --- |
-| DCP image of `dcp`, `dcpext0` to `dcpext3` | all five `3D6C8857-E6F1-3D2E-9DFF-587028AE0C6E` (macOS 27.2 26B8125, the K116s image, pinned by aura #226), all `running=1` |
-| external display coprocessors | four: `dcpext0` `0x2b2e00000`, `dcpext1` `0x392e00000`, `dcpext2` `0x302e00000`, `dcpext3` `0x306e00000` (size `0x88000`) |
-| display engines | `dispext0` to `dispext3` at `0x2b0000000`, `0x390000000`, `0x300000000`, `0x304000000`; `external` set |
-| DARTs | `dart-dcpextN` `0x2b2340000`, `0x392340000`, `0x302340000`, `0x306340000`; `dart-dispextN` `0x2b2300000`, `0x392300000`, `0x302300000`, `0x306300000` |
-| routing | each `dcpextN` has `dp-switch-parent` = `display-crossbar0`, `dp-switch-ufp-port` 0, `dp-switch-ufp-endpoint` N, `audio` = `dp-audio(N+1)` |
-| DP side | `atc0..3-dpxbar`, `atc0..3-dpphy`, `atc0..2-dpin0..3`, `atc-phy0..3`, `dptx0-aux`, `dptx1-aux` (with `-core`, `-ufp`) |
+Save your work first: a fault in the display processor can take the built-in panel down until a restart.
 
-The running r3a tree already carries all four `apple,t6050-dcpext` nodes (same register
-addresses as the ADT) and every one is `status = "disabled"`, as is the K116s tree
-(`dcpext1..3` only get clock and DMA-range fixups there). The K114s therefore matches the K116s
-here; no K114s-only difference was found. The ADT dcpext image is identical to the internal
-DCP's, so the aura #226 pin admits it.
+1. With nothing connected, run `sudo bash tests/hardware/k114s-hdmi-check.sh`. It must end with `0 BAD`.
+2. Plug the display in, awake, with its own power supply on. Give it 20 seconds.
+3. `hyprctl monitors` lists it with its resolution. For HDMI also run the check again.
+4. Unplug it. The laptop panel must keep working and windows must move back to it. Plug it in once more.
+5. For sound, pick the display in the audio panel and play something. `wpctl status` must list it under Sinks.
+6. Close the lid with the display connected and the charger in: the Mac must stay awake ([rules](r3-lid-sleep-battery.md)).
 
-## Why it stays off
+If it fails, save `sudo dmesg | grep -iE 'dcp|hdmi|dptx|atc|typec'` before you restart, and note the display, the cable and
+the port. A dock or a Thunderbolt display also needs USB4, which is untested: see [r3-usb.md](r3-usb.md).
 
-- aura #226 (merged) hands off the internal panel only on 27.2: with the external engines
-  included, `dcpext0` hits the deferred-probe timeout and delays the display from 2 s to 18.6 s
-  on the K116s, and a USB-C port controller logs read failures meanwhile
-  (upstream-reported, K116s).
-- The K116s tree keeps the right port USB-only ("dcpext0's DisplayPort route through ATC2 stays
-  off") and, like the K114s tree (see `docs/r3-usb.md`), describes no USB4 router, so there is no twin to copy.
-- The internal panel is not on DCP yet (D4 of `docs/r3-display-plan.md`). External display needs
-  that first.
+HDMI sound is an open question even if the picture works. The device tree gives sound to three of the four outside display
+engines, and we do not know that the HDMI port is served by one of them.
 
-## Not resolved offline
+## Brightness of an Apple display
 
-Which `atcN-dpin` input feeds which `dcpextN`, and which of those the left-front and right ports
-use, needs the crossbar and `dpin` properties read per node. That is the first step of the
-dts draft, and it is only worth doing once the internal hand-off (D4) shows what the 27.2 DCP
-accepts.
+Only for a Studio Display or Pro Display XDR on USB-C. Omarchy sets their brightness over USB with `asdcontrol`, which is
+installed with the rights it needs. The display must therefore show up as a USB device too.
 
-## Next
+1. Click on the Apple display so that it has the focus, then press the brightness keys. Its brightness and the indicator on the
+   screen must change, and the built-in panel must not. Shift jumps to full or to 1 %, Alt goes in steps of 1 %.
+2. Try the slider in the monitor panel.
+3. If nothing changes, `sudo asdcontrol --detect /dev/usb/hiddev*` tells whether Linux sees the display's control at all. If it
+   does, compare the `make` and `model` that `hyprctl monitors` shows with the names in
+   `/usr/bin/omarchy-hyprland-monitor-focused-apple`.
 
-1. After D4 passes, prepare a disabled `dcpext` route for one port as a dts draft, tested with
-   `tests/lint-display-gpu-dtb.py`; do not enable it by default (the 27.2 timeout above).
-2. Upstream: report K114s specifics on aura #226 (write the report first; the #23 comment only summarises the offline pass), watch linux
-   #1921, #1806, #1829.
-3. Owner trial (needs an external-display tree): plug a USB-C monitor into the left-front port
-   with `tests/hardware/k114s-plug-probe.sh`, watching for hangs. Until then there is nothing
-   to plug into.
+With two Apple displays, both sets of keys control the first one found.
+
+For other displays Omarchy uses DDC, a control channel in the display cable. It opens `/dev/i2c-*`, which only root and the group
+`i2c` may do here, so expect the keys to do nothing on such a display.

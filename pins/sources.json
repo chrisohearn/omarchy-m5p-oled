@@ -2,8 +2,8 @@
   "about": "What this Mac runs, read from it on the date below, and where each part comes from. The daily update moves the packages under follows_edge, so expect newer versions there.",
   "evaluated": "2026-12-23",
   "in_use": {
-    "kernel": {"slot": "Main", "package": "linux-k114s-r3b 7.3.0.r3s.spk-1", "repository": "https://github.com/aurora-silicon/linux", "commit": "44e5d71a3b36945aa0cfe2252f82f8f80db5a9ab", "plus": "patches/linux/r3s-spk.series", "release": "7.3.0-17.v272-31-k114s-r3s-spk-ARCH"},
-    "backup_kernel": {"slot": "Backup", "package": "linux-k114s 7.3.0.r3r.spk-1", "repository": "https://github.com/aurora-silicon/linux", "commit": "83a914b881b8eeebb464d0ae30cf2f1c600230af", "plus": "patches/linux/r3r-spk.series", "release": "7.3.0-17.v272-30-k114s-r3r-spk-ARCH"},
+    "kernel": {"slot": "Main", "package": "linux-k114s-r3b 7.3.0.r3s.spk-1", "repository": "https://github.com/aurora-silicon/linux", "commit": "44e5d71a3b36945aa0cfe2252f82f8f80db5a9ab", "plus": "patches/linux/0001-K114s-keep-the-boot-NOR-write-gates.patch", "release": "7.3.0-17.v272-31-k114s-r3s-spk-ARCH"},
+    "backup_kernel": {"slot": "Backup", "package": "linux-k114s 7.3.0.r3r.spk-1", "repository": "https://github.com/aurora-silicon/linux", "commit": "83a914b881b8eeebb464d0ae30cf2f1c600230af", "plus": "patches/linux/0001-K114s-keep-the-boot-NOR-write-gates.patch", "release": "7.3.0-17.v272-30-k114s-r3r-spk-ARCH"},
     "device_tree": {"source": "t6050-k114s.dtb of the r3r.spk package, carried by Stage 2", "sha256": "aa4590f3050d3590aeacedca2135201e0741f23549476d2fa831677e33e423a9"},
     "loader": {"repository": "https://github.com/aurora-silicon/aura", "package": "aura 1.0.0b21.3-1", "trailer": "uboot-aurora 2026.07.aurora12-1", "stage2_sha256": "8c26139f1d9e85ab38e2dadf04fcf1a0f698b38e3cc62d804683d11c2259b4cd"},
     "limine": {"packages": ["limine 12.11.3-1", "limine-mkinitcpio-hook 1.41.0-3", "limine-snapper-sync 1.33.2-1"]},

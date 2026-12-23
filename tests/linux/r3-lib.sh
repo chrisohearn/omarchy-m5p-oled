@@ -5,7 +5,7 @@ L=$(cd "${1:-$(dirname "${BASH_SOURCE[0]}")/../../linux}" && pwd)
 T=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 pass=0; fail=0
 export K114S_TEST=1     # k114s-guard honours K114S_ROOT and K114S_ESP_FREE only under this flag (hooks never get it)
-BASE=$(mktemp -d "${TMPDIR:-/tmp}/k114s-r3-test.XXXXXX")
+BASE=$(mktemp -d "${TMPDIR:-/tmp}/k114s-r3-test.XXXXXX") || exit 1
 trap '[ -n "${R3_KEEP:-}" ] && echo "kept: $BASE" || { chmod -R u+rwX "$BASE" 2>/dev/null; rm -rf "$BASE"; }' EXIT   # R3_KEEP=1 keeps the folder for a look
 ok() { # ok NAME GOT WANT    (R3_DEBUG=1 also prints the last command output, $out, of a failing test)
   if [ "$2" = "$3" ]; then pass=$((pass+1)); echo "PASS $1"; else fail=$((fail+1)); echo "FAIL $1: got [$2] want [$3]"
@@ -32,7 +32,7 @@ template() { # template ROOT CHANNEL: what omarchy-refresh-pacman leaves in /etc
 }
 mkroot() { # a fake root with the r3 tools installed as the installer would, the usual packages and an edge pacman.conf
   local r p
-  r=$(mktemp -d "$BASE/root.XXXXXX")
+  r=$(mktemp -d "$BASE/root.XXXXXX") || exit 1
   mkdir -p "$(lib "$r")" "$r/etc/omarchy-k114s" "$r/etc/pacman.d/hooks" "$r/var/lib/omarchy-k114s" "$r/run" \
     "$r/boot/efi/EFI/Linux" "$r/boot/efi/EFI/BOOT" "$r/boot/efi/m1n1" "$r/boot/efi/k114s-repair" "$r/usr/lib/modules" "$r/var/cache/pacman/pkg" "$r/var/log"
   for p in k114s-lib.sh k114s-guard k114s-holds k114s-repackage k114s-recovery-set k114s-release-check k114s-release k114s-boot-success \

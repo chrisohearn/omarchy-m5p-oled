@@ -1,12 +1,9 @@
 #!/bin/sh
-# Assemble a K114s Stage 2 file the way update-m1n1 and linux/update-boot-ctxr-k114s do:
-#   <Aura Stage 2 = /usr/lib/asahi-boot/m1n1.bin> <ONE K114s device tree> <gzip of u-boot-nodtb.bin>
-# No root needed (the inputs are world-readable). Writes the file and prints its sha256, the prefix
-# and trailer hashes and the device tree's. Never writes to the ESP.
-#   build/make-stage2.sh TREE.dtb OUT.bin [ASAHI_BOOT_DIR]
-# The gzip header carries the name and mtime of u-boot-nodtb.bin, exactly as update-m1n1's own
-# `gzip -c "$U_BOOT"` does, so the trailer equals the one in the live boot.bin when the package
-# is the same (the Stage 2 file of the proven r1 tree is reproduced byte for byte this way).
+# Join a loader, one K114s device tree and U-Boot into a Stage 2 file, the way update-m1n1 and
+# linux/update-boot-ctxr-k114s do. Needs no root and never writes to the EFI partition.
+# usage: build/make-stage2.sh TREE.dtb OUT.bin [LOADER_DIR]      m1n1.bin and u-boot-nodtb.bin are in LOADER_DIR
+# gzip stores the name and date of u-boot-nodtb.bin in the result. So the same package gives the same bytes as the file
+# in use, and rebuilding that one first proves the inputs.
 set -eu
 dtb=${1:?usage: make-stage2.sh TREE.dtb OUT.bin [DIR]}; out=${2:?OUT.bin}; dir=${3:-/usr/lib/asahi-boot}
 m1n1=$dir/m1n1.bin; uboot=$dir/u-boot-nodtb.bin
