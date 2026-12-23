@@ -23,7 +23,8 @@
 # It prints no serial numbers and no hardware addresses, so the output can go into a report.
 # Exit status: 0 no fault seen, 1 a port is NOT-PROBED, NO-HOST or HOST-EMPTY, 2 no ports.
 set -u
-SYS=${K114S_SYSFS:-/sys}
+SYS=${K114S_SYSFS:-/sys}   # both variables are for the test
+DT=${K114S_DT:-/proc/device-tree}
 watch=0
 journal=1
 while [ $# -gt 0 ]; do
@@ -109,7 +110,14 @@ report() {
 }
 
 echo "kernel: $(uname -r 2>/dev/null) $(uname -v 2>/dev/null | grep -o 'K114S-R[0-9A-Za-z]*')"
-[ -r /proc/device-tree/compatible ] && echo "machine: $(tr '\0' ' ' < /proc/device-tree/compatible)"
+[ -r "$DT/compatible" ] && echo "machine: $(tr '\0' ' ' < "$DT/compatible")"
+# The loader (Aura) fills in the left-back port's PHY settings, except on a debug boot. Without them the port
+# is NOT-PROBED and the cause is the loader, not a driver.
+phy0=$DT/soc@200000000/phy@2a3000000
+if [ -d "$phy0" ]; then
+  [ -e "$phy0/apple,tunable-auspll" ] && echo "left-back port: the loader passed on its PHY settings" ||
+    echo "left-back port: PHY settings MISSING (apple,tunable-auspll), the loader withheld them"
+fi
 echo "usb devices on any bus: $(ls "$SYS/bus/usb/devices" 2>/dev/null | wc -l)"
 report; rc=$?
 

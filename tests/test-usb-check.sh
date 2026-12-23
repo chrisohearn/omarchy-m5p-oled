@@ -2,7 +2,7 @@
 # Software test of tests/k114s-usb-check.sh against made-up sysfs trees. No hardware involved.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
-tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
+tmp=$(mktemp -d) || exit 1; trap 'rm -rf "$tmp"' EXIT
 fail=0
 ok() { echo "ok   $1"; }
 bad() { echo "FAIL $1"; fail=1; }
@@ -42,7 +42,7 @@ device() {
   echo 0bda > "$d/idVendor"; echo 8156 > "$d/idProduct"; echo 480 > "$d/speed"
   echo "USB 10/100/1G/2.5G LAN" > "$d/product"; echo "SECRETSERIAL0001" > "$d/serial"
 }
-run() { K114S_SYSFS=$1 bash "$here/k114s-usb-check.sh" --no-journal; }
+run() { K114S_SYSFS=$1 K114S_DT=${dt:-$tmp/no-device-tree} bash "$here/k114s-usb-check.sh" --no-journal; }
 expect() { # NAME ROOT WANT-RC PATTERN...
   local name=$1 root=$2 rc=$3 out got; shift 3
   out=$(run "$root"); got=$?
@@ -103,6 +103,13 @@ r=$tmp/nosuppliers
 mkport "$r" 0 1-0c 2a2280000.usb 2a3000000.phy
 rm -f "$r/devices/spmi/1-0c/typec/port0"/supplier:platform:*
 expect "connector port missing USB/PHY suppliers" "$r" 1 '^port0 NOT-PROBED .*phy none \[-\], usb none \[-\]'
+
+dt=$tmp/dt; mkdir -p "$dt/soc@200000000/phy@2a3000000"; : > "$dt/soc@200000000/phy@2a3000000/apple,tunable-lane0-rx-top-cio"
+r=$tmp/withheld; mkport "$r" 0 1-0c 2a2280000.usb 2a3000000.phy 1 1 0
+expect "loader withheld the left-back PHY settings" "$r" 1 '^left-back port: PHY settings MISSING' '^port0 NOT-PROBED '
+: > "$dt/soc@200000000/phy@2a3000000/apple,tunable-auspll"
+r=$tmp/passed; mkport "$r" 0 1-0c 2a2280000.usb 2a3000000.phy
+expect "loader passed on the left-back PHY settings" "$r" 0 '^left-back port: the loader passed on' '^port0 IDLE '
 
 [ $fail = 0 ] && echo "test-usb-check: all passed"
 exit $fail
