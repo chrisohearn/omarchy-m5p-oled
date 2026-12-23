@@ -57,7 +57,8 @@ from `boot.bin`. In doubt it stops and leaves the old file. Three things to know
   `/usr/local/lib/omarchy-k114s/use-packaged-dtb`. Do not.
 - A file `/usr/lib/asahi-boot/m1n1-ctxr.bin` replaces the packaged loader. There is none today. While one exists, a new
   `aura` package does not reach Stage 2.
-- `M1N1_UPDATE_DISABLED=1` in `/etc/default/update-m1n1` stops only the rebuild of `boot.bin`, not this hook.
+- `M1N1_UPDATE_DISABLED=1` in `/etc/default/update-m1n1` stops only the rebuild of `boot.bin`, not this hook. The
+  hook refuses when `boot.bin` does not begin with the installed loader, so a new `aura` needs `boot.bin` rebuilt as well.
 
 **Why `aura` is held.** Never use Aura b22 with a kernel that contains linux #6536: Touch ID breaks, and both installed
 kernels contain it. Aura b23 and later have the fix, but a new `aura` or `uboot-aurora` makes a new Stage 2, and that needs
@@ -200,4 +201,4 @@ page replaces them; they are in git history.
   looks at `linux-aurora`, not at Main. An Omarchy migration can also rebuild both images where the
   [space guard](esp-space.md) does not see it. Run P9 before you restart.
 - `limine-snapper-*` commands ignore options they do not know and use `sudo` by themselves: even `--help` runs a full sync.
-- Start a delayed restart with `systemd-run --on-active=...`. A background shell can die with its session.
+- Start a delayed restart with `systemd-run --on-active=...`; a background shell can die with its session.
