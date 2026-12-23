@@ -14,6 +14,7 @@ same() { # same MODE FILE INSTALLED_PATH
 for file in hold-guard apply-holds esp-space-guard vendor-firmware k114s-booted-esp k114s-edge-check k114s-uki-install; do
   same 755 $file $lib/$file
 done
+same 755 update-boot-ctxr-k114s $lib/update-boot-ctxr
 for hook in 00-k114s-aura-qualification 00-k114s-hold-guard 00-k114s-vendor-firmware 01-k114s-esp-space 02-k114s-vendor-firmware \
     90-mkinitcpio-apple-install 90-mkinitcpio-install; do
   same 644 $hook.hook /etc/pacman.d/hooks/$hook.hook

@@ -17,9 +17,11 @@ cat >&2 <<EOF
 K114s hold guard: stopped. This transaction would change or remove packages this Mac boots and runs from:
   $targets
 Without them, or with the channel's own builds of the boot packages, it may not start. Nothing has been changed.
-If an ordinary update asked for this, the package holds are missing from /etc/pacman.conf. Put them back,
+If an ordinary update wanted to upgrade them, the package holds are missing from /etc/pacman.conf. Put them back,
 then run the update again:
   sudo /usr/local/lib/omarchy-k114s/apply-holds
+If a clean-up wanted to remove them as not needed, mark them as wanted:
+  sudo pacman -D --asexplicit $targets
 If you do want this change, allow it, and delete the file afterwards:
   sudo touch $allow
 EOF

@@ -53,6 +53,7 @@ for operation in Install Upgrade Remove; do ok "hold guard: $operation firefox" 
 out=$(hold_guard linux-aurora uboot-aurora); rc=$?
 ok "a stop names the packages, the way to put the holds back and the way to go ahead" \
   "$rc $(grep -c '^  linux-aurora uboot-aurora$' <<< "$out") $(grep -c 'omarchy-k114s/apply-holds$' <<< "$out") $(grep -c "touch $r/etc/omarchy-k114s/allow-coupled-update$" <<< "$out")" "1 1 1 1"
+ok "a stopped removal says how to keep a package the clean-up calls unneeded" "$(hold_guard aura | grep -c 'pacman -D --asexplicit aura$')" 1
 : > "$r/etc/omarchy-k114s/allow-coupled-update"
 ok "allow-coupled-update lets a deliberate change through" "$(change Upgrade linux-aurora)" passes
 
@@ -213,13 +214,13 @@ ok "booted ESP: no name, or no partition ID, from the loader is not a mismatch" 
   "$(booted_esp /nonexistent ffffffff-bbbb-cccc-dddd-eeeeeeeeeeee) $(booted_esp "$r/garbage" ffffffff-bbbb-cccc-dddd-eeeeeeeeeeee)" "0 0"
 
 # --- tools/k114s-guards-check: do the installed files match this checkout? ---
-r=$BASE/installed; user_hook=$r$HOME/.config/omarchy/hooks/pre-refresh-pacman.d/k114s-holds
+r=$BASE/installed; user_hook=$r/owner/.config/omarchy/hooks/pre-refresh-pacman.d/k114s-holds
 mkdir -p "$r/etc" "$r/usr/local/lib/omarchy-j714s" "${user_hook%/*}"
 printf '%s\n' "$template" > "$r/etc/pacman.conf"
 echo 'exec /usr/local/lib/omarchy-k114s/update-boot-ctxr "$@"' > "$r/usr/local/lib/omarchy-j714s/update-boot-ctxr"
 echo 'sudo /usr/local/lib/omarchy-k114s/apply-holds' > "$user_hook"
-guards_check() { K114S_ROOT=$r bash "$T/../../tools/k114s-guards-check"; }
-out=$(guards_check); ok "guards check: nothing installed" "$? $(grep -c '^missing or different' <<< "$out") $(grep -c '^the holds' <<< "$out")" "1 15 1"
+guards_check() { HOME=/owner K114S_ROOT=$r bash "$T/../../tools/k114s-guards-check"; }
+out=$(guards_check); ok "guards check: nothing installed" "$? $(grep -c '^missing or different' <<< "$out") $(grep -c '^the holds' <<< "$out")" "1 16 1"
 while read -r _ _ _ _ mode source target; do install -D -m "$mode" "$source" "$r$target"; done < <(grep '^  sudo install' <<< "$out")
 K114S_ROOT=$r bash "$r/usr/local/lib/omarchy-k114s/apply-holds" >/dev/null 2>&1
 ok "guards check: its own commands put everything right" "$(guards_check; echo $?)" \
