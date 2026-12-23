@@ -1,21 +1,17 @@
 #!/bin/bash
-# READ-ONLY GPU soak sampler for the K114s (aurora driver). Issue #34.
+# GPU soak sampler. Read-only; root is needed for agx_stats and the kernel log.
+#   sudo bash tests/hardware/k114s-gpu-qualify.sh [SECONDS_BETWEEN_SAMPLES [SAMPLES]]      default: 5 12
 #
-#   k114s-gpu-qualify.sh [SECONDS_BETWEEN_SAMPLES [SAMPLES]]     default: every 5 s, 12 samples
+# To soak a new kernel: start this in a terminal, use the desktop hard meanwhile, and keep the output:
+#   sudo bash tests/hardware/k114s-gpu-qualify.sh 5 720 | tee ~/gpu-soak.log               one hour
+# The soak passes only if the last line is RESULT: PASS and this prints nothing afterwards:
+#   journalctl -b -g 'uncleanly shut down'
+# No RESULT line means the Mac reset or froze: that is a failure. An idle Mac passes too, so real use is the test.
 #
-# Per sample: GPU utilisation and busy_ns (agx_stats), the GPU mailbox receive interrupt rate
-# (/proc/interrupts), the hottest SMC temperature, fan tach, total system power, and the count of
-# aurora fault/timeout/hang kernel lines since the first sample. A header lists which GPU power
-# telemetry the driver reports as "unsupported" (pstate, frequency, power, temperature, runtime PM).
-# The end line is RESULT: PASS only if the kernel log was readable and no fault line appeared, the
-# mailbox interrupt kept arriving and agx_stats was readable. "unsupported" telemetry is reported:
-# it is the finding that blocks "qualified" (no GPU frequency scaling or power figure yet).
-#
-# It writes nothing. To load the GPU, start your own load in another terminal while this runs
-# (a WebGL page, scrolling Hyprland workspaces, or vkmark/glmark2 once installed; neither is in the
-# default install, and ffmpeg software encoding does not load the GPU).
-# K114S_KLOG=FILE reads that file instead of the kernel log (tests); K114S_GPU_DEV overrides the GPU device path.
-# Needs root only to read agx_stats and the kernel log: sudo k114s-gpu-qualify.sh 5 24 | tee gpu.log
+# Each sample: GPU use, GPU busy time, GPU mailbox interrupts per second, hottest sensor, fans, total power, and the
+# aurora fault, timeout, hang or error lines in the kernel log since the start. The driver reports no GPU frequency,
+# power or temperature yet; the first lines list what it calls unsupported.
+# Test hooks: K114S_SYSFS, K114S_PROC, K114S_GPU_DEV, K114S_KLOG=FILE instead of the kernel log.
 set -u
 sys=${K114S_SYSFS:-/sys}
 proc=${K114S_PROC:-/proc}
