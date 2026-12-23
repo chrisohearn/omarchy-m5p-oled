@@ -1,16 +1,10 @@
 #!/bin/sh
-# K114s (omarchy-m5p-oled): pacman PreTransaction hook, AbortOnFail, NeedsTargets.
+# K114s (omarchy-m5p-oled): the action of 00-k114s-hold-guard.hook, which names the packages and gets here only
+# when a transaction changes one of them.
 #
-# Stops a transaction that would install, upgrade or remove a package of the K114s boot chain,
-# or remove the image's Omarchy build, which a channel switch does (00-k114s-hold-guard.hook
-# names them). The IgnorePkg lines in /etc/pacman.conf normally keep
-# these packages out of every upgrade. This is the backstop for when those lines are gone
-# (Omarchy rewrites pacman.conf from a template on a channel refresh) or do not apply (a named
-# reinstall, a removal). pacman runs it before it changes anything, so a stop here leaves the
-# system exactly as it was.
-#
-# To change those packages on purpose (the K114s bundle updater does this for its own packages):
-#   sudo touch /etc/omarchy-k114s/allow-coupled-update     and remove it afterwards
+# pacman runs it before it changes anything, so a stop leaves the system exactly as it was. The IgnorePkg line in
+# /etc/pacman.conf (apply-holds) already keeps held packages out of ordinary upgrades. This also catches what
+# IgnorePkg does not: a removal, a named install, and an upgrade after Omarchy has rewritten pacman.conf.
 allow=${K114S_ROOT:-}/etc/omarchy-k114s/allow-coupled-update
 targets=$(cat | tr '\n' ' ')
 targets=${targets% }
@@ -20,14 +14,13 @@ if [ -e "$allow" ]; then
   exit 0
 fi
 cat >&2 <<EOF
-K114s hold guard: stopped. This transaction would change packages this K114s install is built on:
+K114s hold guard: stopped. This transaction would change or remove packages this Mac boots and runs from:
   $targets
-The kernel, loader, firmware and boot packages belong together with the K114s kernel and Stage 2,
-and Edge's packages of those names have no K114s support. Replacing the image's Omarchy build,
-which a channel switch does, has not been run on a K114s yet. Nothing has been changed.
-If an ordinary update asked for this, the package holds are missing from /etc/pacman.conf.
-Put them back:
+Without them, or with the channel's own builds of the boot packages, it may not start. Nothing has been changed.
+If an ordinary update asked for this, the package holds are missing from /etc/pacman.conf. Put them back,
+then run the update again:
   sudo /usr/local/lib/omarchy-k114s/apply-holds
-then run the update again.
+If you do want this change, allow it, and delete the file afterwards:
+  sudo touch $allow
 EOF
 exit 1

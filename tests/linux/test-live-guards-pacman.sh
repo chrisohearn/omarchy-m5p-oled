@@ -43,6 +43,12 @@ pacman -Rdd --noconfirm uboot-aurora >/dev/null 2>&1
 ok "a removal of a boot package is stopped" "$? $(version uboot-aurora)" "1 1-1"
 install_package firefox 2-1 >/dev/null
 ok "other packages are upgraded" "$? $(version firefox)" "0 2-1"
+for name in linux-k114s linux-k114s-r3b aura limine mkinitcpio omarchy-dev omarchy-settings-dev speakerguardd-v2; do
+  install_package $name 1-1 >/dev/null; install_package $name 2-1 >/dev/null
+  ok "$name: upgraded" "$? $(version $name)" "0 2-1"
+  out=$(pacman -Rdd --noconfirm $name 2>&1); rc=$?
+  ok "$name: its removal is stopped" "$rc $(grep -c 'hold guard: stopped' <<< "$out") $(version $name)" "1 1 2-1"
+done
 
 # --- the 90 hooks: a new limine-mkinitcpio-hook package, which owns the generic one ---
 generic=90-mkinitcpio-install.hook apple=90-mkinitcpio-apple-install.hook

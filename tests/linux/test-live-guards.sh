@@ -44,11 +44,15 @@ for package in linux-aurora m1n1-aurora uboot-aurora omarchy-aurora-firmware oma
     ok "hold guard: $operation $package" "$(change $operation $package)" stopped
   done
 done
-for package in omarchy omarchy-settings; do ok "hold guard: Remove $package" "$(change Remove $package)" stopped; done
+# The Mac runs on these too. They may be upgraded on purpose (a kernel promotion, the nightly update), never removed by a side effect.
+for package in linux-k114s linux-k114s-r3b aura limine mkinitcpio omarchy-dev omarchy-settings-dev speakerguardd-v2; do
+  ok "hold guard: Install, Upgrade, Remove $package" "$(change Install $package) $(change Upgrade $package) $(change Remove $package)" "passes passes stopped"
+done
+ok "hold guard: the stable Omarchy packages may be swapped back for Edge's" "$(change Remove omarchy) $(change Remove omarchy-settings)" "passes passes"
 for operation in Install Upgrade Remove; do ok "hold guard: $operation firefox" "$(change $operation firefox)" passes; done
 out=$(hold_guard linux-aurora uboot-aurora); rc=$?
-ok "a stop names the packages and the way to put the holds back" \
-  "$rc $(grep -c '^  linux-aurora uboot-aurora$' <<< "$out") $(grep -c 'omarchy-k114s/apply-holds$' <<< "$out")" "1 1 1"
+ok "a stop names the packages, the way to put the holds back and the way to go ahead" \
+  "$rc $(grep -c '^  linux-aurora uboot-aurora$' <<< "$out") $(grep -c 'omarchy-k114s/apply-holds$' <<< "$out") $(grep -c "touch $r/etc/omarchy-k114s/allow-coupled-update$" <<< "$out")" "1 1 1 1"
 : > "$r/etc/omarchy-k114s/allow-coupled-update"
 ok "allow-coupled-update lets a deliberate change through" "$(change Upgrade linux-aurora)" passes
 
