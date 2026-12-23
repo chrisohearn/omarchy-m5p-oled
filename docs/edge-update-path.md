@@ -114,7 +114,11 @@ by itself.
 - **Bluetooth headsets.** [`20-k114s-noplugin.conf`](../linux/bluetooth/20-k114s-noplugin.conf) in
   `/etc/systemd/system/bluetooth.service.d/` starts `bluetoothd --noplugin=hfp,bap`, so that WirePlumber can use the headset
   microphone.
-- **Sound names.** `MacBook Pro Microphones.conf` and `MacBook Pro K114.conf`, under `/usr/share/alsa/ucm2/conf.d/`,
-  belong to no package. They must win over the general `aop_audio.conf` of `alsa-ucm-conf-aurora`.
+- **Sound card profiles.** Four files under `/usr/share/alsa/ucm2/conf.d/` belong to no package and win over the general ones
+  of `alsa-ucm-conf-aurora`. Three are in [`linux/audio/ucm2/`](../linux/audio/ucm2): `aop_audio-k114-mic.conf` is
+  `aop_audio/MacBook Pro Microphones.conf` there, `aop_audio-k114-hpai.conf` is `aop_audio/MacBook Pro K114 High-Power Audio
+  Interface.conf`, and `aop_audio-k114-HiFi.conf` is `aop_audio/k114/HiFi.conf`. The fourth, `macaudio/MacBook Pro
+  K114.conf`, is a copy of the package's `MacBook Pro J716.conf`. If a later package brings a file with one of these names,
+  the update stops with "exists in filesystem": move that one file away and repeat the update.
 - **Video.** 10-bit H.264 in FFmpeg needs `LIBVA_V4L2_H264_HIGH10=ffmpeg`, set in `environment.d`, until
   [libva-v4l2_request #25](https://github.com/omacom/libva-v4l2_request/issues/25) is fixed.

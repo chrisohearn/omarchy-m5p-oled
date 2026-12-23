@@ -14,6 +14,7 @@ Read [the rules](#rules-for-the-loudspeakers) before you change anything here.
 | `aurora-speaker-upgrade` | Omarchy package | Fetched this model's own speaker tuning from Apple's macOS 27.2 image |
 | eight `pipewire` packages from Aurora | Omarchy package, held | Contain the filter the protection runs in (`pipewire-speaker-graph>=3`) |
 | kernel driver | upstream | Plays only while the protection renews its permission. Without it the loudspeakers stay at the lowest step |
+| `linux/audio/ucm2/` | this repo, installed by hand | Names the built-in microphone card. [Where the files go](edge-update-path.md) |
 | `linux/audio/wireplumber/82-k114-audio.conf` | this repo, installed | A second lock on the raw loudspeaker devices, and no pop in the headphones |
 | `linux/audio/systemd/99-k114s-speaker-guard.conf` | this repo | Lets the speaker services start only if the owner's marker file exists |
 
