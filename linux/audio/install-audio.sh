@@ -218,7 +218,7 @@ reload() {
     say "systemd reloaded. Check the guard: systemctl cat speakersafetyd | grep ConditionPathExists"
   fi
   say "user units: as the seat user (not through sudo) run: systemctl --user daemon-reload"
-  say "  then check: systemctl --user cat wireplumber speakerguardd-v2-graph  (bash linux/audio/speaker-readiness.sh does it too)"
+  say "  then check: systemctl --user cat wireplumber speakerguardd-v2-graph"
 }
 
 if [[ $mode == --remove-guard ]]; then

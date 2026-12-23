@@ -7,7 +7,7 @@
 #         and either no sound node or the Stage A card (compatible apple,k114-macaudio, only the jack link).
 #         These checks run whether or not a sound node exists.
 # Exit 1: anything else, with the reasons on stdout. A tree that cannot be read counts as "anything else".
-# Run as an ExecCondition of the user's wireplumber.service, by speaker-readiness.sh and by install-audio.sh.
+# Run as an ExecCondition of the user's wireplumber.service and by install-audio.sh.
 # Silent and read-only. It sees the tree, not the file the loader chose: a packaged tree is caught here.
 ROOT=
 case ${1:-} in --root) ROOT=${2%/} ;; --root=*) ROOT=${1#--root=}; ROOT=${ROOT%/} ;; "") ;; *) echo "usage: tree-check [--root DIR]" >&2; exit 2 ;; esac
