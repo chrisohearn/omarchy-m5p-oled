@@ -1,30 +1,10 @@
 #!/bin/bash
-# On greetd, --check verifies the packaged greeter configuration.
-# Give the SDDM greeter the DCP colour guard (the greeter's Hyprland has the same black-panel problem as the user session, section 4a).
-#   usage: sudo k114s-greeter-colour [--install | --undo | --check]       (default --install; --check needs no root)
-#   K114S_SDDM_ROOT is a prefix for every path below (the tests use it).
-# Writes /etc/sddm/hyprland-k114s.lua: a copy of /usr/share/sddm/hyprland.lua plus the guard (nothing happens unless
-# ASAHI_M5_BRINGUP=1, which only a DCP boot sets; the same text the root put there by hand on 2026-11-15), and points /etc/sddm.conf.d/70-k114s-greeter-software.conf at it. The conf must
-# exist already (linux/gpu-desktop). The first-install conf is kept as <conf>.k114s-greeter-colour.bak. Run --install again after an
-# omarchy-settings-dev update changes the stock file: --check then fails, because the copy no longer matches stock plus the guard.
+# Check that the login screen keeps Hyprland's colour management off on the built-in display. With it on, the panel
+# was black at the first boots with this display driver. Omarchy patch 0008 adds that guard to the greeter; when this
+# check fails after an update, run linux/omarchy-patches-install.
+#   usage: k114s-greeter-colour [--check]       (needs no root, changes nothing)
 set -u -o pipefail
-r=${K114S_SDDM_ROOT:-}; stock=$r/usr/share/sddm/hyprland.lua; mine=$r/etc/sddm/hyprland-k114s.lua; conf=$r/etc/sddm.conf.d/70-k114s-greeter-software.conf
-S=/usr/share/sddm/hyprland.lua; M=/etc/sddm/hyprland-k114s.lua; bak=$conf.k114s-greeter-colour.bak
 die() { echo "k114s-greeter-colour: $*" >&2; exit 1; }
-want() { cat "$stock" && printf '\n-- K114s DCP boots: Hyprland colour management blanks the OLED (betizzel/omarchy-m5#21)\nif os.getenv("ASAHI_M5_BRINGUP") == "1" then hl.config({ render = { cm_enabled = false } }) end\n'; }
-stage_wanted() {
-  rendered=$(mktemp) || die "cannot stage the greeter Lua"
-  trap 'rm -f -- "$rendered"' EXIT
-  want > "$rendered" || die "cannot stage the greeter Lua from $stock"
-}
-pointed() { grep -q -F -- "--config $M" "$conf" 2>/dev/null; }
-installed() { [ -f "$mine" ] && cmp -s "$rendered" "$mine" && pointed && ! grep -q -F -- "--config $S" "$conf"; }
-put() { # put FILE: stdin becomes FILE, same mode (644 for a new file), atomically; a failed staging write leaves FILE as it was
-  local t; t=$(mktemp "$1.XXXXXX") || exit 1
-  cat > "$t" || { rm -f "$t"; die "cannot stage $1 (it is unchanged)"; }
-  chmod --reference="$1" "$t" 2>/dev/null || chmod 644 "$t" || { rm -f "$t"; die "cannot set the mode for $1 (it is unchanged)"; }
-  mv "$t" "$1" || { rm -f "$t"; die "cannot write $1"; }
-}
 # The stock command selects the guarded Lua without a custom login launcher.
 check_greetd() {
   local start
@@ -69,33 +49,6 @@ LUA
     die "greetd configuration does not pass the DCP colour guard; check the Omarchy overlay"
   echo "k114s-greeter-colour: greetd DCP colour guard verified"
 }
-if [[ ${1:-} == --check && -z $r &&
-      $(systemctl show display-manager -p Id --value 2>/dev/null) == greetd.service ]]; then
-  check_greetd
-  exit
-fi
-
-case ${1:---install} in
-  --check)
-    stage_wanted
-    installed && echo "k114s-greeter-colour: installed ($mine, $conf)" || die "not installed (or the stock $S changed): sudo bash $0" ;;
-  --install)
-    [ -s "$stock" ] || die "no $stock"; [ -f "$conf" ] || die "no $conf (install linux/gpu-desktop/70-k114s-greeter-software.conf first)"
-    grep -q -F -- "--config $S" "$conf" || pointed || die "$conf has no --config $S to replace"
-    stage_wanted
-    installed && { echo "k114s-greeter-colour: already installed"; exit 0; }
-    mkdir -p "$(dirname "$mine")"; [ -e "$bak" ] || cp -p "$conf" "$bak" || die "cannot keep a backup"
-    # put exits on failure; the subshell lets the caller remove a first-install placeholder.
-    created=0; [ -e "$mine" ] || { : > "$mine"; created=1; }
-    (put "$mine") < "$rendered" || { [ $created = 0 ] || rm -f "$mine"; exit 1; }
-    sed "s#--config $S#--config $M#g" "$conf" | put "$conf" || exit 1
-    installed || die "the guard is not in place after the write"
-    echo "k114s-greeter-colour: installed ($mine; $conf points at it, backup $bak); the greeter reads it at its next start" ;;
-  --undo)
-    [ -e "$mine" ] || pointed || { echo "k114s-greeter-colour: not installed"; exit 0; }
-    sed "s#--config $M#--config $S#g" "$conf" | put "$conf" || exit 1
-    rm -f "$mine"
-    pointed && die "$conf still points at $M"; [ ! -e "$mine" ] || die "$mine is still there"
-    echo "k114s-greeter-colour: removed ($conf points at $S again; the first-install backup $bak stays)" ;;
-  *) die "usage: k114s-greeter-colour [--install | --undo | --check]" ;;
-esac
+case ${1:---check} in --check) ;; *) die "usage: k114s-greeter-colour [--check]" ;; esac
+[[ $(systemctl show display-manager -p Id --value 2>/dev/null) == greetd.service ]] || die "the login screen is not greetd"
+check_greetd
