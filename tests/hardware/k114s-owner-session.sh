@@ -9,8 +9,8 @@
 #   --dry-run   print every step and command; run nothing, ask nothing, write nothing
 #   --self-test the same as tests/hardware/test-owner-session.sh
 #
-# Every step is something nobody has seen work on this Mac yet. Delete a step once it has an answer, and write the
-# answer on the page the step names. Enter does a step, s skips it, q quits. Then say how it went: p pass, f fail,
+# Every step is a question that is still open on this Mac. Once it has an answer, delete the step and write the answer
+# on the page the step names. Enter does a step, s skips it, q quits. Then say how it went: p pass, f fail,
 # o observed (neither; use the note), s skip. The summary is saved after every step, so quitting loses nothing.
 #
 # The script never sleeps or restarts the Mac, plays sound, pairs a device, or touches NVRAM or macOS.
