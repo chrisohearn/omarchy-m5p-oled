@@ -8,7 +8,7 @@ their connectors (agent-run, 2026-12-11). No local patch is needed. What is miss
 | --- | --- | --- |
 | HDMI port | `HDMI-A-1` | picture, resolution, refresh rate |
 | USB-C left-front (nearest you) and right | one of `DP-1` to `DP-12` | the same, in both plug directions |
-| USB-C left-back (nearest the hinge) | none known | nothing expected |
+| USB-C left-back (nearest the hinge) | not known | try it last: the kernel source plans no direct display path for it, only one through Thunderbolt |
 | Sound over any of them | a new output named after the display | sound, no crackle |
 
 ## Try one
