@@ -2,10 +2,10 @@
 # Software test of k114s-touch-check.sh against fake /proc, /sys and firmware trees (no root, no hardware).
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
-t=$(mktemp -d) || exit 2
+t=$(mktemp -d) || exit 1
 trap 'rm -rf "$t"' EXIT
 fail=0
-ok() { echo "ok   $1"; }
+ok() { :; }
 bad() { echo "FAIL $1"; fail=1; }
 S="$here/k114s-touch-check.sh"
 export K114S_NO_SLEEP=1 K114S_DT=$t/dt K114S_FW_DIR=$t/fw K114S_MOD=$t/mod K114S_DMESG=$t/dmesg \
@@ -31,4 +31,5 @@ out=$("$S" 2>&1); rc=$?
 [[ $out == *"interrupts over 5 s at idle: 0"* ]] && ok "idle IRQ window reported" || bad "irq: $out"
 
 "$S" x >/dev/null 2>&1; [[ $? -eq 2 ]] && ok "bad seconds refused" || bad "bad seconds accepted"
+[[ $fail = 0 ]] && echo "touch-check test: 8 checks passed"
 exit $fail
