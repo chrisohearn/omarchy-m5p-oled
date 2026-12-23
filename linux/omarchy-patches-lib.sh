@@ -152,14 +152,14 @@ take_out() {
   rm -f "$(marker "$p")"
 }
 
-# A patch applied by the first version of this tool, which kept no marker: adopt it when every
-# file it touches differs from the package's own, which with one patch per file (all that version
-# ever installed) means the change was made here. Run once, by migrate.
+# A patch without a record, because the records were lost or the first version of this tool kept none: adopt it when its
+# change is in the files, exactly or by a merge, and every file it touches differs from the package's own. Then the
+# change was made here. Run once, by migrate.
 adopt() {
   local p=$1 files
   [[ -f $(marker "$p") ]] && return 0
   files=$(patch_files "$p") && [[ -n $files ]] || { say "cannot read patch targets in $p"; return 1; }
-  is_in "$p" || return 0
+  is_in "$p" || in_by_merge "$p" "$files" || return 0
   [[ $(origin "$files") == ours ]] || return 0
   record_applied "$p" "$files" || return 1
   say "$(basename "$p" .patch): recorded as applied here"
