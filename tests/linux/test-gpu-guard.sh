@@ -1,9 +1,8 @@
 #!/bin/bash
-# Test of linux/r3a-trial/70-k114s-gpu-desktop (the session guard, version 3) with a fake /sys and a fake home.
-# Not for a machine that has /dev/dri/by-path/platform-display-subsystem-card (the guard then prints nothing by design).
-#   usage: test-gpu-guard.sh [PATH-TO-GUARD]
+# linux/gpu-desktop/70-k114s-gpu-desktop, which keeps the desktop on the processor when the GPU is there but the display
+# is not, with a fake /sys and a fake home. On the Mac itself the display is there and the guard prints nothing.
 set -u
-H=$(cd "$(dirname "$0")" && pwd); G=${1:-$H/../../linux/r3a-trial/70-k114s-gpu-desktop}
+G=$(cd "$(dirname "$0")/../../linux/gpu-desktop" && pwd)/70-k114s-gpu-desktop
 W=$(mktemp -d) || exit 1; trap 'rm -rf "$W"' EXIT
 pass=0; fail=0
 ok() { if [ "$2" = "$3" ]; then pass=$((pass+1)); echo "PASS $1"; else fail=$((fail+1)); echo "FAIL $1: got [$2] want [$3]"; fi; }
