@@ -126,7 +126,7 @@ are updated with each new kernel or Stage 2:
 - `k114s-boot-once check` passes, `aura-try` is `spent`, and the sleep targets are masked or gated;
 - `M1N1_UPDATE_DISABLED=1` and the package holds are in place, and at least 95,000,000 bytes are free;
 - the desktop and login-screen colour guards are in place (`k114s-dcp-colour --check`, `k114s-greeter-colour --check`);
-- the files that `restore-repair` needs (below) are still there.
+- the files for the last-resort repair (below) and the old `m1n1/boot-ctxr-r3-gpu.bin` are still on the EFI partition.
 
 ## When Linux does not start
 
