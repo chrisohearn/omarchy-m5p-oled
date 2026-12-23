@@ -137,6 +137,15 @@ mkdir -p "$r/usr/local/lib/omarchy-k114s"; echo speakerguardd-v2 > "$r/usr/local
 ok "edge check: an ordinary update is fine" "$(edge_check 'firefox 2-1 extra\n' 176000000 | tail -n 1 | cut -d: -f2)" " OK"
 ok "edge check: an update that changes a package in holds.list is reported" \
   "$(edge_check 'speakerguardd-v2 2-1 omarchy\n' 176000000 | grep -c 'WOULD CHANGE')" 1
+list=$r/usr/local/lib/omarchy-k114s/holds.list
+printf '# sound\n\nspeakerguardd-v2 # audio\n\talsa-ucm-conf-aurora\t\r\naurora-audio#both at once\nlibpipewire' > "$list"   # no line end
+names=$(K114S_ROOT=$r bash "$L/apply-holds" --show); ok "apply-holds reads four names and its own five in a list like that" "$(wc -l <<< "$names")" 9
+for package in $names; do
+  ok "edge check: $package is held in that list, and an update of it is reported" "$(edge_check "$package 2-1 omarchy\n" 176000000 | grep -c -e 'WOULD CHANGE' -e "^  $package 2-1 omarchy\$" -e ' OK: ')" 3
+done
+echo '# speakerguardd-v2' > "$list"
+ok "edge check: a list with nothing but comments is no list" "$(edge_check 'firefox 2-1 extra\n' 176000000 | grep -c -e 'holds.list is missing' -e ' OK: ')" 1
+echo speakerguardd-v2 > "$list"
 for package in linux-k114s-r3b aura limine; do
   out=$(edge_check "$package 2-1 omarchy\n" 176000000); rc=$?
   ok "edge check: an update that changes $package is reported, though holds.list does not name it" "$rc $(grep -c "WOULD CHANGE" <<< "$out")" "1 1"

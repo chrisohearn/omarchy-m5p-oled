@@ -113,10 +113,11 @@ that kernel again. If it hung after Limine, the next start is Main.
 `default_entry` names. For `linux-k114s`:
 
     sudo diskutil mount <EFI volume>
-    sudo sed -i '' 's#^\([[:blank:]]*//linux-k114s\)[[:blank:]]*$#\1-off#' /Volumes/EFI/limine.conf
-    grep -n 'default_entry\|//linux-k114s' /Volumes/EFI/limine.conf
+    sudo sed -i '' 's#^\([[:blank:]]*//linux-k114s\)[[:space:]]*$#\1-off#' /Volumes/EFI/limine.conf
+    grep -n -e default_entry -e //linux-k114s /Volumes/EFI/limine.conf
     sudo diskutil unmount <EFI volume>
 
+The list must show `//linux-k114s-off`; if it does not, the rename did not take.
 Limine drops a request it cannot match and starts Main. In Linux run `k114s-boot-once clear`, then undo the rename.
 
 ## What P9 checks
@@ -172,9 +173,16 @@ from the script, not tried).
 `default k114s-r3b` the other one. If the tool in macOS is too old to know that name, edit the file by hand:
 
     sudo diskutil mount <EFI volume>
-    sudo sed -i '' 's#^default_entry: .*#default_entry: Omarchy/linux-k114s-r3b#' /Volumes/EFI/limine.conf
-    grep -n '^default_entry' /Volumes/EFI/limine.conf
-    sudo diskutil unmount <EFI volume>
+    sudo sed -i '' 's#^[[:blank:]]*default_entry:.*#default_entry: Omarchy/linux-k114s-r3b#' /Volumes/EFI/limine.conf
+    sudo awk '{ gsub(/\r/, "") } tolower($0) ~ /^[ \t]*(\/|default_entry:)/ { print; exit }' /Volumes/EFI/limine.conf
+
+The second command shows the one line Limine goes by. It must be exactly `default_entry: Omarchy/linux-k114s-r3b`. If it is
+anything else, the change did not take. Then put the line at the top of the file, where it always counts, and look again:
+
+    sudo sed -i '' '1s#^#default_entry: Omarchy/linux-k114s-r3b\
+    #' /Volumes/EFI/limine.conf
+
+Finish with `sudo diskutil unmount <EFI volume>`. These commands have not been tried in macOS.
 
 **The old repair kernel.** `restore-repair` puts back a fixed `linux-aurora` image as the first and default entry. That
 kernel has only ever run on old Stage 2 files, so write the last of those first. This has not been tried on today's layout:

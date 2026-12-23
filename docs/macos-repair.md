@@ -54,7 +54,8 @@ cd / && sudo diskutil unmount <EFI volume>
 ```
 
 If the first two hashes are not a pair from that table, a renewal was cut short: use the two files in
-`k114s-repair/configured.prev/` instead.
+`k114s-repair/configured.prev/` instead, or those in your `before-renewal-DATE/` copy in the repair folder. Always take both files from
+the same folder.
 
 ## What it needs
 
@@ -63,8 +64,9 @@ If the first two hashes are not a pair from that table, a renewal was cut short:
 | repair folder in macOS | `k114s-repair`, `manifest.json`, and in `tools/` both `k114s_repair.py` and `k114s_esp_tool.py` | every command |
 | | `promotion/` | `restore-repair` and `stage2 r3-gpu` |
 | | `payload/` | the other `stage2` names |
+| | `before-renewal-DATE/` | nothing in the tool. Your own copy of the rescue folders, for when both on the partition are damaged |
 | EFI partition | `k114s-repair/configured/` | `rollback stage2`. Without this folder it restores the Stage 2 from before November's repair |
-| | `k114s-repair/configured.prev/` | the set before that one, for `rollback stage2` while `configured/` is not whole. There since the first renewal |
+| | `k114s-repair/configured.prev/` | the spare: the set before that one, for `rollback stage2` while `configured/` is not whole. There since the first renewal |
 | | the rest of `k114s-repair/` | `restore-repair` |
 
 If the macOS folder is lost, its first four files come from this repository: [`macos/k114s-repair`](../macos/k114s-repair), the
@@ -78,23 +80,45 @@ Nothing updates the tool in macOS by itself. After a change to it, or a new Stag
 1. In Linux, from a checkout of this repository, run `sudo python3 -B -I tools/k114s-repair-tool-install --check`, then the same
    without `--check`. It puts the tool on the EFI partition, and lists the loader and U-Boot of today's Stage 2 beside it in
    `k114s-repair/known-loaders.json`.
-2. In macOS, copy the tool into the repair folder, then run `status`:
+2. In macOS, copy the tool into the repair folder, and the rescue folders beside it (`configured`, and `configured.prev` if it is
+   there). Each pair of hashes must show up twice, the same in both places. Then run `status`:
 
    ```sh
    sudo diskutil mount <EFI volume>
    sudo cp /Volumes/EFI/k114s-repair/promotion/k114s_repair.py tools/k114s_repair.py
+   saved=before-renewal-$(date +%Y%m%d)
+   sudo mkdir $saved && sudo cp -R /Volumes/EFI/k114s-repair/configured* $saved/
+   shasum -a 256 /Volumes/EFI/k114s-repair/configured*/* $saved/*/*
    sudo diskutil unmount <EFI volume>
    sudo ./k114s-repair status
    ```
 
 3. Only then renew the rescue set, in Linux: `sudo python3 -B -I tools/k114s-repair-tool-install --configured --check`, then
-   the same without `--check`. It copies the Stage 2 in use and its tree to `k114s-repair/configured/`. Before that it puts a
-   whole copy of the old set in `k114s-repair/configured.prev/`, which stays there. So a power cut at any moment leaves a set that
-   `rollback stage2` can use; run the same command again to finish. The order matters: `rollback stage2` restores only pairs
-   listed in the tool's `CONFIGURED_SETS`, and an older tool does not know `configured.prev/`. When it meets a newer pair it
-   stops, and then there is no way back until step 2 is done.
+   the same without `--check`. It first puts a whole copy of the old set in `k114s-repair/configured.prev/`, and then copies the
+   Stage 2 in use and its tree to `k114s-repair/configured/`. So a power cut at any moment leaves a set that `rollback stage2` can
+   use; run the same command again to finish. It says `done` or `up to date` only when both folders hold a whole set. The
+   order of these steps matters: `rollback stage2` restores only pairs listed in the tool's `CONFIGURED_SETS`, and an older tool
+   does not know `configured.prev/`. When it meets a newer or a half-written pair it stops, and then there is no way back until
+   step 2 is done.
 4. In macOS once more: `sudo ./k114s-repair status` must name the new set on its `rescue set` line. Then put the new hashes in
    the [table](k114s-boot.md#stage-2).
+
+Steps 1 and 3 write nothing when less than [95 MB](esp-space.md#the-limits) would stay free. The rescue tool in macOS needs only
+about 5 MB of that for a rollback.
+
+**Take a renewal back.** Keep the new tool in macOS until this is finished and checked: it is the only one that can use the spare
+while the set itself is half-written. In Linux:
+
+```sh
+sudo sh -ec 'cd /boot/efi/k114s-repair
+cp configured.prev/k114s.dtb configured.prev/boot-ctxr.bin configured/
+sync
+sha256sum configured/* configured.prev/*'
+```
+
+Both folders must show the same two hashes, a pair from the [table](k114s-boot.md#stage-2), and `sudo ./k114s-repair status` in
+macOS must name that set. Only then may an older tool go back. If `configured.prev/` is not right either, copy both files from
+`before-renewal-DATE/`.
 
 The tool knows a Stage 2 by the exact sha256 of its loader and of its U-Boot. A new Stage 2 therefore needs a line in
 `CONFIGURED_SETS`, and a new loader or U-Boot also one in `KNOWN_LOADERS` or `KNOWN_TRAILERS`, all in

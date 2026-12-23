@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """The three tools that read the boot default from limine.conf must agree with Limine, and so with each other:
-linux/k114s-boot, linux/r3a-trial/k114s-boot-once and the macOS tool (status, and  default k114s). Folders stand in for the EFI
+linux/k114s-boot, linux/r3a-trial/k114s-boot-once and the macOS tool (status, and  default k114s). So must the commands to type
+by hand, "The other kernel" in docs/k114s-boot.md; GNU sed and this computer's awk stand in for the ones of macOS. Folders stand in for the EFI
 partition; nothing real is read. What Limine does, from its common/lib/config.c and common/menu.c (12.9.6 and 12.11.3): it
 drops carriage returns and the blanks and tabs at both ends of a line, takes option names in any case, reads no option below
 the first menu entry, and uses the first default_entry."""
@@ -86,6 +87,35 @@ def macos_default(esp):
             return False
 
 
+def on_the_page(begin, end, esp):
+    """The blocks of commands between two headings of docs/k114s-boot.md, for GNU tools and the folder ESP."""
+    with open(REPO + "/docs/k114s-boot.md", encoding="utf-8") as page:
+        part = page.read().split(begin)[1].split(end)[0]
+    return ["".join(line[4:] + "\n" for line in block.split("\n") if "diskutil" not in line)
+            .replace("sudo ", "").replace("sed -i ''", "sed -i").replace("/Volumes/EFI", esp)
+            for block in re.findall(r"(?m)(?:^    .*\n)+", part)]
+
+
+def by_hand(esp):
+    """Change the line, look at it, and if it is not right put it at the top and look again."""
+    change, *top = on_the_page("**The other kernel.**", "**The old repair kernel.**", esp)
+    said = shell(esp, ["bash", "-c", change]).strip()
+    if said != "default_entry: " + B and top:
+        shell(esp, ["bash", "-c", top[0]])
+        said = shell(esp, ["bash", "-c", change.strip().split("\n")[-1]]).strip()
+    return said
+
+
+def turned(text):
+    """The same menu with the other kernel in every default_entry line."""
+    swap = {B: A, A: B, ": 3": ": 2"}
+    return "\n".join(re.sub("%s|%s|: 3" % (B, A), lambda hit: swap[hit[0]], line) if "_entry" in line.lower() else line for line in text.split("\n"))
+
+
+def without_defaults(text):
+    return [line for line in text.replace("\r", "").split("\n") if "default_entry" not in line.lower()]
+
+
 failed = []
 
 
@@ -114,6 +144,17 @@ with tempfile.TemporaryDirectory() as top:
             check("%s: after it, all three" % name, [linux_status(esp), linux_check(esp), macos_status(esp)], [(A, True)] * 3)
         else:
             check("%s: refused, and nothing written" % name, open(esp + "/limine.conf", "rb").read(), text.encode())
+        # The way by hand never refuses. What it shows at the end must be true, and no other line may change.
+        other = turned(text)
+        with open(esp + "/limine.conf", "w", encoding="utf-8", newline="") as stream:
+            stream.write(other)
+        check("%s: by hand, what the page says you must see" % name, by_hand(esp), "default_entry: " + B)
+        check("%s: by hand, what starts then" % name, [linux_status(esp)[0], macos_status(esp)[0]], [B, B])
+        check("%s: by hand, the rest of the menu" % name,
+              without_defaults(open(esp + "/limine.conf", encoding="utf-8", newline="").read()), without_defaults(other))
+        said = shell(esp, ["bash", "-c", on_the_page("**If the Test entry keeps coming back**", "## What P9 checks", esp)[0]])
+        entries = [entry[1] for entry in repair.limine_entries(open(esp + "/limine.conf", encoding="utf-8", newline="").read())]
+        check("%s: by hand, the Test entry renamed" % name, ["//linux-k114s-off" in said, entries], [True, ["Omarchy", A + "-off", B]])
 
 print("limine.conf readers: %d menus, %d failed checks" % (len(MENUS), len(failed)))
 sys.exit(bool(failed))

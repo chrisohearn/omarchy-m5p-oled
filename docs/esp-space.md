@@ -23,7 +23,7 @@ would remove every update guard and package hold, and make the next loader updat
 
 | Limit | Where | What happens past it |
 | --- | --- | --- |
-| 95,000,000 bytes free | `01-k114s-esp-space.hook` on the Mac | `esp-space-guard` stops every package transaction before it changes anything |
+| 95,000,000 bytes free | `01-k114s-esp-space.hook` on the Mac | `esp-space-guard` stops every package transaction before it changes anything. `k114s-repair-tool-install`, with `--check` too, stops when its own files would go past it |
 | 88,080,384 bytes free, plus the new boot picture | Omarchy patches `0006`, `0007` and `0009` | Omarchy's own rebuild of the boot images stops with an error; the old images stay |
 | 85 % full | `LIMIT_USAGE_PERCENT` in `/etc/limine-snapper-sync.conf` | no snapshot entry is added to the boot menu |
 

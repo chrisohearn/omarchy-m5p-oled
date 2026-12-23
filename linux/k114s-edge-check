@@ -13,7 +13,7 @@
 # their install scripts, or removals that a later step of `omarchy update` makes (orphans).
 #
 #   exit 0  the upgrade solves and leaves the K114s boot chain and every held package alone
-#   exit 1  it would change one of them, or the holds are missing from pacman.conf, or holds.list is missing
+#   exit 1  it would change one of them, or the holds are missing from pacman.conf, or holds.list names no package
 #   exit 2  it could not be worked out (no network, or pacman could not solve the upgrade)
 set -euo pipefail
 root=${K114S_ROOT:-}
@@ -42,7 +42,9 @@ if ! "$PACMAN" -Sup --config "$conf" --dbpath "$work/db" --cachedir "$work/cache
 fi
 [[ $before == "$("$PACMAN" -Q 2>/dev/null | sha256sum)" ]] || { say "the installed packages changed while this ran; run it again"; exit 2; }
 
-held=$( { if [[ -f $lib/holds.list ]]; then cat "$lib/holds.list"; fi; printf '%s\n' $GUARDED; } | LC_ALL=C sort -u)
+# The first word of each line, without comments, as apply-holds reads the list.
+listed=$(awk '{ sub(/[#\r].*/, "") } NF { print $1 }' "$lib/holds.list" 2>/dev/null || true)
+held=$(printf '%s\n' "$listed" $GUARDED | LC_ALL=C sort -u)
 changing=$(awk '{print $1}' "$work/plan" | LC_ALL=C sort -u)
 count=$(grep -c . "$work/plan" || true)
 hit=$(LC_ALL=C comm -12 <(printf '%s\n' "$held") <(printf '%s\n' "$changing") || true)
@@ -51,8 +53,8 @@ if [[ -x $lib/apply-holds ]] && ! grep -q '^# >>> K114s holds' "$conf"; then
   say "the K114s holds are NOT in $conf. Put them back: sudo $lib/apply-holds"
   status=1
 fi
-if [[ ! -s $lib/holds.list ]]; then
-  say "$lib/holds.list is missing or empty, so nobody can say what else is held (the speaker protection, for one)"
+if [[ -z $listed ]]; then
+  say "$lib/holds.list is missing or names no package, so nobody can say what else is held (the speaker protection, for one)"
   status=1
 fi
 if [[ -n $hit ]]; then

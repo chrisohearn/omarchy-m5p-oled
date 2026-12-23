@@ -19,9 +19,12 @@ The plain run writes two files:
 from macOS. Only a pair listed in the tool's CONFIGURED_SETS is accepted. It is a separate step because the tool in the
 macOS folder must list the new pair first: an older one refuses it, and then has no way back.
 
-FAT has no way to swap both files in one step. So the new pair is written and read back in configured.new/ first, and then a
-whole copy of the old pair in configured.prev/. Only then are the two files replaced. Wherever that is cut short,  rollback
-stage2  finds a whole pair: the new one, or the copy of the old one. The copy stays there until the next renewal.
+FAT has no way to swap both files in one step. So a whole copy of the old pair goes to configured.prev/ first, and only then
+are the files in configured/ replaced, one by one. Wherever that is cut short,  rollback stage2  finds a whole pair in one of
+the two, and running this again finishes. It says "done" or "up to date" only when both folders hold a whole pair: the spare
+is the pair before this one, or a second copy of this one if there is no other.
+
+Every run, --check too, stops when the partition would have less than 95 MB free at any moment.
 """
 import argparse
 import hashlib
@@ -39,7 +42,7 @@ import k114s_repair as repair  # noqa: E402
 TOOL_SRC = os.path.join(REPO, "macos", "tools", "k114s_repair.py")
 TOOL_DST = repair.PROMOTION_DIR + "/k114s_repair.py"
 STAGE2 = repair.STAGE2
-NEEDS = 2 << 20   # free bytes the ESP must keep after both files and the kept copy
+MIN_FREE = 95000000   # the space guard's minimum (linux/01-k114s-esp-space.hook). A rollback from macOS fits well within it
 
 
 def die(text):
@@ -56,8 +59,20 @@ def read(path):
         return stream.read()
 
 
+def need_room(esp, needed, given_back=0):
+    stat = os.statvfs(esp)
+    free = stat.f_bavail * stat.f_frsize + given_back
+    if free - needed < MIN_FREE:
+        die("the ESP has %.1f MB free. This needs %.1f MB for a moment, and %.0f MB must stay free (docs/esp-space.md)"
+            % (free / 1e6, needed / 1e6, MIN_FREE / 1e6))
+
+
+def temporary_for(path):
+    return os.path.join(os.path.dirname(path), "." + os.path.basename(path) + ".k114s-new")
+
+
 def write_whole(path, data):
-    temporary = os.path.join(os.path.dirname(path), "." + os.path.basename(path) + ".k114s-new")
+    temporary = temporary_for(path)
     try:
         with open(temporary, "wb") as stream:
             stream.write(data)
@@ -100,12 +115,12 @@ def entries(esp, loader_path):
 
 
 def write_pair(esp, where, pair):
-    """The folder WHERE, new, with PAIR in it: on the disk, and accepted by the macOS tool's own check."""
-    folder = os.path.join(esp, where)
-    shutil.rmtree(folder, ignore_errors=True)
-    os.mkdir(folder)
+    """PAIR in the folder WHERE. A file that is already right stays. On the disk, and accepted by the macOS tool's own check."""
+    os.makedirs(os.path.join(esp, where), exist_ok=True)
     for file, data in pair.items():
-        write_whole(os.path.join(folder, file), data)
+        path = os.path.join(esp, where, file)
+        if not os.path.isfile(path) or read(path) != data:
+            write_whole(path, data)
     why = repair.configured_set_at(esp, where)[0]
     if why:
         raise OSError(why)
@@ -113,52 +128,51 @@ def write_pair(esp, where, pair):
 
 
 def refresh_rescue_set(esp, check):
-    """--configured: put the Stage 2 in use and its pinned tree where  rollback stage2  finds them."""
+    """--configured: put the Stage 2 in use and its pinned tree where  rollback stage2  finds them, and a spare pair beside it."""
     pinned = repair.REPAIR_DIR + "/k114s.dtb"
+    def files(stage2, tree):
+        return {"boot-ctxr.bin": stage2, "k114s.dtb": tree}
     try:
-        new = {"boot-ctxr.bin": read(os.path.join(esp, STAGE2)), "k114s.dtb": read(os.path.join(esp, pinned))}
+        new = files(read(os.path.join(esp, STAGE2)), read(os.path.join(esp, pinned)))
     except OSError as error:
         die(str(error))
     why, name = repair.check_set(new["boot-ctxr.bin"], new["k114s.dtb"], "%s with %s" % (STAGE2, pinned))
     if why:
         die(why)
     print("rescue set:   %s" % repair.rescue_set(esp))
-    unusable, current, data, dtb = repair.configured_set_at(esp)
-    same = current == name
-    print("in use:       %s  (%s)" % (name, "the rescue set is up to date" if same else "will be written to %s/" % repair.CONFIGURED_DIR))
-    # A pair that is not usable is not worth a copy, and must not replace the good copy of a run that was cut short.
-    old = {} if unusable else {"boot-ctxr.bin": data, "k114s.dtb": dtb}
-    if old and not same:
-        print("kept:         %s  (will be copied to %s/ first)" % (current, repair.PREVIOUS_DIR))
+    # The spare: the pair that is about to be replaced; else the spare that is there; else a second copy of the new pair.
+    spare_name, spare = name, new
+    for where in (repair.CONFIGURED_DIR, repair.PREVIOUS_DIR):
+        why, found, stage2, tree = repair.configured_set_at(esp, where)
+        if not why and (found != name or where == repair.PREVIOUS_DIR):
+            spare_name, spare = found, files(stage2, tree)
+            break
+    steps, left, new_folders = [], [], 0
+    for label, where, pair, what in (("spare set:  ", repair.PREVIOUS_DIR, spare, spare_name), ("in use:     ", repair.CONFIGURED_DIR, new, name)):
+        paths = {file: os.path.join(esp, where, file) for file in pair}
+        writes = [(where + "/" + file, len(pair[file])) for file, path in paths.items() if not os.path.isfile(path) or read(path) != pair[file]]
+        print("%s  %s  (%s)" % (label, what, "up to date" if not writes else "will be written to %s/%s" % (
+            where, " first" if where == repair.PREVIOUS_DIR else "")))
+        steps += writes
+        left += [path for path in map(temporary_for, paths.values()) if os.path.lexists(path)]   # from a run that was cut short
+        new_folders += not os.path.isdir(os.path.join(esp, where))
+    disk = repair.Esp(esp)
+    disk.mount = esp
+    needed = repair.space_plan(disk, steps, 0, disk.cluster(), new_folders)[0]
+    if steps:
+        need_room(esp, needed, sum(repair.clusters(os.path.getsize(path), disk.cluster()) for path in left))
     if check:
         return 0
-    staged = os.path.join(esp, repair.CONFIGURED_DIR + ".new")
-    if same:
-        shutil.rmtree(staged, ignore_errors=True)   # empty, left by a run that was cut short at its very end
-        return 0
-    stat = os.statvfs(esp)
-    if stat.f_bavail * stat.f_frsize < sum(map(len, [*new.values(), *old.values()])) + NEEDS:
-        die("the ESP has too little free space for the new set and a copy of the old one")
     try:
-        write_pair(esp, repair.CONFIGURED_DIR + ".new", new)
-        if old:
-            write_pair(esp, repair.PREVIOUS_DIR, old)
+        for path in left:
+            os.remove(path)
+        write_pair(esp, repair.PREVIOUS_DIR, spare)
+        write_pair(esp, repair.CONFIGURED_DIR, new)
     except OSError as error:
-        shutil.rmtree(staged, ignore_errors=True)
-        sys.exit("k114s-repair-tool-install: a copy did not verify (%s); the old set is still in place" % error)
-    try:
-        os.makedirs(os.path.join(esp, repair.CONFIGURED_DIR), exist_ok=True)
-        for file in new:
-            os.replace(os.path.join(staged, file), os.path.join(esp, repair.CONFIGURED_DIR, file))
-        os.rmdir(staged)
-        os.sync()
-    except OSError as error:
-        sys.exit("k114s-repair-tool-install: stopped while replacing the set (%s). Run this again. Until then the rescue set is: %s"
-                 % (error, repair.rescue_set(esp)))
-    print("rescue set:   %s" % repair.rescue_set(esp))
-    if repair.configured_set_at(esp)[1] != name:
-        sys.exit("k114s-repair-tool-install: the rescue set does not read back; run this again")
-    print("done. On the Mac,  sudo ./k114s-repair status  must name this rescue set")
+        sys.exit("k114s-repair-tool-install: stopped (%s). Run this again. Until then the rescue set is: %s" % (error, repair.rescue_set(esp)))
+    if steps:
+        print("rescue set:   %s" % repair.rescue_set(esp))
+        print("done. On the Mac,  sudo ./k114s-repair status  must name this rescue set")
     return 0
 
 
@@ -193,9 +207,8 @@ def main(argv):
     new_json, nl, nt = entries(esp, loader)
     json_path = os.path.join(esp, repair.KNOWN_JSON)
     old_json = read(json_path) if os.path.exists(json_path) else None
-    stat = os.statvfs(esp)
-    if stat.f_bavail * stat.f_frsize < 2 * len(new_tool) + len(new_json) + NEEDS:
-        die("the ESP has too little free space for the two files and the kept copy")
+    if (old_tool, old_json) != (new_tool, new_json):
+        need_room(esp, 2 * len(new_tool) + len(new_json))
     print("repair tool:  %s  sha256 %s  (%s)" % (TOOL_DST, sha(new_tool), "up to date" if old_tool == new_tool else "will be written"))
     print("stage 2 list: %s  %d loaders, %d U-Boot tails  (%s)" % (repair.KNOWN_JSON, nl, nt, "up to date" if old_json == new_json else "will be written"))
     print("rescue set:   %s" % repair.rescue_set(esp))
