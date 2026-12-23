@@ -53,7 +53,7 @@ cd / && sudo diskutil unmount <EFI volume>
 
 | Where | Files | For |
 | --- | --- | --- |
-| repair folder in macOS | `k114s-repair`, `manifest.json`, `tools/k114s_repair.py`, `tools/k114s_esp_tool.py` | every command |
+| repair folder in macOS | `k114s-repair`, `manifest.json`, and in `tools/` both `k114s_repair.py` and `k114s_esp_tool.py` | every command |
 | | `promotion/` | `restore-repair` and `stage2 r3-gpu` |
 | | `payload/` | the other `stage2` names |
 | EFI partition | `k114s-repair/configured/` | `rollback stage2`. Without this folder it restores the Stage 2 from before November's repair |

@@ -7,7 +7,7 @@ are based on them, and keep their authors and licenses. Where a row says MIT, th
 | Path | Where it comes from | Authors | License |
 | --- | --- | --- | --- |
 | `patches/linux/0001-K114s-keep-the-boot-NOR-write-gates.patch` | Written here. Changes files of [aurora-silicon/linux](https://github.com/aurora-silicon/linux): `t6050-k114s.dts`, `spi-apple-qspi-policy.h`, its KUnit test and `qspi-nvram-tests.py` | This repository; the changed files by the Aurora Silicon and Asahi Linux contributors | As the files it changes: GPL-2.0-only; the device tree GPL-2.0-or-later OR MIT |
-| `patches/linux/config/k114s-required.config` | Written here. The lines marked `[recipe]` restate `j714s-required.config` of [betizzel/omarchy-m5](https://github.com/betizzel/omarchy-m5) | Copyright (c) betizzel and omarchy-m5 contributors, for those lines | MIT |
+| `patches/linux/config/k114s.config` | Written here. The lines marked `[recipe]` restate `j714s-required.config` of [betizzel/omarchy-m5](https://github.com/betizzel/omarchy-m5) | Copyright (c) betizzel and omarchy-m5 contributors, for those lines | MIT |
 | `build/validate-config.py`, `build/native/kmake` | Method of betizzel/omarchy-m5 `installer/recipes/linux-aurora-j714s`, rewritten | Copyright (c) betizzel and omarchy-m5 contributors | MIT |
 | `patches/omarchy/0001-claude-account-by-user-and-organization.patch` | [omacom/omarchy #18681](https://github.com/omacom/omarchy/pull/18681), which carries #16144, adapted here | Michele Di Giovanni (mikjkd), Viktor Tar (viktortar98), Omarchybot | MIT, Copyright (c) David Heinemeier Hansson |
 | `patches/omarchy/*.patch`, `patches/omarchy/*.base/` | The other patches are written here. The `.base` folders are unmodified files of [omacom/omarchy](https://github.com/omacom/omarchy) and, for `0004`, [omacom/omarchy-mac-pkgs](https://github.com/omacom/omarchy-mac-pkgs). The patch or [its page](docs/omarchy-patches.md) names the release | Omarchy contributors | MIT, Copyright (c) David Heinemeier Hansson |
@@ -18,7 +18,6 @@ are based on them, and keep their authors and licenses. Where a row says MIT, th
 | `linux/audio/share/mic-beamformer.json` | Structure of `firs/j314/mic.json` in [asahi-audio](https://github.com/AsahiLinux/asahi-audio) | Copyright The Asahi Linux Contributors | MIT |
 | `linux/audio/ucm2/aop_audio-k114-HiFi.conf` | After `aop_audio/3chan/HiFi.conf` of [alsa-ucm-conf-asahi](https://github.com/AsahiLinux/alsa-ucm-conf-asahi), as packaged in alsa-ucm-conf-aurora | Copyright (c) 2022, Asahi Linux Contributors | BSD-3-Clause |
 | `packaging/plymouth-k114s/` | [Arch Linux's plymouth package](https://gitlab.archlinux.org/archlinux/packaging/packages/plymouth) 26.134.222-3. `0001-*.patch` is written here, against Plymouth | Arch Linux contributors, named in the `PKGBUILD` | 0BSD, see `LICENSE` in that folder; the patch as Plymouth, GPL-2.0-or-later |
-| `macos/tools/asahi_firmware/` | [asahi-installer](https://github.com/AsahiLinux/asahi-installer) `asahi_firmware` | Copyright (c) 2021 The Asahi Linux contributors | MIT |
 
 Nothing of Apple's is in this repository. Firmware is read from Apple's own restore image on the owner's
 machine and never redistributed.

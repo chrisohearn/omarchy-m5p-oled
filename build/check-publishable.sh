@@ -17,6 +17,7 @@ for f in "${files[@]}"; do
     *.bin|*.ko|*.dtb|*.dtbo|*.efi|*.im4m|*.im4p|*.ipsw|*.img|*.gz|*.zst|*.xz|*.zip|*.pkg|*.dmg|*.cpio|*.tar|*.macho|Image*|*.pyc)
       flag "binary or archive: $f" ;;
     *tpmtfw*|*BuildManifest*) flag "Apple file: $f" ;;
+    *.log) flag "log file: $f" ;;
   esac
 done
 shopt -u nocasematch

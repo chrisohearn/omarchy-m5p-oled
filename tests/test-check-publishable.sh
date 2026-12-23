@@ -61,6 +61,7 @@ refuse 'binary without a known ending' tool 'ELF\0\1\2'
 refuse 'binary with a known ending' x.DTB text
 refuse 'kernel image in a folder' dir/Image text
 refuse 'Apple file' x/BuildManifest.plist text
+refuse 'log file' x/dmesg.log text
 fresh; head -c 400001 /dev/zero | tr '\0' a > "$r/large"; check 1 'a file over 400 kB'
 allow 'an author at another domain inside a patch' patches/x.patch "From: J <j${at}kernel.dk>\n"
 refuse 'an author at a usual domain inside a patch' patches/x.patch "From: J <j${at}mail.com>\n"

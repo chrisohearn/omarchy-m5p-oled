@@ -7,10 +7,10 @@
 
 - **Sleep is light.** The programs stop and the processor idles, but memory, Wi-Fi and storage keep their power
   (suspend-to-idle, `freeze`). The installed kernels have no deeper sleep, and hibernation stays off.
-- **It will not last a weekend.** On 2026-12-21 the lid was closed with the battery at 100 %, and the log ends there. At the
-  next start, about 50 hours later on the charger, the battery read 1 %. Most likely the Mac ran flat asleep, which means it
-  used about 2 % an hour or more. That is not proven: a hang while asleep would look the same. The charge limit was not the
-  cause; it read 100, which is no limit. When you are away for more than a night, shut down or leave it on the charger.
+- **It will not last a weekend.** In December 2026 the lid stayed closed for about two days with a full battery at the start, and the
+  Mac never logged a wake. The battery was almost empty at the next start. Most likely it ran flat asleep, which means about
+  2 % an hour or more. That is not proven: a hang while asleep would look the same. When you are away for more than a night,
+  shut down or leave it on the charger.
 - **Agents do not keep it awake.** While a program such as T3 Code blocks sleep, the Suspend menu entry and
   `systemctl suspend` are refused, but closing the lid on battery still sleeps, and the agents stop until it wakes. To change
   that, put `LidSwitchIgnoreInhibited=no` under `[Login]` in `/etc/systemd/logind.conf.d/50-k114s-lid-honour-inhibit.conf`.

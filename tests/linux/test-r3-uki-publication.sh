@@ -3,7 +3,7 @@
 # Usage: bash tests/linux/test-r3-uki-publication.sh [LINUX_DIR]
 set -u
 . "$(dirname "$0")/r3-lib.sh" "${1:-}"
-have bsdtar flock iconv python3 || { echo "UKI publication tests: SKIPPED (bsdtar, flock, iconv, python3 required)"; exit 0; }
+have bsdtar flock iconv python3 || { echo "UKI publication tests: SKIPPED (bsdtar, flock, iconv, python3 required)"; exit 77; }
 OLD=7.3.0-1-ARCH
 NEW=7.4.4-1-ARCH
 REPAIR=EFI/Linux/omarchy_linux-aurora-k114s.efi

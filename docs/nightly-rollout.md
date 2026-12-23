@@ -55,8 +55,7 @@ Run the kit's check, then P9. Also check that:
 
 - `systemctl --failed` and `systemctl --user --failed` are empty, and the speaker checks above pass;
 - the Bluetooth sign in the bar matches the `Powered:` line;
-- `tailscale serve status --json` shows port 443 `/` going to `http://127.0.0.1:3773`. Only read it. If it is wrong,
-  report it and do not repair it.
+- the owner's remote access works as before. Only look; if it does not, report it and do not repair it.
 
 A missing result counts as a failure. The one check that never blocks is the panel height (notch shown or hidden), which
 follows upstream; 120 Hz does block.

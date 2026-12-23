@@ -23,6 +23,7 @@ def anchors(page):
     for line in page.read_text(encoding='utf-8').splitlines():
         if FENCE.match(line):
             fenced = not fenced
+        found.update(dict.fromkeys(re.findall(r'<a id="([^"]+)">', line), 1))
         heading = None if fenced else re.match(r'#{1,6}\s+(.*?)\s*#*$', line)
         if heading:
             text = re.sub(r'\[([^\]]*)\]\([^)]*\)', r'\1', heading[1]).lower()

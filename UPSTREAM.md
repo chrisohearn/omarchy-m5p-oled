@@ -30,9 +30,8 @@ public channel, from the owner's GitHub account.
 
 ## The owner's standing decisions
 
-Recorded 2026-11-14:
-
-- Reports and pull requests that follow these rules may go out from his account without approval of each one.
+- He approves the exact text of every report, comment and pull request before it goes out. (On 2026-11-14 he had allowed them
+  without that; his newer general rule replaces it.)
 - The Mac stays on Omarchy's Edge channel, and `omarchy-dev` stays installed.
 - A package is held back only until the channel ships the K114s fix. Then the hold goes, without asking him.
   [Edge updates](docs/edge-update-path.md) says what a boot package has to pass first.

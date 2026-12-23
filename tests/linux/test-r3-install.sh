@@ -4,7 +4,7 @@
 #   usage: test-r3-install.sh [LINUX_DIR]
 set -u
 . "$(dirname "$0")/r3-lib.sh" "${1:-}"
-have flock iconv python3 bsdtar zstd vercmp || { echo "r3 install tests: SKIPPED (flock, iconv, python3, bsdtar, zstd and vercmp are needed)"; exit 0; }
+have flock iconv python3 bsdtar zstd vercmp || { echo "r3 install tests: SKIPPED (flock, iconv, python3, bsdtar, zstd and vercmp are needed)"; exit 77; }
 status() { echo $?; }
 KOLD=7.3.0-17.v272-4-ARCH
 IMAGE_HELD="asahi-fwextract asahi-scripts aurora-sep aurora-speaker-upgrade hyprland-m5 libfprint-aurora limine linux-aurora m1n1-aurora mesa-aurora omarchy omarchy-aurora-firmware omarchy-hyprland-titlebars omarchy-mac omarchy-mac-boot omarchy-settings speakerguardd-v2 uboot-aurora vulkan-aurora"

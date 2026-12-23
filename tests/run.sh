@@ -2,7 +2,8 @@
 # Run every test that needs neither the Mac nor a kernel tree: tests/run.sh [PART-OF-A-PATH]
 #
 # A test is any tests/**/test-*.{sh,py,mjs} or test_*.py. It runs from the repository root without arguments, next to
-# up to seven others. It passes with exit status 0. A test that cannot run everywhere has a line in its first 15 lines:
+# up to seven others. Exit status 0 is a pass, and 77 means that this computer lacks something the test needs. A test that
+# needs an argument or a download has this in its first 15 lines, and is never started here:
 #     # run.sh: skip (REASON)
 # Only the output of failed tests is shown. TEST_TIMEOUT=SECONDS changes the limit for one test.
 set -u
@@ -37,9 +38,10 @@ failed=0
 for t in "${run[@]}"; do
   read -r status _ < "$out/${t//\//_}.result" || status=none
   [ "$status" = 0 ] && continue
+  [ "$status" = 77 ] && { skipped+=("$t: $(tail -n 1 "$out/${t//\//_}.log")"); continue; }
   failed=$((failed + 1)); echo "=== FAILED ($status) $t"; tail -n 60 "$out/${t//\//_}.log"
 done
 [ ${#skipped[@]} = 0 ] || printf 'skipped %s\n' "${skipped[@]}"
 echo "slowest: $(cat "$out"/*.result | sort -k2,2nr | head -n 3 | awk '{ printf "%s%s %ss", (NR > 1 ? ", " : ""), $3, $2 }')"
-echo "tests/run.sh: ${#run[@]} run, $failed failed, ${#skipped[@]} skipped, ${SECONDS}s"
+echo "tests/run.sh: $((${#tests[@]} - ${#skipped[@]})) run, $failed failed, ${#skipped[@]} skipped, ${SECONDS}s"
 [ "$failed" = 0 ]

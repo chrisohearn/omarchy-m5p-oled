@@ -103,7 +103,7 @@ Settings made by hand on the Mac. An update, a channel refresh or a new install 
 - **Notch hook.** `/etc/pacman.conf` needs this line under `[options]`, outside the block that `apply-holds` writes:
   `NoExtract = usr/share/libalpm/hooks/91-omarchy-mac-notch-initramfs.hook`. That hook of `omarchy-mac` would rebuild both
   boot images and the boot loader for a setting these kernels do not have. **A channel refresh removes the line**; add it
-  again and check with `pacman-conf NoExtract`.
+  again and check with `pacman-conf NoExtract`. Check then as well that `pacman-conf IgnorePkg` still lists the holds.
 - **SSH after a restart.** Tailscale reports ready about six seconds before its address exists, so `sshd` could not listen
   on it. `/etc/systemd/system/sshd.service.d/20-omarchy-tailnet.conf` makes it wait:
 

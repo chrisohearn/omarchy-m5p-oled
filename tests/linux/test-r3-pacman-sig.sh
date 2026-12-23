@@ -10,7 +10,7 @@
 # Needs bwrap (user namespaces), pacman, gpg, bsdtar, zstd.
 set -u
 . "$(dirname "$0")/r3-lib.sh" "${1:-}"
-skip() { echo "r3 pacman signature tests: SKIPPED ($1)"; exit 0; }
+skip() { echo "r3 pacman signature tests: SKIPPED ($1)"; exit 77; }
 have bwrap pacman gpg bsdtar zstd || skip "bwrap, pacman, gpg, bsdtar and zstd are needed"
 bwrap --unshare-user --uid 0 --gid 0 --ro-bind / / true 2>/dev/null || skip "bubblewrap cannot make a user namespace here"
 W=$BASE/sig; R=$W/root; g=$R/etc/pacman.d/gnupg
