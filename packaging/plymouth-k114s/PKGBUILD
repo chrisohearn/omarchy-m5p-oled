@@ -41,7 +41,7 @@ backup=(
   etc/logrotate.d/bootlog
   etc/plymouth/plymouthd.conf
 )
-# Package database marker for linux/plymouth-k114s-status.
+# Tells this build from the one in Arch: pacman -T plymouth-k114s
 provides=(plymouth-k114s)
 install='plymouth.install'
 source=(
