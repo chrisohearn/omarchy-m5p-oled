@@ -1,36 +1,22 @@
 #!/usr/bin/python3 -I
 # SPDX-License-Identifier: MIT
-"""k114s-adt.py: read this Mac's Apple device tree (ADT) from Linux, read only.
+"""k114s-adt.py: read this Mac's Apple device tree (ADT) from Linux. Read only.
 
-The boot chain keeps the ADT iBoot handed over and exposes it as the MTD partition "adt"
-(/proc/mtd). Its device node is readable by root only, so run this with sudo, or give it a copy
-with --adt FILE. Nothing is written except the output file you name.
+Apple's boot code describes the hardware in the ADT. Linux exposes it as the MTD partition "adt", which only
+root can read, so use sudo, or give a copy with --adt FILE.
 
-    sudo build/k114s-adt.py show NAME [NAME...]       print the nodes with these names
-    sudo build/k114s-adt.py sound-report              print the nodes the sound port relies on
-    sudo build/k114s-adt.py firmware-report [--json]  list every coprocessor firmware identity (names, build UUIDs, segments)
-    sudo build/k114s-adt.py pmp-dtsi --names-from KTREE/arch/arm64/boot/dts/apple/t6050-j714s-pmp-tunables.dtsi \
-                                     -o KTREE/arch/arm64/boot/dts/apple/t6050-k114s-pmp-tunables.dtsi
+    sudo build/k114s-adt.py show NAME [NAME...]       print the nodes with these names (shell patterns)
+    sudo build/k114s-adt.py firmware-report [--json]  list the firmware every coprocessor runs (names, build IDs, segments)
 
-The ADT and everything printed from it are Apple's data about one Mac: keep dumps and the
-generated file out of the repository (docs/r3-sound.md).
+The ADT and everything printed from it are Apple's data about one Mac: keep dumps out of the repository.
 """
 import argparse
 import fnmatch
-import re
 import struct
 import sys
 
 MAX_ADT = 8 << 20
 BOARD_ID_K114S = 0x14
-
-# Nodes the sound port takes values from (docs/r3-sound.md, "Values to confirm").
-SOUND_NODES = [
-    "audio-codec-output", "audio-speaker*", "admac-base-ns", "admac-hp-mic-ec-proxy",
-    "admac-leap-s", "audio-hp-mic", "aop", "aop-exclave-mailbox", "dart-aop", "pmp0", "dart-pmp0",
-    "iop-audio-controller", "audio",
-]
-
 
 class AdtError(ValueError):
     pass
@@ -48,12 +34,12 @@ def mtd_path(name="adt", proc="/proc/mtd"):
     return None
 
 
-def parse(data, off=0, depth=0, *, require_properties=False):
+def parse(data, off=0, depth=0):
     """One node at @off: ({"name", "props", "children"}, end offset)."""
     if depth > 32 or off + 8 > len(data):
         raise AdtError("malformed ADT")
     nprops, nchildren = struct.unpack_from("<II", data, off)
-    if nprops > 4096 or nchildren > 4096 or (require_properties and nprops == 0):
+    if nprops > 4096 or nchildren > 4096:
         raise AdtError("malformed ADT node")
     off += 8
     props = {}
@@ -69,27 +55,10 @@ def parse(data, off=0, depth=0, *, require_properties=False):
         off += (size + 3) & ~3
     children = []
     for _ in range(nchildren):
-        child, off = parse(data, off, depth + 1, require_properties=require_properties)
+        child, off = parse(data, off, depth + 1)
         children.append(child)
     name = props.get("name", b"").split(b"\0", 1)[0].decode("ascii", "replace")
     return {"name": name, "props": props, "children": children}, off
-
-
-class Node:
-    """Attribute-based view used by the display, speaker and USB fact probes."""
-
-    def __init__(self, node):
-        self.name = node["name"]
-        self.props = node["props"]
-        self.children = [Node(child) for child in node["children"]]
-
-    def child(self, name):
-        return next((child for child in self.children if child.name == name), None)
-
-
-def parse_nodes(data, off=0, depth=0, *, require_properties=False):
-    root, end = parse(data, off, depth, require_properties=require_properties)
-    return Node(root), end
 
 
 def load(path=None):
@@ -173,82 +142,6 @@ def cmd_show(root, args):
     return 0
 
 
-def tunable_names(path):
-    names = []
-    with open(path) as f:
-        for line in f:
-            m = re.match(r"\s*apple,tunable-([A-Za-z0-9_,.+-]+)\s*(=|;)", line)
-            if m and m.group(1) not in names:
-                names.append(m.group(1))
-    if not names:
-        raise AdtError(f"{path} names no apple,tunable-* property")
-    return names
-
-
-def cmd_pmp_dtsi(root, args):
-    chosen, board = check_board(root, args.any_board)
-    dram = u32(chosen, "dram-vendor-id", "/chosen")
-    pmgr = by_path(root, "/arm-io/pmgr")
-    pmc = args.pmc if args.pmc is not None else u32(pmgr, "pmc", "/arm-io/pmgr")
-    pmc_pmgr = args.pmc_pmgr if args.pmc_pmgr is not None else u32(pmgr, "pmc-pmgr", "/arm-io/pmgr")
-    nub = by_path(root, "/arm-io/pmp0/iop-pmp0-nub")
-    if nub is None:
-        raise AdtError("ADT has no /arm-io/pmp0/iop-pmp0-nub")
-    names = tunable_names(args.names_from)
-    missing = [n for n in names if n not in nub["props"]]
-    extra = sorted(set(nub["props"]) - set(names) - {"name", "AAPL,phandle", "compatible"})
-    out = [
-        "// SPDX-License-Identifier: GPL-2.0+ OR MIT",
-        "/*",
-        " * K114s PMP values: /chosen, /arm-io/pmgr and the /arm-io/pmp0/iop-pmp0-nub properties the",
-        " * firmware queries by name at boot (pmp.rs serves apple,tunable-<name>). Raw ADT bytes,",
-        " * generated by build/k114s-adt.py pmp-dtsi from this Mac's own ADT. One Mac's data: not",
-        " * part of the repository.",
-        " */",
-        "",
-        "&pmp0 {",
-        "\t/* ADT /chosen board-id, dram-vendor-id */",
-        f"\tapple,board-id = <{board}>;",
-        f"\tapple,dram-vendor-id = <{dram}>;",
-        "\t/* ADT /arm-io/pmgr pmc, pmc-pmgr */",
-        f"\tapple,pmc = <{pmc}>;",
-        f"\tapple,pmc-pmgr = <{pmc_pmgr}>;",
-    ]
-    for n in names:
-        if n in missing:
-            continue
-        v = nub["props"][n]
-        out.append(f"\tapple,tunable-{n} = [{hexbytes(v)}];" if v else f"\tapple,tunable-{n};")
-    out += ["};", ""]
-    text = "\n".join(out)
-    if args.output and args.output != "-":
-        with open(args.output, "w") as f:
-            f.write(text)
-    else:
-        sys.stdout.write(text)
-    log = sys.stderr
-    print(f"k114s-adt: board-id {board}, dram-vendor-id {dram}, pmc {pmc}, pmc-pmgr {pmc_pmgr}, "
-          f"{len(names) - len(missing)} of {len(names)} firmware properties", file=log)
-    if extra:
-        print("k114s-adt: in the ADT but not in the name list (not written): " + " ".join(extra), file=log)
-    if missing:
-        print("k114s-adt: in the name list but not in this ADT: " + " ".join(missing), file=log)
-        if not args.allow_missing:
-            print("k114s-adt: refusing to call that complete (--allow-missing accepts it)", file=log)
-            return 1
-    return 0
-
-
-def cmd_sound_report(root, args):
-    chosen, board = check_board(root, args.any_board)
-    print(f"/chosen board-id = 0x{board:x}")
-    for p in ("dram-vendor-id", "chip-id"):
-        if p in chosen["props"]:
-            print(f"/chosen {p} = {fmt_value(chosen['props'][p], 64)}")
-    args.names, args.all = SOUND_NODES, False
-    return cmd_show(root, args)
-
-
 FW_PROPS = ("firmware-name", "firmware-type", "uuid", "segment-names")
 
 
@@ -302,25 +195,13 @@ def main():
     s.add_argument("names", nargs="+")
     s.add_argument("--full", action="store_true", help="do not shorten long values")
     s.add_argument("--all", action="store_true", help="also print name and AAPL,phandle")
-    s = sub.add_parser("sound-report", help="print the nodes the sound port relies on")
-    s.add_argument("--full", action="store_true")
-    s.add_argument("--any-board", action="store_true")
     s = sub.add_parser("firmware-report", help="list the firmware identities the ADT names (no firmware bytes)")
     s.add_argument("--json", action="store_true")
-    s.add_argument("--any-board", action="store_true")
-    s = sub.add_parser("pmp-dtsi", help="write t6050-k114s-pmp-tunables.dtsi from this ADT")
-    s.add_argument("--names-from", required=True,
-                   help="an upstream t6050-*-pmp-tunables.dtsi: its property names are the ones written")
-    s.add_argument("-o", "--output", default="-")
-    s.add_argument("--pmc", type=lambda x: int(x, 0), help="override ADT /arm-io/pmgr pmc")
-    s.add_argument("--pmc-pmgr", type=lambda x: int(x, 0), help="override ADT /arm-io/pmgr pmc-pmgr")
-    s.add_argument("--allow-missing", action="store_true")
     s.add_argument("--any-board", action="store_true")
     args = ap.parse_args()
     try:
         root = load(args.adt)
-        return {"show": cmd_show, "sound-report": cmd_sound_report, "pmp-dtsi": cmd_pmp_dtsi,
-                "firmware-report": cmd_firmware_report}[args.cmd](root, args)
+        return {"show": cmd_show, "firmware-report": cmd_firmware_report}[args.cmd](root, args)
     except AdtError as e:
         print(f"k114s-adt: {e}", file=sys.stderr)
         return 2
