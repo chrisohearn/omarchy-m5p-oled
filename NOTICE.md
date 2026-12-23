@@ -15,7 +15,6 @@ are based on them, and keep their authors and licenses. Where a row says MIT, th
 | `linux/91-omarchy-mac-boot-initramfs.hook` | The hook of the same name in omarchy-mac-boot (omacom/omarchy-mac-pkgs), with another action | Omarchy contributors | MIT, Copyright (c) David Heinemeier Hansson |
 | `linux/update-boot-ctxr-k114s`, `linux/k114s-booted-esp` | betizzel/omarchy-m5: its J714s `update-boot-ctxr` hook, and the identity test of `aurora-boot-mounts-generator` (`0abeef96`) | Copyright (c) betizzel and omarchy-m5 contributors | MIT |
 | `linux/k114s-edge-check` | Method of `lib/update_preflight.py` in [nickfoy/omarchy-m3-max](https://github.com/nickfoy/omarchy-m3-max) (`8c16310`), rewritten | Copyright (c) 2026 omarchy-m3-max contributors | MIT |
-| `linux/audio/share/mic-beamformer.json` | Structure of `firs/j314/mic.json` in [asahi-audio](https://github.com/AsahiLinux/asahi-audio) | Copyright The Asahi Linux Contributors | MIT |
 | `linux/audio/ucm2/aop_audio-k114-HiFi.conf` | After `aop_audio/3chan/HiFi.conf` of [alsa-ucm-conf-asahi](https://github.com/AsahiLinux/alsa-ucm-conf-asahi), as packaged in alsa-ucm-conf-aurora | Copyright (c) 2022, Asahi Linux Contributors | BSD-3-Clause |
 | `packaging/plymouth-k114s/` | [Arch Linux's plymouth package](https://gitlab.archlinux.org/archlinux/packaging/packages/plymouth) 26.134.222-3. `0001-*.patch` is written here, against Plymouth | Arch Linux contributors, named in the `PKGBUILD` | 0BSD, see `LICENSE` in that folder; the patch as Plymouth, GPL-2.0-or-later |
 

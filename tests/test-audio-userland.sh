@@ -37,7 +37,8 @@ def parse(text):
         return out
     return pairs()
 
-rules = parse(open(sys.argv[1]).read())['monitor.alsa.rules']
+conf = parse(open(sys.argv[1]).read())
+rules = conf['monitor.alsa.rules']
 
 def hit(want, have):
     return bool(re.search(want[1:], have)) if want.startswith('~') else want == have
@@ -56,6 +57,7 @@ def check(what, cond):
     global bad
     if not cond: bad += 1; print(what)
 
+check('the file does more than set rules, such as add a sound filter', set(conf) == {'monitor.alsa.rules'})
 card = dict(device_name='alsa_card.platform-sound', api_alsa_card_name='MacBook Pro K114')
 check('the K114 card may still get a pro-audio profile, which opens the raw speaker PCMs',
       props(**card).get('api.acp.disable-pro-audio') is True)
