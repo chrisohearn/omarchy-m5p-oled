@@ -45,8 +45,8 @@ In use since 2026-12-18, after a one-boot trial on Main and on Backup:
 | its tree, `k114s-repair/configured/k114s.dtb` | 255,700 | `4a481d025d6abd1845137711a90e07c3d97fce89afc4bea5cfaf90c61ece7745` |
 
 Linux reports the running loader (`1.0.0b21-gb31fa7f6`) in `/proc/device-tree/chosen/asahi,m1n1-stage2-version`.
-The macOS way back is the pair used before, with a self-built Aura b21. It was proven on 2026-12-15 with older kernels;
-nobody has started today's kernels on it.
+The macOS way back is the pair used before, with a self-built Aura b21, proven on 2026-12-15. Today's Backup, r3r.spk, passed
+two starts on it on 2026-12-18. Today's Main, r3s.spk, has no recorded start on it.
 
 **What rewrites it.** A pacman hook runs `update-boot-ctxr` (source: `linux/update-boot-ctxr-k114s`) whenever a package
 changes a kernel's device trees or `/usr/lib/asahi-boot/`. It joins the installed loader, the pinned tree and the U-Boot
@@ -85,8 +85,12 @@ failed units, and no `Oops`, `BUG` or `WARNING` in the kernel log.
 
 To adopt it, change the loader and both copies of the tree together, then run `update-boot-ctxr`: it must write exactly the
 tested file. Keep the old files on the Linux disk (today's are in
-`/var/lib/k114s-recovery/stage2-b21.3-20261218/promote-before/`), update the hashes P9 expects, and put a proven pair in
-`k114s-repair/configured/`. The macOS tool restores only pairs listed in its `CONFIGURED_SETS`.
+`/var/lib/k114s-recovery/stage2-b21.3-20261218/promote-before/`) and update the hashes P9 expects.
+
+**Leave `k114s-repair/configured/` alone at first.** The macOS tool restores only pairs listed in its `CONFIGURED_SETS`. With
+any other pair in that folder, `rollback stage2` writes nothing and the way back is gone. So replace the pair only after a tool
+that lists the new one is in the macOS folder and has shown it there ([in this order](macos-repair.md#keep-it-current)).
+Today's Stage 2 is not listed yet, which is why the older pair is still there.
 
 ## Try a kernel once
 
@@ -144,12 +148,23 @@ repair tool's folder ([macos-repair.md](macos-repair.md)) and look first, which 
 | Both kernels fail, for example after an update rebuilt both images | `restore-repair`, the last resort |
 
 **Stage 2.** `rollback stage2` marks a pending trial `spent`, then puts back the tree and Stage 2 from
-`k114s-repair/configured/`. If it ends with an error, run `status`: the files may already be restored. Without the tool,
-mount the partition, copy `configured/boot-ctxr.bin` over `m1n1/boot-ctxr.bin` and `configured/k114s.dtb` over
-`k114s-repair/k114s.dtb`, and compare each with `shasum -a 256`. Back in Linux, change no kernel or loader package yet: the
-hook would join today's loader with the older tree. Copy `/usr/local/lib/omarchy-k114s/k114s.dtb` over
-`/boot/efi/k114s-repair/k114s.dtb` and run `sudo /usr/local/lib/omarchy-k114s/update-boot-ctxr`; with the table's loader and
-tree that gives `8c26139f` again (worked out from the script, not tried).
+`k114s-repair/configured/`. If Main then fails, try Backup, the kernel known to work with that pair.
+
+If the tool ends with an error, the files may be restored all the same. `status` can stop with the same error, so compare them
+yourself with the last two rows of the [table](#stage-2). If both match, the rollback is done:
+
+    sudo diskutil mount <EFI volume>
+    shasum -a 256 /Volumes/EFI/m1n1/boot-ctxr.bin /Volumes/EFI/k114s-repair/k114s.dtb
+    sudo diskutil unmount <EFI volume>
+
+Without the tool, mount the partition, copy `configured/boot-ctxr.bin` over `m1n1/boot-ctxr.bin` and `configured/k114s.dtb` over
+`k114s-repair/k114s.dtb`, and compare each in the same way.
+
+<a id="back-to-todays-stage-2"></a>**Back to today's Stage 2.** Until this is done, change no kernel or loader package in Linux:
+the hook would join today's loader with the older tree, a pair nobody has tried. In Linux, copy
+`/usr/local/lib/omarchy-k114s/k114s.dtb` over `/boot/efi/k114s-repair/k114s.dtb` and run
+`sudo /usr/local/lib/omarchy-k114s/update-boot-ctxr`. With the table's loader and tree that gives `8c26139f` again (worked out
+from the script, not tried).
 
 **The other kernel.** `sudo ./k114s-repair default k114s` selects the `linux-k114s` slot, whichever role it has. For the
 `linux-k114s-r3b` slot, edit the file by hand:
@@ -166,25 +181,33 @@ kernel has only ever run on old Stage 2 files, so write the last of those first.
     sudo ./k114s-repair restore-repair --check
     sudo ./k114s-repair restore-repair
 
-It needs about 120 MB free. If it is interrupted, run it again. Afterwards there is no room to build a kernel image beside
-the old one, so in Linux remove a broken image first (`sudo limine-entry-tool --remove-uki linux-k114s-r3b`). The repair
-relies on things that look unused. Do not tidy them away:
+It needs about 120 MB free. If it is interrupted, run it again. Then, in Linux (worked out from the scripts, not tried):
+
+1. **Install no kernel or loader package while the repair kernel runs.** The hook would replace the Stage 2 it is running on.
+2. There is no room for a new image beside the old one. Remove the broken one, then build it again, for example for Main:
+   `sudo limine-entry-tool --remove-uki linux-k114s-r3b`, then `sudo limine-mkinitcpio linux-k114s-r3b`.
+3. Go [back to today's Stage 2](#back-to-todays-stage-2), and compare `m1n1/boot-ctxr.bin` with the table.
+4. Set `default_entry` back to Main as above, pass P9, and restart.
+
+The repair relies on things that look unused. Do not tidy them away:
 
 - on macOS, the `promotion/` folder beside the tool;
-- on the EFI partition, `k114s-repair/promotion/`, `k114s-repair/backup-before-r1/` and `k114s-repair/r2c/repair-uki.txt`;
+- on the EFI partition, `k114s-repair/promotion/`, `k114s-repair/backup-before-r1/`, `k114s-repair/r2c/repair-uki.txt` and
+  `m1n1/boot-ctxr-r3-gpu.bin`, the original of the file that `stage2 r3-gpu` writes;
 - in Linux, the package `linux-aurora 7.3.0.aurora17.v272-4`, which holds that kernel's modules.
 
 **Do not use** `rollback all`, `apply`, `kernel`, `default original` or `default aurora`: they belong to a layout this Mac
 no longer has. The kernel options `nomodeset` and `module_blacklist=appledrm` were never tested as a way back.
 
-The installed tools may still name older pages (`stage2-b21.md`, `r3a-promotion.md`, `r3-display-d5-d9.md` and others). This
-page replaces them; they are in git history.
+The tools may still name older pages (`stage2-b21.md`, `r3a-promotion.md`, `r3-display-d5-d9.md` and others). This page
+replaces them; they are in git history.
 
 ## Display and update traps
 
 - **`appledrm` must stay out of both images.** Loaded that early, the display driver starts before the disk is open.
-  `/etc/mkinitcpio.conf.d/99-k114s-no-appledrm.conf` keeps it out (`linux/initramfs-no-appledrm-k114s`, `--undo` removes
-  it). A build with `mkinitcpio -c` ignores that file.
+  `/etc/mkinitcpio.conf.d/99-k114s-no-appledrm.conf` keeps it out. To put it back, run
+  `sudo install -Dm644 linux/99-k114s-no-appledrm.conf /etc/mkinitcpio.conf.d/99-k114s-no-appledrm.conf`. A build with
+  `mkinitcpio -c` ignores that file.
 - **A black desktop on a working kernel** can be a missing colour setting: run `linux/display/k114s-dcp-colour --check`. An
   Omarchy update once rewrote the file it lives in.
 - **`DCP has crashed`** in the kernel log means the display processor stopped: the panel and its brightness stay dead until
@@ -200,5 +223,6 @@ page replaces them; they are in git history.
 - **After an update**, ignore its advice to run `mkinitcpio -P`, `update-m1n1` and `omarchy-mac-boot-update`: that check
   looks at `linux-aurora`, not at Main. An Omarchy migration can also rebuild both images where the
   [space guard](esp-space.md) does not see it. Run P9 before you restart.
-- `limine-snapper-*` commands ignore options they do not know and use `sudo` by themselves: even `--help` runs a full sync.
+- **Never ask `limine-mkinitcpio` or a `limine-snapper-*` command for `--help`.** They have no help, do not refuse the word,
+  and use `sudo` by themselves. The first starts to rebuild boot images, the others run a full sync. Read the script instead.
 - Start a delayed restart with `systemd-run --on-active=...`; a background shell can die with its session.

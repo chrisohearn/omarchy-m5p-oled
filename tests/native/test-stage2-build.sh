@@ -3,7 +3,7 @@
 set -euo pipefail
 here=$(cd -- "$(dirname -- "$0")" && pwd)
 assembler=${1:-$here/../../build/make-stage2.sh}
-work=$(mktemp -d)
+work=$(mktemp -d) || exit 1
 trap 'rm -r -- "$work" </dev/null' EXIT
 printf 'fixture m1n1\n' > "$work/m1n1.bin"
 printf 'fixture U-Boot\n' > "$work/u-boot-nodtb.bin"

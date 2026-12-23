@@ -1,0 +1,45 @@
+#!/bin/bash
+# Run every test that needs neither the Mac nor a kernel tree: tests/run.sh [PART-OF-A-PATH]
+#
+# A test is any tests/**/test-*.{sh,py,mjs} or test_*.py. It runs from the repository root without arguments, next to
+# up to seven others. It passes with exit status 0. A test that cannot run everywhere has a line in its first 15 lines:
+#     # run.sh: skip (REASON)
+# Only the output of failed tests is shown. TEST_TIMEOUT=SECONDS changes the limit for one test.
+set -u
+cd "$(dirname "$0")/.." || exit 1
+out=$(mktemp -d) || exit 1; trap 'rm -rf "$out"' EXIT
+export out TEST_TIMEOUT=${TEST_TIMEOUT:-300}
+
+one() { # one TEST: writes "STATUS SECONDS TEST" to a file of its own, and the test's output beside it
+  local test=$1 file=$out/${1//\//_} start=$EPOCHREALTIME status
+  case $test in
+    *.sh) set -- bash "$test" ;;
+    *.py) set -- python3 -I -B "$test" ;;
+    *.mjs) set -- node "$test" ;;
+  esac
+  timeout "$TEST_TIMEOUT" "$@" > "$file.log" 2>&1 < /dev/null; status=$?
+  awk -v a="$start" -v b="$EPOCHREALTIME" -v s=$status -v t="$test" 'BEGIN { printf "%d %.1f %s\n", s, b - a, t }' > "$file.result"
+}
+export -f one
+
+# The largest files take longest, so they start first.
+mapfile -t tests < <(find tests \( -name 'test-*.sh' -o -name 'test-*.py' -o -name 'test-*.mjs' -o -name 'test_*.py' \) -printf '%s %p\n' |
+  sort -k1,1nr -k2 | cut -d' ' -f2- | grep -F -- "${1:-}")
+jobs=$(nproc); [ "$jobs" -le 8 ] || jobs=8
+skipped=(); run=()
+for t in "${tests[@]}"; do
+  if reason=$(head -n 15 "$t" | grep -m1 '# run.sh: skip'); then skipped+=("$t: ${reason#*skip }"); else run+=("$t"); fi
+done
+[ ${#run[@]} -gt 0 ] || { echo "tests/run.sh: no test matches '${1:-}'" >&2; exit 2; }
+
+printf '%s\0' "${run[@]}" | xargs -0 -n1 -P"$jobs" bash -c 'one "$1"' _
+failed=0
+for t in "${run[@]}"; do
+  read -r status _ < "$out/${t//\//_}.result" || status=none
+  [ "$status" = 0 ] && continue
+  failed=$((failed + 1)); echo "=== FAILED ($status) $t"; tail -n 60 "$out/${t//\//_}.log"
+done
+[ ${#skipped[@]} = 0 ] || printf 'skipped %s\n' "${skipped[@]}"
+echo "slowest: $(cat "$out"/*.result | sort -k2,2nr | head -n 3 | awk '{ printf "%s%s %ss", (NR > 1 ? ", " : ""), $3, $2 }')"
+echo "tests/run.sh: ${#run[@]} run, $failed failed, ${#skipped[@]} skipped, ${SECONDS}s"
+[ "$failed" = 0 ]

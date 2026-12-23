@@ -12,7 +12,7 @@ src=${1:-$base}
 pass=0; fail=0
 ok() { if [ "$2" = "$3" ]; then pass=$((pass+1)); echo "PASS $1"; else fail=$((fail+1)); echo "FAIL $1: got '$2' want '$3'"; fi; }
 [ -f "$src" ] || { echo "FAIL: $src does not exist"; exit 1; }
-t=$(mktemp -d "${TMPDIR:-/tmp}/k114s-boot-screen.XXXXXX"); trap 'rm -r -- "$t" </dev/null' EXIT
+t=$(mktemp -d "${TMPDIR:-/tmp}/k114s-boot-screen.XXXXXX") || exit 1; trap 'rm -r -- "$t" </dev/null' EXIT
 mkdir -p "$t/usr/bin" "$t/stub"; cp "$src" "$t/usr/bin/$command"
 f=$t/usr/bin/$command
 # A machine that already has a version of 0006 (perhaps an older one): test the forward patch on

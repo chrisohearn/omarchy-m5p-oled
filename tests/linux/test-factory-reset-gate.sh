@@ -21,7 +21,7 @@ ok() { if [ "$2" = "$3" ]; then pass=$((pass+1)); echo "PASS $1"; else fail=$((f
 [ -f "$src" ] || { echo "FAIL missing $src"; exit 1; }
 [ -f "$menu_src" ] || { echo "FAIL missing $menu_src"; exit 1; }
 
-t=$(mktemp -d "${TMPDIR:-/tmp}/k114s-reset-gate.XXXXXX"); trap 'rm -rf "$t"' EXIT
+t=$(mktemp -d "${TMPDIR:-/tmp}/k114s-reset-gate.XXXXXX") || exit 1; trap 'rm -rf "$t"' EXIT
 mkdir -p "$t/usr/bin"; cp "$src" "$t/usr/bin/omarchy-system-factory-reset"
 # A machine that already has the patch: take it out first, so the forward patch is what is tested.
 grep -q 'K114s local change: a factory reset' "$t/usr/bin/omarchy-system-factory-reset" &&

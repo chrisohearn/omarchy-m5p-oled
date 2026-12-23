@@ -18,7 +18,7 @@
 # Tools: python3, GNU patch (a missing tool skips the step that needs it).
 set -euo pipefail
 here=$(cd "$(dirname "$0")/.." && pwd)
-W=$(mktemp -d "${TMPDIR:-/tmp}/k114sn.XXXXXX"); trap 'rm -rf "$W"' EXIT
+W=$(mktemp -d "${TMPDIR:-/tmp}/k114sn.XXXXXX") || exit 1; trap 'rm -rf "$W"' EXIT
 pass=0; fail=0; skip=0
 ok() { echo "ok   $1"; pass=$((pass+1)); }
 no() { echo "FAIL $1"; fail=$((fail+1)); }

@@ -18,7 +18,7 @@ fail=0
 no() { echo "FAIL $*"; fail=1; }
 
 for board in t6050-k114s t6050-k116s; do
-  bash "$here/build/build-dtb.sh" "$ktree" $board "$W" --no-depfile
+  bash "$here/build/build-dtb.sh" "$ktree" $board "$W"
 done
 
 sum=$(sha256sum "$W/t6050-k114s.dtb" | cut -d' ' -f1)
