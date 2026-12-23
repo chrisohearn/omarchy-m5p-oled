@@ -1,6 +1,6 @@
 # Plymouth with a crash fix
 
-Plymouth draws the boot and shutdown screen. Arch's build crashed on about one start in three on this Mac
+Plymouth draws the boot and shutdown screen. Arch's build crashed on 3 of about 9 starts of this Mac
 ([issue #262](https://github.com/chrisohearn/omarchy-m5p-oled/issues/262)): when the display driver takes over from the
 boot framebuffer, Plymouth frees a keyboard that the splash screen still uses. The Mac runs our own build of Arch's package
 with [one patch](../packaging/plymouth-k114s/0001-notify-before-freeing-renderer-keyboard.patch) for that.
