@@ -2,10 +2,9 @@
 # Replica tests for the omarchy-mac overlay (patches/omarchy/0004): the microphone mapper and
 # audio.json, the device names, the no-suspend rule and the headset-mic rule, plus verification of
 # upstream display-cutouts.json when installed against the K114s names this repository's own files
-# produce. Nothing here is hardware proof, nothing is installed, and no root is needed: when
-# omarchy-mac is installed under K114S_PD_ROOT (or /usr), those packaged files are tested;
-# otherwise the pinned public base (patches/omarchy/0004-*.base) is used so the audio replica suite
-# runs offline and in CI.
+# produce. Nothing here is hardware proof, nothing is installed, and no root is needed. The files tested
+# are the stock ones the patch was written for (patches/omarchy/0004-*.base), or those of the omarchy-mac
+# installed under K114S_PD_ROOT.
 #
 #   bash tests/test-platform-data.sh
 #   K114S_PD_ROOT=/some/root bash tests/test-platform-data.sh
@@ -38,26 +37,7 @@ if [ -n "$R" ]; then
   done
   SRC_OM="$R/usr"
 else
-  have_host=1
-  for f in "${F[@]}"; do
-    [ -f "/usr/$f" ] || { have_host=0; break; }
-  done
-  if [ "$have_host" = 1 ]; then
-    if patch -p1 -d /usr -F0 -N --dry-run < "$PATCH0004" >/dev/null 2>&1; then
-      SRC_OM=/usr
-    elif patch -p1 -d /usr -F0 -R --dry-run < "$PATCH0004" >/dev/null 2>&1; then
-      for f in "${F[@]}"; do
-        mkdir -p "$W/unpatched/$(dirname "$f")"
-        cp -p "/usr/$f" "$W/unpatched/$f"
-      done
-      patch -p1 -d "$W/unpatched" -F0 -s -f --no-backup-if-mismatch -R < "$PATCH0004"
-      SRC_OM="$W/unpatched"
-    else
-      SRC_OM="$BASE_OM"
-    fi
-  else
-    SRC_OM="$BASE_OM"
-  fi
+  SRC_OM="$BASE_OM"
 fi
 
 # --- 1. the real patch and base, through the real installer, in fake roots ---------------------------------------

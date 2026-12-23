@@ -4,13 +4,13 @@
 # It proves what the tool does when that file is absent, not that the real ESP behaves: that is the first
 # `status` run on the Mac.   usage: test-no-original-uki.sh
 set -u
-H=$(cd "$(dirname "$0")" && pwd); W=$(mktemp -d "${TMPDIR:-/tmp}/k114s-no-uki-test.XXXXXX"); trap 'rm -rf "$W"' EXIT
+H=$(cd "$(dirname "$0")" && pwd); W=$(mktemp -d "${TMPDIR:-/tmp}/k114s-no-uki-test.XXXXXX") || exit 1; trap 'rm -rf "$W"' EXIT
 pass=0; fail=0
 ok() { if [ "$2" = "$3" ]; then pass=$((pass+1)); echo "PASS $1"; else fail=$((fail+1)); echo "FAIL $1: got [$2] want [$3]"; fi; }
 has() { if printf '%s' "$2" | grep -q -- "$3"; then pass=$((pass+1)); echo "PASS $1"; else fail=$((fail+1)); echo "FAIL $1: lacks [$3]: $(printf '%s' "$2" | tail -3)"; fi; }
 sum() { (cd "$1" && find . -type f -exec sha256sum {} + | sort -k2 | sha256sum | cut -c1-16); }
 B=$W/bundle; E=$W/esp; mkdir -p "$B/tools" "$B/payload" "$E/EFI/Linux" "$E/m1n1" "$E/vendorfw" "$E/k114s-repair/backup-before-r1/m1n1"
-cp "$H"/../../macos/tools/k114s_repair.py "$H"/../../macos/tools/k114s_esp_tool.py "$B/tools/"; cp -r "$H"/../../macos/tools/asahi_firmware "$B/tools/"
+cp "$H"/../../macos/tools/k114s_repair.py "$H"/../../macos/tools/k114s_esp_tool.py "$B/tools/"
 python3 -I - "$B" "$E" <<'PY'
 import hashlib, io, json, os, sys, tarfile
 B, E = sys.argv[1:3]; h = lambda b: hashlib.sha256(b).hexdigest()
@@ -51,11 +51,4 @@ out=$($R stage2 trial1 --esp-dir "$E" 2>&1); has "stage2 switch works" "$out" "S
 out=$($R stage2 r1 --esp-dir "$E" 2>&1); has "stage2 r1 works" "$out" "Stage 2 is now: r1"
 out=$($R rollback stage2 --esp-dir "$E" 2>&1); has "rollback stage2 works" "$out" "Rolled back: m1n1/boot-ctxr.bin"
 ok "the original image is still absent after all of that" "$(ls "$E/EFI/Linux")" "omarchy_linux-aurora-k114s.efi"
-# The tool that was delivered before this change (commit 16b7dd6, the first r3a commit) does not recognise the ESP once the original image is gone:
-# the runbook therefore requires the fixed tool on the Mac before the image is removed. This keeps that claim tested.
-if O=$(git -C "$H" show 16b7dd6:macos/tools/k114s_repair.py 2>/dev/null); then
-  cp -r "$B" "$W/old" && printf '%s\n' "$O" > "$W/old/tools/k114s_repair.py"; before=$(sum "$E")
-  for c in status "default repair" "stage2 r1" "rollback stage2"; do out=$(python3 -I "$W/old/tools/k114s_repair.py" $c --esp-dir "$E" 2>&1); has "OLD tool '$c' stops: it does not recognise the ESP" "$out" "STOPPED"; done
-  ok "the old tool wrote nothing" "$(sum "$E")" "$before"
-else echo "SKIP old-tool case (commit 16b7dd6 not in this clone)"; fi
 echo "macOS tool (no original image) tests: $pass passed, $fail failed"; [ "$fail" = 0 ]

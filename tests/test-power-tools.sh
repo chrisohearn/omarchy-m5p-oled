@@ -4,13 +4,13 @@
 # script and rules (#53), (b) omarchy-powerprofiles-set's ac/battery choice (#56), and
 # (c) the owner-run scripts in tests/hardware (#52, #53, #55, #56, #57, #71).
 # It proves script logic only; whether the T6050 SMC honours a threshold is hardware-only.
-# The omarchy-mac scripts are read from /usr/bin and /usr/lib/omarchy-mac; without them part (a)
-# and (b) are skipped.
+# Parts (a) and (b) test the omarchy-mac package, so they run only when asked for:
+# OMARCHY_MAC_BIN=/usr/bin OMARCHY_MAC_LIB=/usr/lib/omarchy-mac bash tests/test-power-tools.sh
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 hw=$here/hardware
-bin=${OMARCHY_MAC_BIN:-/usr/bin}
-lib=${OMARCHY_MAC_LIB:-/usr/lib/omarchy-mac}
+bin=${OMARCHY_MAC_BIN:-/nonexistent}
+lib=${OMARCHY_MAC_LIB:-/nonexistent}
 t=$(mktemp -d) || exit 2
 trap 'rm -rf "$t"' EXIT
 fail=0
@@ -139,7 +139,7 @@ STUB
     is "$(FAKE_NO_PERF=1 pp 0)" balanced "AC without a performance profile falls back to balanced"
     is "$(pp 0 nonsense ac)" performance "an unknown saved profile is ignored"
   else echo "skip power profiles (not installed)"; fi
-else echo "skip omarchy-mac charge-limit tests (scripts not installed)"; fi
+else echo "skip omarchy-mac charge-limit tests (not asked for)"; fi
 
 # 6. battery, UPower and power-draw logger (#52, #56)
 export K114S_SYSFS=$S

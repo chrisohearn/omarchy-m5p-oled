@@ -3,8 +3,9 @@
 # unit or target is touched; systemctl is a stand-in that keeps the unit state as symlinks in the fake root.
 #   usage: test-lid-sleep.sh [PATH-TO-r3a-trial-folder]
 set -u
+export LC_ALL=C
 H=$(cd "$(dirname "$0")" && pwd); D=${1:-$H/../../linux/r3a-trial}
-W=$(mktemp -d "${TMPDIR:-/tmp}/k114s-lid-sleep-test.XXXXXX"); trap 'rm -rf "$W"' EXIT
+W=$(mktemp -d) || exit 1; trap 'rm -rf "$W"' EXIT
 pass=0; fail=0
 ok() { if [ "$2" = "$3" ]; then pass=$((pass+1)); echo "PASS $1"; else fail=$((fail+1)); echo "FAIL $1: got [$2] want [$3]"; fi; }
 has() { if printf '%s' "$2" | grep -q -- "$3"; then pass=$((pass+1)); echo "PASS $1"; else fail=$((fail+1)); echo "FAIL $1: lacks [$3]: $(printf '%s' "$2" | tail -2)"; fi; }

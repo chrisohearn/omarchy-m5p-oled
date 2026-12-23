@@ -21,10 +21,14 @@ band() { # MHz -> band name
 
 link_freq() { iw dev "$dev" link 2>/dev/null | awk '/freq:/ {print int($2)}'; }
 
-gateway_ok() {
-  local gw
+check_gateway() { # prints ok/FAIL, returns 1 unless all three pings were answered
+  local gw n
   gw=$(ip -4 route show default dev "$dev" 2>/dev/null | awk '{print $3; exit}')
-  [[ -n $gw ]] && ping -c 3 -W 2 -q "$gw" >/dev/null 2>&1
+  [[ -n $gw ]] || { echo "FAIL no default gateway on $dev"; return 1; }
+  # ping exits 0 after a single reply, so the replies are counted from its summary line.
+  n=$(LC_ALL=C ping -c 3 -W 2 -q "$gw" 2>/dev/null | sed -n 's/.* \([0-9][0-9]*\) received.*/\1/p')
+  [[ $n == 3 ]] && { echo "ok   gateway answers 3/3 pings"; return 0; }
+  echo "FAIL gateway answered ${n:-0} of 3 pings"; return 1
 }
 
 redact() { sed -E 's/([0-9a-f]{2}:){5}[0-9a-f]{2}/<mac>/gI; s/[0-9]{1,3}(\.[0-9]{1,3}){3}/<ip>/g; s/([0-9a-f]{1,4}:){3,}[0-9a-f]{0,4}/<ip>/gI; s/"[^"]*"/"<name>"/g'; }
@@ -75,7 +79,7 @@ case ${1:-status} in
     f=$(link_freq); rc=0; when="this boot"
     [[ -n $f ]] || { echo "FAIL: not connected"; exit 1; }
     [[ $(band "$f") == 6 ]] && echo "ok   link on 6 GHz ($f MHz)" || { echo "FAIL link on $(band "$f") GHz ($f MHz), not 6 GHz"; rc=1; }
-    gateway_ok && echo "ok   gateway answers 3/3 pings" || { echo "FAIL gateway does not answer (the BCM4388 6 GHz symptom: joined, no traffic)"; rc=1; }
+    check_gateway || { echo "     (joined but no traffic is the known BCM4388 6 GHz symptom)"; rc=1; }
     report_fails || rc=1
     ((rc == 0)) && echo "RESULT: PASS" || echo "RESULT: FAIL"
     exit $rc ;;
@@ -91,7 +95,7 @@ case ${1:-status} in
       echo "FAIL no suspend/resume logged this boot, nothing to check"; rc=1; when="this boot"
     fi
     [[ -n $(link_freq) ]] && echo "ok   link is up ($(band "$(link_freq)") GHz)" || { echo "FAIL no link after resume"; rc=1; }
-    gateway_ok && echo "ok   gateway answers 3/3 pings" || { echo "FAIL gateway does not answer"; rc=1; }
+    check_gateway || rc=1
     if [[ ${t:-0} -gt 0 ]]; then report_fails --since "@$t" || rc=1; fi
     ((rc == 0)) && echo "RESULT: PASS" || echo "RESULT: FAIL"
     exit $rc ;;

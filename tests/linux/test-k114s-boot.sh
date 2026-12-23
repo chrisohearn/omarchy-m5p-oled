@@ -1,8 +1,9 @@
 #!/bin/bash
 # linux/k114s-boot status on fake ESPs: roles, a pending one-shot, a default that names nothing. No root, no real ESP.
 set -u
+export LC_ALL=C
 here=$(cd "$(dirname "$0")/../.." && pwd); tool=$here/linux/k114s-boot; fails=0
-t=$(mktemp -d); trap 'rm -r -- "$t" </dev/null' EXIT
+t=$(mktemp -d) || exit 1; trap 'rm -r -- "$t" </dev/null' EXIT
 mk() { # $1 dir, $2 default_entry
   mkdir -p "$1/esp/m1n1" "$1/efivars"; printf 'stage2' > "$1/esp/m1n1/boot-ctxr.bin"; printf 'spent\nm1n1/x.bin\n' > "$1/esp/aura-try"
   cat > "$1/esp/limine.conf" <<C

@@ -4,10 +4,10 @@
 #   usage: test-gpu-guard.sh [PATH-TO-GUARD]
 set -u
 H=$(cd "$(dirname "$0")" && pwd); G=${1:-$H/../../linux/r3a-trial/70-k114s-gpu-desktop}
-W=$(mktemp -d "${TMPDIR:-/tmp}/k114s-guard-test.XXXXXX"); trap 'rm -rf "$W"' EXIT
+W=$(mktemp -d) || exit 1; trap 'rm -rf "$W"' EXIT
 pass=0; fail=0
 ok() { if [ "$2" = "$3" ]; then pass=$((pass+1)); echo "PASS $1"; else fail=$((fail+1)); echo "FAIL $1: got [$2] want [$3]"; fi; }
-[ -e /dev/dri/by-path/platform-display-subsystem-card ] && { echo "skipped: this machine has the display card"; exit 0; }
+[ -e /dev/dri/by-path/platform-display-subsystem-card ] && { echo "test-gpu-guard: cannot run here: this machine has the display card"; exit 77; }
 mkdir -p "$W/home/.config" "$W/sys/bus/platform/drivers/aurora/2300000000.gpu/drm/renderD128" "$W/sys0"
 g() { HOME=$W/home K114S_SYS_ROOT=$1 K114S_UNAME_R=$2 sh "$G" | tr '\n' ' '; }
 CPU="LIBGL_ALWAYS_SOFTWARE=1 GBM_ALWAYS_SOFTWARE=1 ASAHI_M5_BRINGUP=0 "

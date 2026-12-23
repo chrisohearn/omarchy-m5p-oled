@@ -1,8 +1,8 @@
 #!/bin/bash
 # Test of patches/omarchy/0005-factory-reset-off-on-k114s-until-qualified.patch and
 # patches/omarchy/0010-factory-reset-menu-off-on-k114s-until-qualified.patch against the
-# installed omarchy-system-factory-reset (or $1, falling back to 0005's base) and the
-# default omarchy-menu.jsonc (or $2, defaulting to 0010's base). No root, no mount, no reset:
+# stock omarchy-system-factory-reset and omarchy-menu.jsonc they were written for (their .base
+# folders), or the files named by $1 and $2. No root, no mount, no reset:
 # the patched command gets a line appended so its own "differs from the installed command"
 # check always stops it, and every case runs with stdin closed.
 #   usage: test-factory-reset-gate.sh [OMARCHY_SYSTEM_FACTORY_RESET] [OMARCHY_MENU_JSONC]
@@ -10,14 +10,7 @@ set -u
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../.." && pwd)
 patch_file=$(ls "$repo"/patches/omarchy/0005-*.patch)
-base_cmd=$repo/patches/omarchy/0005-factory-reset-off-on-k114s-until-qualified.base/bin/omarchy-system-factory-reset
-if [ -n "${1:-}" ]; then
-  src=$1
-elif [ -f /usr/bin/omarchy-system-factory-reset ]; then
-  src=/usr/bin/omarchy-system-factory-reset
-else
-  src=$base_cmd
-fi
+src=${1:-${patch_file%.patch}.base/bin/omarchy-system-factory-reset}
 
 menu_patch=$(ls "$repo"/patches/omarchy/0010-*.patch)
 menu_base=$repo/patches/omarchy/0010-factory-reset-menu-off-on-k114s-until-qualified.base/share/omarchy/default/omarchy/omarchy-menu.jsonc
@@ -158,7 +151,7 @@ fi
 fr=$t/fake-root
 fr_src=$t/fake-src
 mkdir -p "$fr/usr/bin" "$fr/usr/${menu_rel%/*}" "$fr_src"
-cp "$base_cmd" "$fr/usr/bin/omarchy-system-factory-reset"
+cp "${patch_file%.patch}.base/bin/omarchy-system-factory-reset" "$fr/usr/bin/omarchy-system-factory-reset"
 cp "$menu_base" "$fr/usr/$menu_rel"
 cp -r "$patch_file" "${patch_file%.patch}.base" "$menu_patch" "${menu_patch%.patch}.base" "$fr_src/"
 write_mtree() {
@@ -196,7 +189,7 @@ ok "fake-root apply three-way merges 0010 across nearby menu edits" \
 
 undo_out=$(K114S_ROOT="$fr" K114S_OMARCHY_PATCHES_SRC="$fr_src" bash "$repo/linux/omarchy-patches-install" --undo 2>&1)
 ok "fake-root undo restores both 0005 and 0010 targets cleanly" \
-  "$?:$(cmp -s "$fr/usr/bin/omarchy-system-factory-reset" "$base_cmd" && echo cmd):$(cmp -s "$fr/usr/$menu_rel" "$t/menu-updated" && echo menu)" \
+  "$?:$(cmp -s "$fr/usr/bin/omarchy-system-factory-reset" "${patch_file%.patch}.base/bin/omarchy-system-factory-reset" && echo cmd):$(cmp -s "$fr/usr/$menu_rel" "$t/menu-updated" && echo menu)" \
   "0:cmd:menu"
 
 echo "factory reset gate tests: $pass passed, $fail failed"

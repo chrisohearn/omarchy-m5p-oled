@@ -20,16 +20,20 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0
           persist-credentials: false
-      - name: Install archive tools
+      - name: Refuse private text and binaries
+        run: |
+          bash build/check-publishable.sh
+          bash tests/test-check-publishable.sh
+      - name: Install tools
         run: |
           sudo apt-get update
-          sudo apt-get install --no-install-recommends -y libarchive-tools zstd
+          sudo apt-get install --no-install-recommends -y device-tree-compiler libarchive-tools lua5.4 zstd
       - name: Check Linux update and recovery replicas
         run: |
           bash tests/linux/k114s-syntax.sh
           python3 -I tests/config/test_validate_config.py
           bash tests/linux/test-factory-reset-gate.sh
-          bash tests/linux/test-omarchy-patches.sh linux
+          bash tests/linux/test-omarchy-patches.sh
           bash tests/linux/test-mac-boot-initramfs.sh
           bash tests/linux/test-initcpio-sync-rebuild.sh
           bash tests/linux/test-vendor-firmware.sh
@@ -53,10 +57,31 @@ jobs:
           bash tests/hardware/test-parity-check.sh
           bash tests/hardware/k114s-owner-session.sh --self-test
           bash tests/linux/test-panel-off.sh
-          python3 -I tests/test-firmware-record.py
           python3 -I tests/test-firmware-check.py
           python3 -I tests/test-adt-dp-audio.py
           python3 -I tests/k114s-adt-kiwi-facts.py --self-test
+          bash tests/linux/test-live-guards.sh
+          bash tests/linux/test-kernel-package.sh
+          bash tests/linux/test-boot-once.sh
+          bash tests/linux/test-k114s-boot.sh
+          bash tests/linux/test-lid-sleep.sh
+          bash tests/linux/test-default-boot-rebuild.sh
+          bash tests/linux/test-boot-screen-rebuild.sh
+          bash tests/linux/test-dcp-colour.sh
+          bash tests/linux/test-greeter-colour.sh
+          bash tests/linux/test-upower-percentage.sh
+          bash tests/linux/test-initramfs-no-appledrm.sh
+          node tests/linux/test-agents-panel.mjs
+          bash tests/test-edge-update-check.sh
+          bash tests/hardware/test-camera-check.sh
+          bash tests/hardware/test-hdmi-check.sh
+          bash tests/hardware/test-gpu-qualify.sh
+          bash tests/hardware/test-wifi-check.sh
+          bash tests/hardware/test-bt-audio-check.sh
+          bash tests/hardware/test-sleep-check.sh
+          bash tests/native/test-stage2-build.sh
+          bash tests/native/test-setup.sh
+          bash tests/native/test-qemu-smoke.sh
       - name: Check macOS repair replicas
         run: |
           bash tests/macos/test-no-original-uki.sh

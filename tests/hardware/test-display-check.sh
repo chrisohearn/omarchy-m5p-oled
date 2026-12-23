@@ -32,7 +32,7 @@ mk() { # mk NAME OUTCOME: a fake machine after a boot with that outcome (refused
       printf '\000\000\000\033\000\000\000\002\000\000\000\000' > "$d/dt/soc/dcp@48ae00000/apple,firmware-compat"
       mkdir -p "$d/dt/display-subsystem"; printf 'okay\0' > "$d/dt/display-subsystem/status"
       { echo "[ 1.2] DCP: T6050: internal display handed off: firmware 27.2, bw-scratch 0x1+0x2, 2 clock(s), 1000 nits"
-        echo "[ 1.2] DCP: T6050: external display engines not handed off on firmware 27.2"; } >> "$d/loader.log"
+        echo "[ 1.2] DCP: T6050: dcpext0 handed off: bw-scratch 0x3"; } >> "$d/loader.log"
       mkdir -p "$d/sys/class/drm/card2-eDP-1" "$d/sys/module/appledrm/parameters" "$d/sys/class/backlight/apple-panel-bl"
       echo connected > "$d/sys/class/drm/card2-eDP-1/status"; echo 3024x1986 > "$d/sys/class/drm/card2-eDP-1/modes"; echo 0 > "$d/vrrcap"
       echo N > "$d/sys/module/appledrm/parameters/fw27_panel_vrr"; echo appledrmfb > "$d/sys/class/graphics/fb0/name"
@@ -79,11 +79,15 @@ mk m published; echo 2560x1600 >> "$W/m/sys/class/drm/card2-eDP-1/modes"; run m 
 mk v published; echo Y > "$W/v/sys/module/appledrm/parameters/fw27_panel_vrr"; run v published; ok "published: fw27_panel_vrr Y is BAD" "$rc $(printf '%s\n' "$out" | grep -c 'fw27_panel_vrr is .Y.')" "1 1"
 mk b published; printf '#!/bin/sh\necho yes\n' > "$W/b/systemctl"; run b published; ok "published: systemd-backlight that ran (no drop-in) is BAD" "$rc $(printf '%s\n' "$out" | grep -c 'systemd-backlight for apple-panel-bl ran')" "1 1"
 mk c published; echo "[    3.0] apple-drm display-subsystem: DCP has crashed" >> "$W/c/dmesg"; run c published; ok "published: a DCP crash in the kernel log is BAD" "$rc $(printf '%s\n' "$out" | grep -c '^BAD   kernel log: .*DCP has crashed')" "1 1"
-mk x published; sed -i '/external display engines/d' "$W/x/loader.log"; run x published; ok "published: no 'external ... not handed off' line (not the K114s-pin loader) is BAD" "$rc $(printf '%s\n' "$out" | grep -c 'is this the K114s-pin loader')" "1 1"
+ok "published: the loader log of an external engine is shown, not judged" "$(run published published; printf '%s\n' "$out" | grep -c '^info  loader: .*dcpext0 handed off')" 1
 mk f none; printf '#!/bin/sh\nexit 0\n' > "$W/f/bin/sleep"; run f none; ok "a GPU receive count that stays flat is BAD" "$rc $(printf '%s\n' "$out" | grep -c 'mailbox-recv does not rise')" "1 1"
 mk h published; printf '#!/bin/sh\necho %s\n' "'[{\"name\":\"eDP-1\",\"width\":3024,\"height\":1986,\"refreshRate\":60.0,\"scale\":2.0,\"vrr\":false}]'" > "$W/h/hyprctl"; run h published
 ok "published: Hyprland at 60 Hz is BAD" "$rc $(printf '%s\n' "$out" | grep -c '^BAD   hyprland: eDP-1')" "1 1"
 mk j none; printf '#!/bin/sh\necho "HYPRLAND_INSTANCE_SIGNATURE not set"\n' > "$W/j/hyprctl"; run j none; ok "hyprctl without a session (sudo) is BAD, not a crash" "$rc $(printf '%s\n' "$out" | grep -c 'gave no JSON') $(printf '%s\n' "$out" | grep -c Traceback)" "1 1 0"
+mk su published; cp "$W/su/hyprctl" "$W/su/real"   # like the real one: no session variable means it needs -i 0 and the user's runtime directory
+printf '#!/bin/sh\n[ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ] || [ "$XDG_RUNTIME_DIR $1 $2" = "/run/user/4242 -i 0" ] || { echo "HYPRLAND_INSTANCE_SIGNATURE not set!"; exit 1; }\nexec "%s"\n' "$W/su/real" > "$W/su/hyprctl"
+HYPRLAND_INSTANCE_SIGNATURE= SUDO_UID=4242 run su published; ok "--hypr under sudo finds the desktop of the user who called it" "$rc $(printf '%s\n' "$out" | grep -c '^ok    hyprland: eDP-1')" "0 1"
+HYPRLAND_INSTANCE_SIGNATURE=x run su published; ok "--hypr in the session" "$(printf '%s\n' "$out" | grep -c '^ok    hyprland: eDP-1')" 1
 # D5 and D6 options: --floor (the brightness build) and --vrr on (the boot without the mask)
 mk fl published; mkdir -p "$W/fl/dt/soc/dcp@48ae00000/panel"; printf '\000\000\000\012' > "$W/fl/dt/soc/dcp@48ae00000/panel/apple,min-brightness"
 printf '[    2.20] apple-drm display-subsystem: brightness requests below 10 nits are raised to 10 nits\n' >> "$W/fl/dmesg"

@@ -88,7 +88,8 @@ with tempfile.TemporaryDirectory(prefix="k114fw.") as d:
     man["files"].append({"name": "apple/pending.dat", "hash_pending": True, "consumer": "test setfile"})
     json.dump(man, open(mpath, "w"))
     rc, out = run(adt())
-    check(rc == 0 and "INFO file apple/pending.dat: present, sha256 not recorded" in out, "a hash-pending file passes as INFO when present")
+    check(rc == 0 and "INFO file apple/pending.dat: present" in out and
+          hashlib.sha256(b"made-up setfile").hexdigest() in out, "a file with no recorded hash is INFO, with the hash to record")
     os.unlink(os.path.join(fw, "pending.dat"))
     rc, out = run(adt())
     check(rc == 1 and "FAIL file apple/pending.dat: missing" in out, "a hash-pending file fails when missing")

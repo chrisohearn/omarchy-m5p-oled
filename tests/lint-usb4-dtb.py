@@ -1,13 +1,11 @@
 #!/usr/bin/env python3
-"""USB4/Thunderbolt router lint for a K114s tree built from upstream's t6050-k114s.dts (docs/r3-usb4.md).
+"""Check the USB4/Thunderbolt routers of a compiled K114s device tree.
 
-    python3 -I tests/lint-usb4-dtb.py t6050-k114s.dtb
+    python3 -I tests/lint-usb4-dtb.py K114S.dtb
 
-Upstream's K114s tree (aurora-silicon/linux c5ae4a8583a9 and later) enables the routers of ATC0, ATC1 and ATC2.
-Checked from the compiled tree alone, no ADT: each enabled router has its mailbox, five supplier domains, an
-enabled NHI with a host DROM, an enabled DART, a PCIe tunnel and an LSTX pin; the three LSTX pins are
-77, 79 and 81; and the AOP pin controller leaves exactly those pins (plus the HDMI hotplug pin 14) exposed.
-tests/k114s-adt-usb4-facts.py compares the values with this Mac's ADT.
+Each of the three routers has its mailbox, five supplier domains, an enabled NHI with a host DROM, an
+enabled DART, a PCIe tunnel and its own LSTX pin (77, 79 or 81). The AOP pin controller leaves exactly
+those pins and the HDMI hotplug pin 14 open to Linux.
 """
 import struct
 import sys
@@ -55,14 +53,12 @@ def check(f):
             exposed = sorted(set(range(85)) - res)
     if exposed != sorted(EXPECT_LSTX + [14]):
         bad.append("AOP pin controller exposes %s, expected %s" % (exposed, sorted(EXPECT_LSTX + [14])))
-    print("  %s: %d enabled routers, LSTX pins %s" % (Path(f).name, len(routers), sorted(pins)))
     return bad
 
 
-bad = 0
-for f in sys.argv[1:]:
-    for b in check(f):
-        print("FAIL %s: %s" % (f, b))
-        bad += 1
-print("usb4 lint:", "FAILED" if bad else "passed", "(%d trees)" % (len(sys.argv) - 1))
-sys.exit(1 if bad else 0)
+problems = check(sys.argv[1])
+for problem in problems:
+    print("FAIL %s: %s" % (sys.argv[1], problem))
+if not problems:
+    print("usb4: three routers complete, LSTX pins %s" % EXPECT_LSTX)
+sys.exit(1 if problems else 0)

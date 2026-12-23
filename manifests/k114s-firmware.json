@@ -270,8 +270,7 @@
   "build": "26B8125",
   "camera": "isp_*.dat files; the setfile for this Mac's IMX958 is isp_2226_02XX.dat",
   "decoder": "avd-fw package (open replacement)",
-  "device_class": "k114sap",
-  "note": "Which BuildManifest components carry the AOP, ISP and AVD images is recorded by build/k114s_firmware_record.py components, run on the owner's restore image; unrecorded until then."
+  "device_class": "k114sap"
  },
  "schema": 1,
  "target": {

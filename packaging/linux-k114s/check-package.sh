@@ -18,29 +18,15 @@
 #   - from r3g, satisfy the release's K114s config, keep deep sleep off and supply the K114 macaudio alias
 # usage: check-package.sh PACKAGE [OTHER-KERNEL-PACKAGE=linux-aurora] [Module.symvers]
 # Run it once per other kernel (linux-aurora, and linux-k114s for an r3b package): each must be installed.
-# The symbol check needs the build's Module.symvers (default under the canonical candidate's build directory); without it only plain depmod -a runs.
+# Module.symvers is the build's list of kernel symbols. Default: from the build directory the PKGBUILD uses for this version.
 set -u
 pkg=${1:?usage: check-package.sh PACKAGE [other kernel package] [Module.symvers]}; other=${2:-linux-aurora}
-cand=${K114S_CAND:-r3a}
-case $cand in
-  r3f-backup) cand=r3f ;;
-  r3g-main|r3g.pr3461-main) cand=${cand%-main} ;;
-  r3k.spk|r3k.spk-main) cand=r3k-spk ;;
-  r3l.spk|r3l.spk-main) cand=r3l-spk ;;
-  r3m.spk|r3m.spk-main) cand=r3m-spk ;;
-  r3n.spk|r3n.spk-main) cand=r3n-spk ;;
-  r3o.spk|r3o.spk-main) cand=r3o-spk ;;
-  r3p.spk|r3p.spk-main) cand=r3p-spk ;;
-  r3q.spk|r3q.spk-main) cand=r3q-spk ;;
-  r3r.spk|r3r.spk-main) cand=r3r-spk ;;
-  r3s.spk|r3s.spk-main) cand=r3s-spk ;;
-  r3t.spk|r3t.spk-main) cand=r3t-spk ;;
-  r3u.spk|r3u.spk-main) cand=r3u-spk ;;
-esac
-symvers=${3:-${K114S_BUILD_ROOT:-$HOME/k114s-build}/build/$cand/Module.symvers}
 here=$(cd "$(dirname "$0")" && pwd); w=$(mktemp -d); trap 'rm -r -- "$w" </dev/null' EXIT
 fail=0; skipped=0; ok() { echo "ok   $*"; }; no() { echo "FAIL $*"; fail=1; }
 bsdtar -xf "$pkg" -C "$w" || { echo "cannot unpack $pkg"; exit 2; }
+info() { sed -n "s/^$1 = //p" "$w/.PKGINFO"; }
+ver=$(info pkgver); cand=${ver#7.3.0.}; cand=${cand%-*}
+symvers=${3:-${K114S_OUT:-${K114S_BUILD_ROOT:-$HOME/k114s-build}/build/$cand}/Module.symvers}
 n=$(ls "$w/usr/lib/modules" | wc -l); [ "$n" = 1 ] && ok "one module directory" || no "$n module directories"
 rel=$(ls "$w/usr/lib/modules"); m=$w/usr/lib/modules/$rel
 case $rel in *-ARCH) ok "release $rel ends in -ARCH" ;; *) no "release $rel does not end in -ARCH" ;; esac
@@ -55,7 +41,6 @@ else
   skipped=2
 fi
 [ -f "$m/vmlinuz" ] && ok "vmlinuz $(stat -c %s "$m/vmlinuz") bytes" || no "no vmlinuz"
-info() { sed -n "s/^$1 = //p" "$w/.PKGINFO"; }
 alternate=
 case $rel in
   *-k114s-r3b-t1-ARCH) want=linux-k114s-r3b-t1 ;;
@@ -116,40 +101,31 @@ if [[ $rel == *-k114s-r3h-ARCH || $rel == *-k114s-r3i-ARCH || $rel == *-k114s-r3
     ok "packaged K114s DTB contains no $forbidden_desc"
   fi
 fi
-# The packaged tree is the kernel tree's own preliminary t6050-k114s.dts, not a tree of dts/ (which the Stage 2 carries).
-# Printed so nobody takes it for an r3 tree: it lacks the N1, USB and SMC sensor nodes.
-echo "info packaged t6050-k114s.dtb sha256 $(sha256sum "$m/dtbs/t6050-k114s.dtb" | cut -c1-64) (the preliminary kernel tree, NOT an r3 tree from dts/)"
-total=0
-bad=0
-if find "$m" -type f -name '*.ko' -print0 > "$w/module-paths"; then
-  while IFS= read -r -d '' module; do
-    total=$((total + 1))
-    if ! vermagic=$(modinfo -F vermagic "$module" 2>/dev/null); then
-      no "${module#"$m/"}: could not read vermagic"
-    elif [[ $vermagic != "$rel "* || $vermagic == *$'\n'* ]]; then
-      no "${module#"$m/"}: vermagic '${vermagic:-missing}' (expected $rel)"
-    else
-      continue
-    fi
-    bad=$((bad + 1))
-  done < "$w/module-paths"
-  if (( total == 0 )); then no "no modules to check for vermagic"
-  elif (( bad == 0 )); then ok "$total modules, all with vermagic $rel"; fi
+echo "info packaged t6050-k114s.dtb sha256 $(sha256sum "$m/dtbs/t6050-k114s.dtb" | cut -c1-64) (the Mac boots the tree inside its Stage 2, not this copy)"
+total=$(find "$m" -type f -name '*.ko' | wc -l)
+find "$m" -type f -name '*.ko' -exec modinfo -F vermagic {} + > "$w/vermagic" 2>"$w/modinfo"; read_ok=$?
+if (( total > 0 && read_ok == 0 && $(awk -v r="$rel " 'index($0, r) == 1' "$w/vermagic" | wc -l) == total && $(wc -l < "$w/vermagic") == total )); then
+  ok "$total modules, all with vermagic $rel"
 else
-  no "could not enumerate modules for vermagic checks"
+  no "of $total modules, not all have vermagic $rel; the others:"
+  cat "$w/modinfo"
+  find "$m" -type f -name '*.ko' -exec sh -c 'for f; do v=$(modinfo -F vermagic "$f" 2>/dev/null); case $v in "$0 "*) ;; *) echo "${f##*/}: ${v:-none}" ;; esac; done' "$rel" {} + | head
 fi
 if [[ $want == linux-k114s-r3b-t1 ]]; then
   kiwi=$m/kernel/drivers/hid/hid-apple-mtp-kiwi.ko
   [[ -s $kiwi ]] && ok "touchscreen Kiwi module present" || no "touchscreen Kiwi module missing"
 fi
-if [ -s "$symvers" ]; then sv=(-e -E "$symvers"); what="depmod -a -e"; else sv=(); what="depmod -a (no Module.symvers, symbols not checked)"; fi
-# the duplicate alias spi:tpm_tis_spi warning is the same on the installed linux-aurora tree
-out=$(depmod -b "$w/usr" -a "${sv[@]}" -w "$rel" 2>&1 | grep -v 'duplicate module alias\|^spi:tpm_tis_spi')
-[ -z "$out" ] && ok "$what: no error, no unresolved symbol" || { no "$what:"; echo "$out" | head; }
+if [ -s "$symvers" ]; then
+  # the duplicate alias spi:tpm_tis_spi warning is the same on the installed linux-aurora tree
+  out=$(depmod -b "$w/usr" -a -e -E "$symvers" -w "$rel" 2>&1 | grep -v 'duplicate module alias\|^spi:tpm_tis_spi')
+  [ -z "$out" ] && ok "depmod -a -e: no error, no unresolved symbol" || { no "depmod -a -e:"; echo "$out" | head; }
+else
+  no "no Module.symvers at $symvers, so missing symbols cannot be seen; give its path as the third argument"
+fi
 strings -a "$m/vmlinuz" | grep -q "Linux version $rel " && ok "vmlinuz banner names $rel" || no "vmlinuz banner"
 # The brightness build (version ...r3b.b<N>, docs/r3-display-plan.md D5a) must carry the floor of
 # patches/linux/brightness 0006 in appledrm; any other build only reports whether it does.
-ver=$(info pkgver); drm=$(find "$m" -name appledrm.ko | head -1)
+drm=$(find "$m" -name appledrm.ko | head -1)
 if [ -n "$drm" ] && strings -a "$drm" | grep -q 'brightness requests below %u nits are raised to %u nits'; then floor=yes; else floor=no; fi
 case $ver in
   *.b[0-9]*|*.c[0-9]*|*.r3c*|*.r3d*|*.r3e*|*.r3f*|*.r3g*|*.r3h*|*.r3i*|*.r3j*|*.r3k*|*.r3l*|*.r3m*|*.r3n*|*.r3o*|*.r3p*|*.r3[qrstu]*) [ $floor = yes ] && ok "version $ver: appledrm carries the brightness floor (brightness 0006)" || no "version $ver: appledrm lacks the brightness floor (brightness 0006)" ;;

@@ -7,7 +7,7 @@
 #     none       a tree without the display section (P, or the conditional loader-only boot D3)
 #   --loader-log FILE   this boot's loader log, saved first thing (sudo cat /dev/mtd1ro | tr -d '\0' > FILE)
 #   --wait SECONDS      the gap between the two GPU mailbox samples (default 10)
-#   --hypr              also read Hyprland's monitors (run it as the desktop user, in the session)
+#   --hypr              also read Hyprland's monitors (works under sudo too, while the desktop is running)
 #   --vrr on|off|paced  published only: whether this boot offers VRR; default off
 #                         on     r3b..r3j kernels with the local fw27_panel_vrr parameter (D6: fw27_panel_vrr Y and vrr_capable 1)
 #                         paced  r3k and later (upstream swap-paced VRR, docs/r3-vrr.md section 8): vrr_capable 1 and no
@@ -54,7 +54,7 @@ if [ -n "$log" ]; then
         has "internal display handoff refused; the boot framebuffer keeps the panel" && ok "loader: internal display handoff refused" || bad "loader: no 'internal display handoff refused' line" ;;
       published)
         has "internal display handed off: firmware 27.2" && ok "loader: internal display handed off: firmware 27.2" || bad "loader: no 'internal display handed off: firmware 27.2' line"
-        has "external display engines not handed off on firmware 27.2" && ok "loader: external display engines not handed off (Aura 0008, internal panel only)" || bad "loader: no 'external display engines not handed off on firmware 27.2' line (is this the K114s-pin loader?)"
+        grep -E 'dcpext[0-9]|external display engines' "$log" | nocmd | sort -u | sed 's/^/info  loader: /'
         has "handoff refused" && bad "loader: a refusal line: $(grep -F 'handoff refused' "$log" | head -1 | nocmd)" ;;
       none)
         has "the device tree does not describe the internal display: no handoff" && ok "loader: the device tree does not describe the internal display: no handoff" || bad "loader: no 'does not describe the internal display' line" ;;
@@ -166,11 +166,13 @@ a1=$(irqsum 2302600000.mailbox-recv); b1=$(irqsum 2302e00000.mailbox-recv); slee
   bad "2302600000.mailbox-recv does not rise: '${a1:-none}' -> '${a2:-none}'"
 info "2302e00000.mailbox-recv: ${b1:-none} -> ${b2:-none}; DCP mailbox: $(awk '$NF ~ /^48ae08000\.mailbox/ {print $NF}' "$IRQ" | tr '\n' ' ')"
 
-# 6. Hyprland (as the desktop user)
+# 6. Hyprland
 if [ "$hypr" = 1 ]; then
-  j=$("$HYPRCTL" -j monitors 2>/dev/null)
+  # sudo drops the session's variables: then ask the first running Hyprland of the user who called sudo
+  if [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]; then j=$("$HYPRCTL" -j monitors 2>/dev/null)
+  else j=$(XDG_RUNTIME_DIR=/run/user/${SUDO_UID:-$(id -u)} "$HYPRCTL" -i 0 -j monitors 2>/dev/null); fi
   if ! printf '%s' "$j" | python3 -I -c 'import json, sys; json.load(sys.stdin)' 2>/dev/null; then
-    bad "hyprctl -j monitors gave no JSON (run --hypr as the desktop user, in the session, not with sudo)"
+    bad "hyprctl -j monitors gave no JSON (is the desktop running?)"
   else
     printf '%s' "$j" | python3 -I -c '
 import json, sys

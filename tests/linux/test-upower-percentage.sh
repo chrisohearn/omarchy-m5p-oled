@@ -2,9 +2,11 @@
 # linux/power/k114s-upower-percentage and its drop-in, in a replica root: install, idempotence, check, undo, refusals.
 # Nothing under the real /etc is written and upower is not restarted (K114S_ROOT). The real proof is on the Mac: after the
 # install, UPower's percentage equals /sys/class/power_supply/macsmc-battery/capacity (docs/r3-power.md, issue #152).
-#   usage: test-upower-percentage.sh [LINUX_DIR]
 set -u
-. "$(dirname "$0")/r3-lib.sh" "${1:-}"
+cd "$(dirname "$0")/../.." || exit 1; L=$PWD/linux
+BASE=$(mktemp -d) || exit 1; trap 'rm -rf "$BASE"' EXIT
+pass=0; fail=0
+ok() { if [ "$2" = "$3" ]; then pass=$((pass+1)); else fail=$((fail+1)); echo "FAIL $1: got [$2] want [$3]"; fi; }
 P=$L/power; TOOL=$P/k114s-upower-percentage; CONF=$P/50-k114s-upower-percentage.conf; NAMEF=$P/upower-product-name
 ok "installer parses and is executable" "$(bash -n "$TOOL" 2>&1; test -x "$TOOL"; echo $?)" "0"
 ok "the name UPower sees does not start with MacBook (is_macbook)" "$(head -n 1 "$NAMEF" | grep -c '^MacBook')" 0
@@ -36,4 +38,4 @@ run --bogus; ok "an unknown argument stops" "$rc" 1
 if [ "$(id -u)" != 0 ]; then
   out=$(env -u K114S_ROOT bash "$TOOL" 2>&1); ok "install without root and without K114S_ROOT stops" "$? $(echo "$out" | grep -c 'run with sudo')" "1 1"
 else echo "SKIPPED the no-root refusal (running as root: it would install for real)"; fi
-finish "upower percentage tests"
+echo "upower percentage tests: $pass passed, $fail failed"; [ "$fail" = 0 ]

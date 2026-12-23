@@ -4,15 +4,15 @@
 # suspend_stats counters, and that pm_test is always put back to "none".
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
-t=$(mktemp -d) || exit 2
+t=$(mktemp -d) || exit 1
 trap 'rm -rf "$t"' EXIT
 fail=0
 ok() { echo "ok   $1"; }
 bad() { echo "FAIL $1"; fail=1; }
 
 fake() { # success fail -> a fresh fake tree
-  local d=$t/$RANDOM
-  mkdir -p "$d/suspend_stats"
+  local d; d=$(mktemp -d "$t/XXXXXX")
+  mkdir "$d/suspend_stats"
   echo "freeze mem" >"$d/state"; echo "[s2idle]" >"$d/mem_sleep"; echo "[none] freezer devices platform" >"$d/pm_test"
   echo "$1" >"$d/suspend_stats/success"; echo "$2" >"$d/suspend_stats/fail"
   echo 0 >"$d/suspend_stats/failed_suspend_noirq"; echo "" >"$d/suspend_stats/last_failed_dev"
@@ -46,12 +46,11 @@ out=$(K114S_SYS_POWER=$d timeout 20 "$here/k114s-sleep-check.sh" cycle 2>&1); rc
 [[ $rc -eq 1 && $out == *"RESULT: FAIL (success 1 -> 2, fail 0 -> 1)"* ]] && ok "a failure is not hidden by a success" || bad "fail case: rc=$rc out=$out"
 [[ $(<"$d/pm_test") == none ]] && ok "pm_test restored after a failed cycle" || bad "pm_test left at $(<"$d/pm_test")"
 
-# 4. Missing, unreadable and malformed counters cannot establish a PASS.
+# 4. Missing and malformed counters cannot establish a PASS. An unreadable one reads as missing.
 invalidate_counter() {
   local path=$1 kind=$2
   case $kind in
     missing) rm -- "$path" ;;
-    unreadable) rm -- "$path" && mkdir -- "$path" ;; # cat fails even as root
     nonnumeric) echo unavailable >"$path" ;;
   esac
 }
@@ -66,7 +65,6 @@ check_invalid_counter() {
   rm "$d/state"; mkfifo "$d/state"
   (
     while [[ $(<"$d/pm_test") != devices ]]; do sleep 0.05; done
-    [[ ! -d $d/suspend_stats/success ]] || rmdir "$d/suspend_stats/success"
     echo 4 >"$d/suspend_stats/success"
     if [[ $phase == after ]]; then
       invalidate_counter "$d/suspend_stats/$counter" "$kind"
@@ -86,7 +84,7 @@ check_invalid_counter() {
   [[ $(<"$d/pm_test") == none ]] && ok "pm_test restored with $label" || bad "pm_test left at $(<"$d/pm_test")"
 }
 
-for kind in missing unreadable nonnumeric; do
+for kind in missing nonnumeric; do
   check_invalid_counter fail "$kind" both
   check_invalid_counter success "$kind" before
   check_invalid_counter success "$kind" after

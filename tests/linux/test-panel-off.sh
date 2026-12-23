@@ -2,9 +2,11 @@
 # linux/display/k114s-panel-off against a throw-away config folder with a stand-in systemctl and hypridle: install, idempotence,
 # check, a changed config, a missing hypridle, undo; and the config's settings (5 minutes, the proven DPMS commands, systemd
 # inhibitors ignored, Wayland and D-Bus inhibitors honoured).
-#   usage: test-panel-off.sh [LINUX_DIR]
 set -u
-. "$(dirname "$0")/r3-lib.sh" "${1:-}"
+cd "$(dirname "$0")/../.." || exit 1; L=$PWD/linux
+BASE=$(mktemp -d) || exit 1; trap 'rm -rf "$BASE"' EXIT
+pass=0; fail=0
+ok() { if [ "$2" = "$3" ]; then pass=$((pass+1)); else fail=$((fail+1)); echo "FAIL $1: got [$2] want [$3]"; fi; }
 S=$L/display/k114s-panel-off; C=$BASE/config; export K114S_CONFIG_DIR=$C
 mkdir -p "$BASE/bin"; st=$BASE/units; mkdir -p "$st"
 cat > "$BASE/bin/systemctl" <<EOF
@@ -45,4 +47,4 @@ ok "off and on use omarchy-brightness-display (the DPMS path D7 proved) and logi
 ok "systemd inhibitors ignored; Wayland and D-Bus inhibitors not" "$(grep -cE '^\s*ignore_systemd_inhibit = true$' "$cf") $(grep -cE 'ignore_(wayland|dbus)_inhibit = true' "$cf")" "1 0"
 ok "the unit runs hypridle with this config only" "$(grep -c '^ExecStart=/usr/bin/hypridle -c %h/.config/hypr/k114s-panel-off.conf$' "$L/display/k114s-panel-off.service")" 1
 ok "the unit clears logind IdleHint on stop" "$(grep -c '^ExecStopPost=-/usr/bin/busctl call org\.freedesktop\.login1 /org/freedesktop/login1/session/auto org\.freedesktop\.login1\.Session SetIdleHint b false$' "$L/display/k114s-panel-off.service")" 1
-finish "panel-off tests"
+echo "panel-off tests: $pass passed, $fail failed"; [ "$fail" = 0 ]

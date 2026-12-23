@@ -70,7 +70,7 @@ def main():
             report(False, f"file {e['name']}: empty")
             continue
         if e.get("hash_pending"):
-            print(f"INFO file {e['name']}: present, sha256 not recorded yet (build/k114s_firmware_record.py hash --write)")
+            print(f"INFO file {e['name']}: present, but its hash is not in the manifest yet: sha256 {got}")
             continue
         if got != e["sha256"] and e.get("package_owned"):
             print(f"INFO file {e['name']}: package-owned, sha256 {got[:12]} differs (refresh the manifest after a package update)")

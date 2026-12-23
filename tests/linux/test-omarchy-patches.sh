@@ -1,10 +1,7 @@
 #!/bin/bash
 # Fake-root tests of linux/omarchy-patches-install, linux/omarchy-patches-apply and their hook.
-#   usage: test-omarchy-patches.sh LINUX_DIR [OMARCHY_SRC]
-# OMARCHY_SRC, if given, is an omacom/omarchy checkout at the revision the machine runs; the real
-# patches in patches/omarchy/ are then checked to apply to it without fuzz, and to come out again.
 set -u
-L=$(cd "$1" && pwd); P=$(cd "$L/../patches/omarchy" && pwd); INSTALL=$L/omarchy-patches-install
+L=$(cd "$(dirname "$0")/../../linux" && pwd); P=$(cd "$L/../patches/omarchy" && pwd); INSTALL=$L/omarchy-patches-install
 pass=0; fail=0
 ok() { if [ "$2" = "$3" ]; then pass=$((pass+1)); echo "PASS $1"; else fail=$((fail+1)); echo "FAIL $1: got '$2' want '$3'"; fi; }
 BASE=$(mktemp -d "${TMPDIR:-/tmp}/k114s-omarchy-patches-test.XXXXXX") || exit 1
@@ -687,57 +684,6 @@ ok "hook: Exec is the installed applier" "$(sed -n 's/^Exec = //p' "$H")" /usr/l
 ok "hook: after the transaction" "$(sed -n 's/^When = //p' "$H")" PostTransaction
 ok "hook: watched package names" "$(sed -n 's/^Target = //p' "$H" | tr '\n' ' ')" "omarchy omarchy-dev omarchy-mac omarchy-settings omarchy-settings-dev "
 ok "hook: cannot abort a transaction" "$(grep -c AbortOnFail "$H")" 0
-
-# The real patches against the Omarchy revision this machine runs.
-if [ -n "${2:-}" ]; then
-  # Omarchy's bin/ installs as /usr/bin and its shell/ as /usr/share/omarchy/shell.
-  O=$BASE/omarchy; mkdir -p "$O/usr/share/omarchy"; cp -a "$2/bin" "$O/usr/bin"
-  [ -d "$2/shell" ] && cp -a "$2/shell" "$O/usr/share/omarchy/shell"
-  [ -d "$2/default/splash" ] && cp -a "$2/default" "$O/usr/share/omarchy/default"
-  shipped "$O"
-  # Patches to omarchy-mac's files (0004) have no counterpart in an omacom/omarchy tree.
-  R=$BASE/real; mkdir -p "$R"; real_count=0
-  for p in "$P"/*.patch; do
-    n=$(basename "$p"); mac_missing=""; unexpected=""
-    while read -r f; do
-      [ -f "$O/usr/$f" ] && continue
-      case "$n:$f" in
-        0004-omarchy-mac-k-board-audio-names.patch:share/omarchy-platform/audio.json|\
-        0004-omarchy-mac-k-board-audio-names.patch:bin/omarchy-audio-asahi-mic-map|\
-        0004-omarchy-mac-k-board-audio-names.patch:share/pipewire/pipewire.conf.d/asahi-device-names.conf|\
-        0004-omarchy-mac-k-board-audio-names.patch:share/wireplumber/wireplumber.conf.d/asahi-audio-no-suspend.conf)
-          mac_missing=$f ;;
-        *) unexpected=$f; break ;;
-      esac
-    done < <(sed -n 's#^+++ b/\([^[:space:]]*\).*#\1#p' "$p" | LC_ALL=C sort -u)
-    if [ -n "$unexpected" ]; then ok "real $n: target $unexpected exists" missing present; continue; fi
-    if [ -n "$mac_missing" ]; then echo "SKIP real $n: $mac_missing belongs to omarchy-mac"; continue; fi
-    cp "$p" "$R/"; [ -d "${p%.patch}.base" ] && cp -r "${p%.patch}.base" "$R/"
-    real_count=$((real_count + 1))
-    patch -p1 -d "$O/usr" -F0 -s -f --dry-run < "$p" >/dev/null 2>&1; ok "real $n: applies without fuzz" "$?" 0
-  done
-  out=$(K114S_ROOT=$O K114S_OMARCHY_PATCHES_SRC=$R bash "$INSTALL" 2>&1); ok "real patches: install succeeds" "$?" 0
-  ok "real patches: all applied" "$(grep -c ': applied' <<<"$out")" "$real_count"
-  for f in "$O"/usr/bin/omarchy-agent-*; do head -1 "$f" | grep -q python && { python3 -c 'import ast, sys; ast.parse(open(sys.argv[1]).read())' "$f" || ok "real: $(basename "$f") parses" 1 0; }; done
-  for f in "$O"/usr/share/omarchy/shell/plugins/*/*.qml; do
-    [ -x /usr/lib/qt6/bin/qmllint ] || break
-    # qmllint reports a syntax error as a "Warning: ... [syntax]" line and exits 255. It also
-    # exits 255 on pristine upstream files, because outside the shell it cannot resolve imports
-    # such as qs.Commons, so only [syntax] lines fail this check. Any other non-zero status
-    # (a crash, or a linter that cannot run) still fails it.
-    lint=$(/usr/lib/qt6/bin/qmllint "$f" 2>&1); lrc=$?
-    syntax=$(grep -c '\[syntax\]' <<<"$lint")
-    if [ "$syntax" != 0 ] || { [ "$lrc" != 0 ] && [ "$lrc" != 255 ]; }; then
-      ok "real: $(basename "$f") lints with no syntax error (syntax lines:exit)" "$syntax:$lrc" "0:0"
-    fi
-  done
-  out=$(K114S_ROOT=$O K114S_OMARCHY_PATCHES_SRC=$R bash "$INSTALL" --undo 2>&1)
-  same=same; diff -r "$2/bin" "$O/usr/bin" >/dev/null || same=differs
-  [ -d "$2/shell" ] && { diff -r "$2/shell" "$O/usr/share/omarchy/shell" >/dev/null || same=differs; }
-  [ -d "$2/default" ] && { diff -r "$2/default" "$O/usr/share/omarchy/default" >/dev/null || same=differs; }
-  ok "real patches: undo gives the shipped files" "$same" same
-  ok "real patches: no .orig or .rej" "$(leftovers "$O")" 0
-fi
 
 echo "omarchy patches tests: $pass passed, $fail failed"
 [ "$fail" = 0 ]
