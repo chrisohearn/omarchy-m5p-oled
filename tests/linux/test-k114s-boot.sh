@@ -57,6 +57,12 @@ want "$o" 'WARNING: limine.conf has no default_entry' "a missing default_entry i
 want "rc=$rc" 'rc=0' "a missing default_entry exits 0"
 mk "$t/h" Omarchy/linux-k114s; sed -i 's/^timeout: 0/timeout: 0\nremember_last_entry: yes/' "$t/h/esp/limine.conf"; o=$(run "$t/h")
 want "$o" 'remember_last_entry is on' "remember_last_entry is flagged"
+sed -i 's/^remember_last_entry: yes/\tRemember_Last_Entry:\tYES \r/' "$t/h/esp/limine.conf"; want "$(run "$t/h")" 'remember_last_entry is on' "it is flagged in any case and with tabs around it"
+for v in true 1 no; do
+  sed -i "s/^.*Remember_Last_Entry:.*/Remember_Last_Entry: $v/" "$t/h/esp/limine.conf"; nowant "$(run "$t/h")" 'remember_last_entry is on' "Limine ignores remember_last_entry: $v"
+done
+mk "$t/blanks" Omarchy/linux-k114s; o=$(run "$t/blanks"); sed -i 's/^/ \t/; s/$/ \t\r/' "$t/blanks/esp/limine.conf"
+if [ "$(run "$t/blanks")" = "$o" ]; then echo "ok   blanks around every line change nothing"; else echo "FAIL blanks around every line change nothing"; run "$t/blanks"; fails=$((fails+1)); fi
 ubvar() { # $1 file, $2 value of LoaderEntryOneShot
   python3 -I -c '
 import struct, sys
@@ -83,14 +89,19 @@ mk "$t/g" X; sed -i '/^default_entry/d' "$t/g/esp/limine.conf"; o=$(run "$t/g")
 nowant "$o" 'Next boot: Main' "a missing default_entry does not say Next boot: Main"
 nowant "$o" '  Main  ' "a missing default_entry marks no entry Main"
 want "$o" 'Next boot: no Main: Limine would stop at the menu (the built-in keyboard does not work there)' "a missing default_entry with a directory first: the menu"
-for c in "9:an index past the end" "1:an index at a directory" "Omarchy:a path naming a directory" "0:index 0" "Omarchy/linux-k114s :a trailing blank is part of the value"; do
+for c in "9:an index past the end" "1:an index at a directory" "Omarchy:a path naming a directory" "0:index 0"; do
   mk "$t/m" "${c%%:*}"; o=$(run "$t/m")
   want "$o" "WARNING: default_entry '${c%%:*}' names no kernel entry" "${c#*:}: flagged"
   nowant "$o" 'Next boot: Main' "${c#*:}: not Next boot: Main"
   want "$o" 'Next boot: no Main: Limine would stop at the menu' "${c#*:}: the menu"
 done
 mk "$t/n" Omarchy/gone; sed -i '/^\/+Omarchy/d; s#^  //linux#/linux#' "$t/n/esp/limine.conf"; o=$(run "$t/n")
-want "$o" 'Next boot: no Main: Limine boots entry 1 (linux-k114s)' "no Main and entry 1 is a kernel: Limine boots entry 1"
+want "$o" 'Next boot: no Main: Limine would stop at the menu' "a default naming nothing stops at the menu even if entry 1 is a kernel"
+sed -i 's/^default_entry:.*/default_entry:/' "$t/n/esp/limine.conf"; o=$(run "$t/n")
+want "$o" "WARNING: default_entry '' names no kernel entry" "an empty default_entry is not a missing one"
+want "$o" 'Next boot: no Main: Limine would stop at the menu' "an empty default_entry stops at the menu"
+sed -i '/^default_entry/d' "$t/n/esp/limine.conf"; o=$(run "$t/n")
+want "$o" 'Next boot: no Main: Limine boots entry 1 (linux-k114s)' "no default_entry and entry 1 is a kernel: Limine boots entry 1"
 mk "$t/o" "Omarchy/q\"x' \$HOME"; o=$(run "$t/o"); want "$o" 'names no kernel entry' "quotes and a dollar sign in default_entry are values, not awk or shell"
 mk "$t/p" Omarchy/linux-k114s; ubvar "$t/p/esp/ubootefi.var" 'bad value!'; o=$(run "$t/p")
 want "$o" "Next boot: a one-shot is present in U-Boot's variable file but undecoded" "an undecodable U-Boot value is reported, not decoded"
