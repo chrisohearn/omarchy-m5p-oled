@@ -73,6 +73,7 @@ ok "the block goes right under [options]; everything else stays" "$(sed -n '3s/ 
 ok "holds.list is held, one sorted line" "$(held | tr ' ' '\n' | grep -Ex 'aura|linux-k114s-r3b' | tr '\n' ' ')$(held | wc -l)" "aura linux-k114s-r3b 1"
 ok "two files that packages own keep their K114s version" "$(sed -n 's/^NoUpgrade = //p' "$conf" | tr '\n' ' ')" \
   "usr/local/lib/omarchy-j714s/update-boot-ctxr etc/pacman.d/hooks/90-mkinitcpio-install.hook "
+ok "omarchy-mac's own rebuild of the boot images stays off the disk" "$(grep -c '^NoExtract = usr/share/libalpm/hooks/91-omarchy-mac-notch-initramfs.hook$' "$conf")" 1
 before=$(cat "$conf"); apply_holds >/dev/null
 ok "a second run changes nothing" "$(cat "$conf")" "$before"
 echo extra-package >> "$lib/holds.list"; apply_holds >/dev/null
@@ -82,8 +83,22 @@ ok "--remove takes out the block only" "$(cat "$conf")" "${template/auto/auto
 IgnorePkg = own-package}"
 printf '[core]\n' > "$conf"; apply_holds >/dev/null
 ok "no [options] section: refused, file unchanged" "$? $(cat "$conf")" "1 [core]"
-reset; rm "$lib/holds.list"; apply_holds >/dev/null
-ok "without holds.list the boot packages are still held" "$(held | tr ' ' '\n' | grep -Ecx 'linux-aurora|uboot-aurora')" 2
+reset; printf '%s\n' 'limine ' $'pipewire\r' 'wireplumber # comment' 'speakerguardd-v2 extra' '(typo)' > "$lib/holds.list"; out=$(apply_holds)
+ok "names with a blank, a comment or a Windows line end behind them are held" \
+  "$(held | tr ' ' '\n' | grep -Ecx 'limine|pipewire|wireplumber|speakerguardd-v2')" 4
+ok "text that is not a package name is left out, and reported" "$(held | grep -c 'extra\|typo') $(grep -c 'ignored in holds.list: ' <<< "$out")" "0 2"
+for list in missing empty; do
+  reset; rm "$lib/holds.list"; [[ $list == missing ]] || echo '# nothing' > "$lib/holds.list"; out=$(apply_holds)
+  ok "with holds.list $list, what the Mac boots is still held, with a note" "$(held) $(grep -c 'note: ' <<< "$out")" \
+    "aura linux-aurora linux-k114s linux-k114s-r3b uboot-aurora 1"
+  touch "$lib/holds.list"
+done
+reset; apply_holds >/dev/null; sed -i '/^# <<< K114s holds$/d' "$conf"; before=$(cat "$conf")
+for argument in '' --remove; do
+  out=$(apply_holds $argument); rc=$?
+  ok "the block has lost its last line: apply-holds $argument stops instead of deleting the repositories" \
+    "$rc $(grep -c 'has no end line' <<< "$out") $([[ $(cat "$conf") == "$before" ]] && echo unchanged)" "1 1 unchanged"
+done
 
 # --- esp-space-guard: room on the EFI partition for a new boot image ---
 r=$BASE/space; mkdir -p "$r/etc/omarchy-k114s" "$BASE/bin"

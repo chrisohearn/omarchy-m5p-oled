@@ -20,8 +20,12 @@ lib=/usr/local/lib/omarchy-k114s hooks=/etc/pacman.d/hooks scripts=/usr/share/li
 mkdir -p $lib $hooks $scripts /usr/share/libalpm/hooks /var/lib/pacman /var/log /var/cache/pacman/pkg /etc/omarchy-k114s
 install -m 755 linux/{hold-guard,esp-space-guard,vendor-firmware} $lib/
 install -m 644 linux/{00-k114s-hold-guard,00-k114s-vendor-firmware,01-k114s-esp-space,02-k114s-vendor-firmware}.hook $hooks/
-printf '[options]\nArchitecture = auto\nSigLevel = Never\nLocalFileSigLevel = Never\n' > /etc/pacman.conf
-echo uboot-aurora > $lib/holds.list; bash linux/apply-holds >/dev/null
+echo uboot-aurora > $lib/holds.list
+refresh() { # a channel refresh: a plain template over pacman.conf, then our hook
+  printf '[options]\nArchitecture = auto\nSigLevel = Never\nLocalFileSigLevel = Never\n' > /etc/pacman.conf
+  bash linux/apply-holds >/dev/null
+}
+refresh
 
 package() { # package NAME VERSION [TREE]: a package with the files in TREE, or with one file of its own; prints its path
   local tree=${3:-} file=/tmp/$1-$2-any.pkg.tar
@@ -68,6 +72,13 @@ tree=$(mktemp -d); mkdir -p "$tree/boot/dtbs"; echo tree > "$tree/boot/dtbs/new.
 install_package device-trees 1-1 "$tree" >/dev/null
 ok "a new boot file runs the K114s rebuild; the generic one is told to skip Macs" \
   "$(tail -n 1 /run/apple) $(cat /run/generic)" "boot/dtbs/new.dtb --not-mac $scripts/limine-mkinitcpio-install"
+
+# --- after a channel refresh ---
+refresh
+tree=$(mktemp -d); notch=/usr/share/libalpm/hooks/91-omarchy-mac-notch-initramfs.hook
+mkdir -p "$tree${notch%/*}"; echo '# would rebuild the boot images' > "$tree$notch"
+install_package omarchy-mac 1-1 "$tree" >/dev/null
+ok "omarchy-mac's own image rebuild is not unpacked" "$(version omarchy-mac) $([[ -e $notch ]] && echo unpacked)" "1-1 "
 
 echo "live guards, real pacman: $pass passed, $fail failed"
 ((fail == 0))
