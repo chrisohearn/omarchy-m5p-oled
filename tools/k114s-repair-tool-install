@@ -9,7 +9,7 @@
 The plain run writes two files:
 
   k114s-repair/promotion/k114s_repair.py   this repository's macos/tools/k114s_repair.py, for the owner to copy to the Mac.
-        The copy it replaces is kept as k114s_repair.py.prev.
+        The copy it replaces is kept as k114s_repair.py.prev, unless that copy is damaged.
   k114s-repair/known-loaders.json          the loader and the U-Boot tail of the Stage 2 in use (m1n1/boot-ctxr.bin), added to
         the entries already in the file, so the tool can name a Stage 2 its built-in lists do not carry yet. Malformed
         entries are dropped. The Stage 2 must start with the loader file it was built from (default:
@@ -59,8 +59,13 @@ def read(path):
         return stream.read()
 
 
-def temporary_for(path):
-    return os.path.join(os.path.dirname(path), "." + os.path.basename(path) + ".k114s-new")
+def whole_tool(data):
+    """Whether DATA parses as the macOS tool, up to the lines at its end that start it."""
+    try:
+        compile(data, "k114s_repair.py", "exec")
+    except (SyntaxError, ValueError):
+        return False
+    return b'\nif __name__ == "__main__":\n' in data
 
 
 def holds(path, data):
@@ -72,7 +77,7 @@ def to_write(esp, files):
     files of a run that was cut short, which are to be removed first. Stops when less than MIN_FREE would be free at any moment.
     A file takes whole clusters, a new folder one, and a replaced file is there twice for a moment."""
     paths = [path for path, data in files.items() if not holds(os.path.join(esp, path), data)]
-    left = [name for name in (temporary_for(os.path.join(esp, path)) for path in files) if os.path.lexists(name)]
+    left = [name for name in (os.path.join(esp, path) + repair.STAGED for path in files) if os.path.lexists(name)]
     new_folders = set()
     for path in paths:
         while (path := os.path.dirname(path)) and not os.path.isdir(os.path.join(esp, path)):
@@ -89,7 +94,7 @@ def to_write(esp, files):
 
 
 def write_whole(path, data):
-    temporary = temporary_for(path)
+    temporary = path + repair.STAGED
     try:
         with open(temporary, "wb") as stream:
             stream.write(data)
@@ -208,16 +213,17 @@ def main(argv):
     loader = args.loader or next((p for p in ("/usr/lib/asahi-boot/m1n1-ctxr.bin", "/usr/lib/asahi-boot/m1n1.bin") if os.path.isfile(p)), None)
     if not loader:
         die("no loader file: pass --loader")
-    try:
-        compile(new_tool, TOOL_SRC, "exec")
-    except SyntaxError as error:
-        die("%s does not parse (%s)" % (TOOL_SRC, error))
+    if not whole_tool(new_tool):
+        die("%s is damaged" % TOOL_SRC)
     new_json, nl, nt = entries(esp, loader)
     files = {TOOL_DST: new_tool, repair.KNOWN_JSON: new_json}
-    if old_tool not in (None, new_tool):
+    damaged = old_tool is not None and not whole_tool(old_tool)
+    if old_tool not in (None, new_tool) and not damaged:
         files = {TOOL_DST + ".prev": old_tool, **files}
     paths, left = to_write(esp, files)
     print("repair tool:  %s  sha256 %s  (%s)" % (TOOL_DST, sha(new_tool), "will be written" if TOOL_DST in paths else "up to date"))
+    if damaged:
+        print("              the copy that is there now is damaged and is not kept; %s.prev stays as it is" % TOOL_DST)
     print("stage 2 list: %s  %d loaders, %d U-Boot tails  (%s)" % (repair.KNOWN_JSON, nl, nt, "will be written" if repair.KNOWN_JSON in paths else "up to date"))
     print("rescue set:   %s" % repair.rescue_set(esp))
     if args.check:

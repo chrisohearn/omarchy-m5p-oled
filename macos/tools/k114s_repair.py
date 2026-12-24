@@ -23,6 +23,9 @@ Linux-side files go to k114s-repair/r2c.
               When k114s-repair/configured/ exists, rollback stage2 restores it (and only it, never the pre-r1
               backup): the verified Stage 2 and pinned tree the Linux side last configured, plus aura-try spent. If a
               renewal of that set was cut short, both restore the set before it, k114s-repair/configured.prev/
+  rescue-set NAME [FOLDER]
+              takes a renewal of the rescue set back: puts the set NAME in both of those folders. It comes from a whole copy
+              of exactly that set, in one of the two or in FOLDER/configured/; without one, nothing is written
   restore-repair [--check] [IMAGE]
               after the r3a promotion (docs/r3a-promotion.md): put the static repair image back (IMAGE, default
               promotion/omarchy_linux-aurora-k114s.efi in this bundle, checked against the ESP's record) with the
@@ -1054,6 +1057,45 @@ def rollback_configured(esp, explicit):
     return name, done
 
 
+def put_rescue_set(esp, m, wanted, copy):
+    """rescue-set: the set WANTED in CONFIGURED_DIR and PREVIOUS_DIR, from any place that holds exactly that set. A whole set is in one
+    of the two at every moment if there was one at the start."""
+    if wanted not in [entry[0] for entry in CONFIGURED_SETS]:
+        raise Stop("rescue-set takes one of: %s. Nothing written" % ", ".join(entry[0] for entry in CONFIGURED_SETS))
+    esp.open(True, stage2_recovery=True, rescue=True)
+    try:
+        found = []
+        for mount, where in ((esp.mount, CONFIGURED_DIR), (esp.mount, PREVIOUS_DIR), (copy, "configured")):
+            if mount is None:
+                continue
+            why, name, data, dtb = configured_set_at(mount, where)
+            if name == wanted:
+                break
+            found.append("%s: %s" % (os.path.join(copy, where) if mount == copy else where, why or name))
+        else:
+            raise Stop("no whole copy of %s (%s). Nothing written" % (wanted, "; ".join(found)))
+        folders = [PREVIOUS_DIR, CONFIGURED_DIR]
+        if configured_set_at(esp.mount)[0]:
+            folders.reverse()   # the set in use is not whole, but the spare may be: that one is touched last
+        files = [(where + "/" + file, want) for where in folders for file, want in (("boot-ctxr.bin", data), ("k114s.dtb", dtb))]
+        writes = [(rel, want) for rel, want in files if not (esp.has(rel) and esp.get(rel) == want)]
+        need = sum(clusters(len(want), esp.cluster()) for _, want in writes)
+        if esp.free() - need < ROLLBACK_RESERVE:
+            raise Stop("the ESP has %.1f MB free; this needs %.1f MB plus %.1f MB kept free. Nothing written"
+                       % (esp.free() / 1e6, need / 1e6, ROLLBACK_RESERVE / 1e6))
+        drop_staged(esp, [rel for rel, _ in files])
+        for where in folders:
+            for rel, want in writes:
+                if os.path.dirname(rel) == where:
+                    esp.put(rel, want)
+            os.sync()
+            if configured_set_at(esp.mount, where)[1] != wanted:
+                raise Stop("%s/ does not verify: run this again" % where)
+        finish(esp, m, "Both rescue folders hold %s: %s" % (wanted, ", ".join(rel for rel, _ in writes) or "already in place, nothing written"))
+    finally:
+        esp.close()
+
+
 def rollback(esp, m, what):
     esp.open(True, stage2_recovery=(what in ("stage2", "configured")), rescue=(what in ("stage2", "configured")))
     try:
@@ -1553,7 +1595,7 @@ def main(argv):
                 raise Stop("%s needs a value" % key)
             options[key] = arguments[index + 1]
             del arguments[index:index + 2]
-    if not arguments or arguments[0] not in ("status", "check", "apply", "rollback", "stage2", "default", "kernel", "restore-repair"):
+    if not arguments or arguments[0] not in ("status", "check", "apply", "rollback", "stage2", "default", "kernel", "rescue-set", "restore-repair"):
         say(__doc__)
         return 2
     if options["--stage2"] not in ("r1", "wifi", "gp1c", "keep"):
@@ -1581,6 +1623,11 @@ def main(argv):
         return 0
     if command == "rollback":
         rollback(esp, m, arguments[1] if len(arguments) > 1 else "all")
+        return 0
+    if command == "rescue-set":
+        if len(arguments) not in (2, 3):
+            raise Stop("usage: rescue-set NAME [FOLDER]")
+        put_rescue_set(esp, m, arguments[1], arguments[2] if len(arguments) == 3 else None)
         return 0
     if command in ("stage2", "default", "kernel"):
         if len(arguments) != 2:
