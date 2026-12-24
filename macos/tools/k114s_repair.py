@@ -113,7 +113,7 @@ KNOWN_TRAILERS = (("aurora9", "6ee8bd9f81e5d409973b6f5cab69d67aa2ff292e0f570e3d9
                   # uboot-aurora 2026.07.aurora12-1, the tail of the configured Stage 2 since 2026-12-09
                   ("aurora12", "25817df46db35588fb2b37ac876a29c4d76ec1f02d7783f4ff8abe66e573e2f5"))
 # More of both, from k114s-repair/known-loaders.json on the ESP: root writes it with tools/k114s-repair-tool-install, by hand, after a Stage 2 promotion:
-# {"loaders": [{"name", "bytes", "sha256"}], "trailers": [{"name", "sha256"}]}. It only adds to the lists above.
+# {"loaders": [{"name", "bytes", "sha256"}], "trailers": [{"name", "sha256"}]}. It only adds to the lists above. ("tool" in it is for the installer.)
 KNOWN_JSON = "k114s-repair/known-loaders.json"
 # The configured Stage 2 set: a whole copy of the configured m1n1/boot-ctxr.bin and the pinned tree it carries, kept on the
 # ESP by tools/k114s-repair-tool-install --configured. rollback stage2 and rollback configured put both
@@ -265,9 +265,10 @@ class Esp:
 
     def _note_appledouble(self):
         """macOS keeps a file's extended attributes on FAT in a '._NAME' file beside it, and may
-        tag files a process creates. Remember the ones already there; drop only our own."""
+        tag files a process creates. Remember the ones already there; drop only our own. The one of a
+        staged copy is always our own, from this run or an interrupted one."""
         self.appledouble_before = {os.path.join(d, f) for d, _, files in os.walk(self.mount)
-                                   for f in files if f.startswith("._")}
+                                   for f in files if f.startswith("._") and not f.endswith(STAGED)}
 
     def drop_appledouble(self, path):
         companion = os.path.join(os.path.dirname(path), "._" + os.path.basename(path))
@@ -881,6 +882,18 @@ def space_plan(esp, steps, free, cluster, new_dirs):
     return peak, used, table
 
 
+def room(esp, writes, paths):
+    """(free, needed): the free space once drop_staged(esp, PATHS) has run, and the most that WRITES, [(path, size)] in order, take
+    at any moment, with the folders that are not there yet."""
+    cluster, new_dirs = esp.cluster(), set()
+    for rel, _ in writes:
+        while (rel := os.path.dirname(rel)) and not os.path.isdir(esp.path(rel)):
+            new_dirs.add(rel)
+    staged = [os.path.join(os.path.dirname(esp.path(rel)), before + os.path.basename(rel) + STAGED) for rel in paths for before in ("", "._")]
+    free = esp.free() + sum(clusters(os.path.getsize(path), cluster) for path in staged if os.path.isfile(path))
+    return free, space_plan(esp, writes, 0, cluster, len(new_dirs))[0]
+
+
 def plan(esp, m, stage2_choice, variant, work):
     state = live_state(esp, m)
     require_complete(state)
@@ -1024,6 +1037,18 @@ def apply(esp, m, stage2_choice, variant, work, assume_yes):
     return summary
 
 
+def to_write(esp, files):
+    """Of FILES, [(path, bytes)] in the order they are written, those that are not right yet. Stops, with nothing changed, unless
+    ROLLBACK_RESERVE stays free at every moment. Then what an interrupted run left beside them goes, to make that room."""
+    writes, paths = [(rel, want) for rel, want in files if not (esp.has(rel) and esp.get(rel) == want)], [rel for rel, _ in files]
+    free, need = room(esp, [(rel, len(want)) for rel, want in writes], paths)
+    if writes and free - need < ROLLBACK_RESERVE:
+        raise Stop("the ESP has %.1f MB free; this needs %.1f MB plus %.1f MB kept free. Nothing written"
+                   % (free / 1e6, need / 1e6, ROLLBACK_RESERVE / 1e6))
+    drop_staged(esp, paths)
+    return writes
+
+
 def rollback_configured(esp, explicit):
     """Put the configured Stage 2 set back: aura-try spent first (so no armed trial outlives the rollback), then the pinned
     tree, then the Stage 2, each written beside its target, read back and renamed; all checked again at the end."""
@@ -1032,29 +1057,18 @@ def rollback_configured(esp, explicit):
         raise Stop("%s. Nothing written%s" % (why, "" if explicit else
                    " (rollback stage2 never falls back to the pre-r1 backup while %s/ exists)" % CONFIGURED_DIR))
     pinned = REPAIR_DIR + "/k114s.dtb"
-    marker = None
+    files = [(pinned, dtb), (STAGE2, data)]
     if esp.has(TRIAL_MARKER):
         lines = esp.get(TRIAL_MARKER).split(b"\n")
         if lines[0].strip() == b"armed":
-            marker = b"\n".join([b"spent"] + lines[1:])
-    need = sum(clusters(len(d), esp.cluster()) for rel, d in ((STAGE2, data), (pinned, dtb))
-               if not (esp.has(rel) and sha(esp.get(rel)) == sha(d)))
-    if esp.free() - need < ROLLBACK_RESERVE:
-        raise Stop("the ESP has %.1f MB free; restoring needs %.1f MB plus %.1f MB kept free. Nothing written"
-                   % (esp.free() / 1e6, need / 1e6, ROLLBACK_RESERVE / 1e6))
-    done = []
-    if marker is not None:
-        esp.put(TRIAL_MARKER, marker)
-        done.append(TRIAL_MARKER + " (spent)")
-    for rel, want in ((pinned, dtb), (STAGE2, data)):
-        if esp.has(rel) and sha(esp.get(rel)) == sha(want):
-            continue
+            files.insert(0, (TRIAL_MARKER, b"\n".join([b"spent"] + lines[1:])))
+    writes = to_write(esp, files)
+    for rel, want in writes:
         esp.put(rel, want)
-        done.append(rel)
     if sha(esp.get(STAGE2)) != sha(data) or sha(esp.get(pinned)) != sha(dtb) or \
             (esp.has(TRIAL_MARKER) and esp.get(TRIAL_MARKER).split(b"\n")[0].strip() == b"armed"):
         raise Stop("the restored files do not verify: run  rollback configured  again")
-    return name, done
+    return name, [rel + " (spent)" * (rel == TRIAL_MARKER) for rel, _ in writes]
 
 
 def put_rescue_set(esp, m, wanted, copy):
@@ -1077,13 +1091,7 @@ def put_rescue_set(esp, m, wanted, copy):
         folders = [PREVIOUS_DIR, CONFIGURED_DIR]
         if configured_set_at(esp.mount)[0]:
             folders.reverse()   # the set in use is not whole, but the spare may be: that one is touched last
-        files = [(where + "/" + file, want) for where in folders for file, want in (("boot-ctxr.bin", data), ("k114s.dtb", dtb))]
-        writes = [(rel, want) for rel, want in files if not (esp.has(rel) and esp.get(rel) == want)]
-        need = sum(clusters(len(want), esp.cluster()) for _, want in writes)
-        if esp.free() - need < ROLLBACK_RESERVE:
-            raise Stop("the ESP has %.1f MB free; this needs %.1f MB plus %.1f MB kept free. Nothing written"
-                       % (esp.free() / 1e6, need / 1e6, ROLLBACK_RESERVE / 1e6))
-        drop_staged(esp, [rel for rel, _ in files])
+        writes = to_write(esp, [(where + "/" + file, want) for where in folders for file, want in (("boot-ctxr.bin", data), ("k114s.dtb", dtb))])
         for where in folders:
             for rel, want in writes:
                 if os.path.dirname(rel) == where:
