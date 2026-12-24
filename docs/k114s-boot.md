@@ -90,7 +90,7 @@ tested file. Keep the old files on the Linux disk (today's are in
 **Leave `k114s-repair/configured/` alone at first.** The macOS tool restores only pairs listed in its `CONFIGURED_SETS`. With
 any other pair in that folder, `rollback stage2` writes nothing and the way back is gone. So replace the pair only after a tool
 that lists the new one is in the macOS folder and has shown it there ([in this order](macos-repair.md#keep-it-current)).
-Today's Stage 2 is not listed yet, which is why the older pair is still there.
+The repository's tool lists today's Stage 2; the copy in the macOS folder must be updated before the pair is replaced.
 
 ## Try a kernel once
 

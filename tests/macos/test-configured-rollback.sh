@@ -107,6 +107,13 @@ print(name, s2[:8], tree[:8], loader, tail, n[1], n[2][:8], r.LOCAL_STAGE2[s2].s
 ok "the signed aura b21.3 loader is listed, and status names its Stage 2" "$(cd "$B/tools" && python3 -I -c 'import sys; sys.path.insert(0, "."); import k114s_repair as r
 n = [x for x in r.KNOWN_LOADERS if x[0] == "aura-b21.3"][0]
 print(n[1], n[2][:8], r.LOCAL_STAGE2["8c26139f1d9e85ab38e2dadf04fcf1a0f698b38e3cc62d804683d11c2259b4cd"].split()[0])')" "4079616 1529967e stage-b-b21.3-20261218"
+ok "the b21.3 configured set (2026-12-18) is listed with its loader, tree and tail, and its sizes add up" "$(cd "$B/tools" && python3 -I -c 'import sys; sys.path.insert(0, "."); import k114s_repair as r
+name, s2, tree, loader, tail = r.CONFIGURED_SETS[2]
+l = [x for x in r.KNOWN_LOADERS if x[0] == loader][0]
+print(name, s2[:8], tree[:8], loader, tail, l[1] + 254801 + 400969, len(r.CONFIGURED_SETS))')" "stage-b-b21.3-20261218 8c26139f aa4590f3 aura-b21.3 aurora12 4735386 3"
+ok "the aura b23.3 trial loader is listed and status names its Stage 2, but it is not a configured set" "$(cd "$B/tools" && python3 -I -c 'import sys; sys.path.insert(0, "."); import k114s_repair as r
+n = [x for x in r.KNOWN_LOADERS if x[0] == "aura-b23.3"][0]; s2 = "95dab5ac263f1dc4e796a04bcd65b84e484a67d47d1043b93dbcba532139ea09"
+print(n[1], n[2][:8], r.LOCAL_STAGE2[s2].split()[0], any(e[1] == s2 or e[3] == "aura-b23.3" for e in r.CONFIGURED_SETS))')" "4177920 2dcf7e23 aura-b23.3 False"
 
 # --- a failed promotion, aura-try armed: rollback stage2 restores the configured set, not pre-r1 ---------------------
 mkesp set
