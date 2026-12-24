@@ -1,23 +1,23 @@
 {
   "about": "What this Mac runs, read from it on the date below, and where each part comes from. The daily update moves the packages under follows_edge, so expect newer versions there.",
-  "evaluated": "2026-12-23",
+  "evaluated": "2026-12-24",
   "in_use": {
     "kernel": {"slot": "Main", "package": "linux-k114s-r3b 7.3.0.r3s.spk-1", "repository": "https://github.com/aurora-silicon/linux", "commit": "44e5d71a3b36945aa0cfe2252f82f8f80db5a9ab", "plus": "patches/linux/0001-K114s-keep-the-boot-NOR-write-gates.patch", "release": "7.3.0-17.v272-31-k114s-r3s-spk-ARCH"},
-    "backup_kernel": {"slot": "Backup", "package": "linux-k114s 7.3.0.r3r.spk-1", "repository": "https://github.com/aurora-silicon/linux", "commit": "83a914b881b8eeebb464d0ae30cf2f1c600230af", "plus": "patches/linux/0001-K114s-keep-the-boot-NOR-write-gates.patch", "release": "7.3.0-17.v272-30-k114s-r3r-spk-ARCH"},
+    "backup_kernel": {"slot": "Backup", "package": "linux-k114s 7.4.0.r3v.spk-1", "repository": "https://github.com/aurora-silicon/linux", "commit": "7fae326c912dea1899f8b1e8750589d71531f748", "plus": "patches/linux/0001-K114s-keep-the-boot-NOR-write-gates.patch", "release": "7.4.0-17.v272-34-k114s-r3v-spk-ARCH"},
     "device_tree": {"source": "t6050-k114s.dtb of the r3r.spk package, carried by Stage 2", "sha256": "aa4590f3050d3590aeacedca2135201e0741f23549476d2fa831677e33e423a9"},
     "loader": {"repository": "https://github.com/aurora-silicon/aura", "package": "aura 1.0.0b21.3-1", "trailer": "uboot-aurora 2026.07.aurora12-1", "stage2_sha256": "8c26139f1d9e85ab38e2dadf04fcf1a0f698b38e3cc62d804683d11c2259b4cd"},
-    "limine": {"packages": ["limine 12.11.3-1", "limine-mkinitcpio-hook 1.41.0-3", "limine-snapper-sync 1.33.2-1"]},
-    "omarchy_mac": {"repository": "https://github.com/omacom/omarchy-mac-pkgs", "packages": ["omarchy-mac 0.2.14-4", "omarchy-mac-boot 20261213-1"]},
+    "limine": {"packages": ["limine 12.11.3-1", "limine-mkinitcpio-hook 1.41.0-3", "limine-snapper-sync 1.33.3-1"]},
+    "omarchy_mac": {"repository": "https://github.com/omacom/omarchy-mac-pkgs", "packages": ["omarchy-mac 0.2.14-5", "omarchy-mac-boot 20261213-1"]},
     "speakers": {"repository": "https://github.com/aurora-silicon/speakerguardd", "packages": ["speakerguardd-v2 1.0.0alpha.2-27", "pipewire 1:1.6.11-2.5"]},
     "boot_screen": {"source": "packaging/plymouth-k114s", "package": "plymouth 26.134.222-3.1"},
     "follows_edge": {
-      "omarchy": {"repository": "https://github.com/omacom/omarchy", "commit": "85b8e363f620bb7e4df24e8439eadc67220dec42", "packages": ["omarchy-dev 4.6.0.r9564.g85b8e36-1", "omarchy-settings-dev 4.6.0.r9564.g85b8e36-1"]},
-      "desktop": {"packages": ["hyprland 0.57.2-27", "omarchy-hyprland-titlebars 0.7.4-16"]},
-      "mesa": {"repository": "https://github.com/omacom/mesa", "commit": "d3ab9bb2a0872ecc9e23b4d62e4fbdb0c8df574b", "packages": ["mesa-aurora 1:27.0.0_devel.20261220.243657.d3ab9bb2a08-3", "vulkan-aurora 1:27.0.0_devel.20261220.243657.d3ab9bb2a08-3", "mesa-aurora-fex-guest 1:27.0.0_devel.20261220.243657.d3ab9bb2a08-1"]}
+      "omarchy": {"repository": "https://github.com/omacom/omarchy", "commit": "e0ed33be2297617812e1bb9d1a88e89743b61ce1", "packages": ["omarchy-dev 4.6.0.r9613.ge0ed33b-1", "omarchy-settings-dev 4.6.0.r9613.ge0ed33b-1"]},
+      "desktop": {"packages": ["hyprland 0.57.2-28", "omarchy-hyprland-titlebars 0.7.4-17"]},
+      "mesa": {"repository": "https://github.com/omacom/mesa", "commit": "d3ab9bb2a0872ecc9e23b4d62e4fbdb0c8df574b", "packages": ["mesa-aurora 1:27.0.0_devel.20261220.243657.d3ab9bb2a08-3", "vulkan-aurora 1:27.0.0_devel.20261220.243657.d3ab9bb2a08-3", "opencl-aurora 1:27.0.0_devel.20261220.243657.d3ab9bb2a08-3", "mesa-aurora-fex-guest 1:27.0.0_devel.20261220.243657.d3ab9bb2a08-1"]}
     }
   },
   "held_back": {
-    "packages": ["limine 12.12.0-1", "limine-snapper-sync 1.33.3-1", "linux-aurora 7.3.0.aurora21-1", "omarchy-mac 0.2.14-5", "omarchy-mac-boot 20261219-1", "pipewire 1:1.6.12-1"],
+    "packages": ["limine 12.12.0-1", "linux-aurora 7.3.0.aurora22-1", "omarchy-mac-boot 20261219-1", "pipewire 1:1.6.12-1"],
     "record": "docs/edge-update-path.md"
   },
   "rolled_back": {
@@ -25,10 +25,10 @@
     "r3u.spk": "db05e9c6e1623f62fe10b8dedca4c45515099759",
     "reason": "Both reset under desktop load after passing boot checks. Do not re-promote either build. Test future kernels under active use on Backup before Main."
   },
-  "tracked_heads_checked_at": "2026-12-20T21:19:20-07:00",
+  "tracked_heads_checked_at": "2026-12-24",
   "tracked_heads": {
-    "aurora-silicon/linux@main": "3f57b3928d9685a3d529f83b4be7b5bdf685d099",
-    "aurora-silicon/mesa@aurora-wip": "59875a98d8ef229866e9aecee56f9bf8d864c0c6",
+    "aurora-silicon/linux@main": "7fae326c912dea1899f8b1e8750589d71531f748",
+    "aurora-silicon/mesa@aurora-wip": "0ec3e7c943176c012aa81f9359dad7cdc5c97d35",
     "aurora-silicon/aura@main": "1a73c44b6373f1cb5047aa61408d0538fc2be4f3",
     "aurora-silicon/m1n1@main": "da96901c6984df93e2d92e25ae261e5c292f4646",
     "aurora-silicon/u-boot@main": "790e2e5720fbb38bd34488f6a1a9db5b04f54723",
