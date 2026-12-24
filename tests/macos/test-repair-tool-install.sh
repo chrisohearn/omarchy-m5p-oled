@@ -95,10 +95,11 @@ done
 # with its tree, "old" and "oldest" the pairs in $W/old and $W/oldest. CUT=N makes the N-th rename fail, ROT=PATH spoils that file after its rename, FREE=N is
 # the free space at the start, on a partition with 4096-byte clusters like the Mac's.
 cat > "$W/rs.py" <<'PY'
-import contextlib, hashlib, importlib.machinery, importlib.util, io, os, re, shutil, sys, types
+import contextlib, functools, hashlib, importlib.machinery, importlib.util, io, os, re, shutil, sys, types
 repo, top, command = sys.argv[1], sys.argv[2], sys.argv[3:]
 spec = importlib.util.spec_from_loader("install", importlib.machinery.SourceFileLoader("install", repo + "/tools/k114s-repair-tool-install"))
 install = importlib.util.module_from_spec(spec); spec.loader.exec_module(install)
+install.whole_tool = functools.lru_cache(None)(install.whole_tool)   # the same few files are parsed thousands of times
 r, h, MINIMUM = install.repair, lambda b: hashlib.sha256(b).hexdigest(), int(re.search(r"MIN_FREE=(\d+)", open(repo + "/linux/01-k114s-esp-space.hook").read())[1])
 FILES, SET, SPARE = ("/boot-ctxr.bin", "/k114s.dtb"), "/k114s-repair/configured", "/k114s-repair/configured.prev"
 LIVE = ("/m1n1/boot-ctxr.bin", "/k114s-repair/k114s.dtb")
@@ -145,7 +146,8 @@ def statvfs(folder):
 os.statvfs = statvfs
 
 # While moments is a list, every change to a file first adds the disk as it is: what a power cut at that moment leaves.
-moments, unsaved, problems = None, False, []
+# With together set, a '._' file goes when its file goes, as in macOS.
+moments, unsaved, problems, together = None, False, [], False
 def changing(function):
     def call(*args, **keys):
         global unsaved
@@ -155,6 +157,8 @@ def changing(function):
             moments.append(load(work))
         result = function(*args, **keys)
         unsaved = unsaved or function is not fsync
+        if together and function.__name__ == "remove" and os.path.exists(companion := "%s/._%s" % os.path.split(args[0])):
+            function(companion)
         return result
     return call
 def opened(path, mode="r"):
@@ -199,19 +203,26 @@ def wrong(disk, moment=""):
     return [text for text, bad in (("the set is not the pair in use", pair(disk, SET) != live), ("left behind: %s" % sorted(left), left),
             ("the spare is %s" % name_of.get(pair(disk, SPARE), "not whole"), pair(disk, SPARE) not in (new, old, oldest))) if bad]
 
-def boundary(disk, act, reserve, ways=((),)):
-    """ACT on DISK with exactly RESERVE left at its worst moment, once more after that, and with one cluster less; or, if there is nothing to
-    write, with no room at all. What is wrong, and the disks that a power cut could leave."""
+def left_by(paths):
+    """The names that a run of the tools may leave beside PATHS when it is cut short."""
+    return {"%s/%s%s.k114s-new" % (os.path.dirname(path), before, os.path.basename(path)) for path in paths for before in ("", "._")}
+def boundary(disk, act, reserve, own, ways=((),)):
+    """ACT, which writes no other files than OWN, on DISK with exactly RESERVE left at its worst moment, once more after that, and with one
+    cluster less; or, if there is nothing to write, with no room at all. What an earlier run left beside OWN must make no difference.
+    What is wrong, and the disks that a power cut could leave."""
     global size
     size = 1 << 40
-    clean = {path: data for path, data in disk.items() if not path.endswith(".k114s-new")}   # it removes those of a cut run first
+    clean = {path: data for path, data in disk.items() if path not in left_by(own)}
     _, _, cuts, end = act(clean)
+    goal = end
     enough, told = max(map(used, [clean, *cuts, end])) + -(-reserve // cluster) * cluster, "%d-byte clusters, " % cluster
     size, bad = enough if end != clean else used(disk), []
     for more in ways:
         status, said, cuts, end = act(disk, *more)
         if status or size - max(map(used, [end, *cuts])) < min(reserve, size - used(disk)):
             bad.append("%sjust enough %s: %d, %d free, %s" % (told, more, status, size - max(map(used, [end, *cuts])), said[-90:]))
+    if end != goal:
+        bad.append("%sjust enough: it ends with other files: %s" % (told, sorted(path for path in {*end, *goal} if end.get(path, 0) != goal.get(path, 0))))
     status, said, changes, after = act(end)
     if status or changes or after != end:
         bad.append("%sjust enough, and once more: %d, %s" % (told, status, said[-90:]))
@@ -223,7 +234,8 @@ def boundary(disk, act, reserve, ways=((),)):
     size = enough
     return bad, cuts
 def install_space(disk, *options):
-    return boundary(disk, lambda disk, *more: run(disk, install.main, "--esp", work, *options, *more), MINIMUM, (["--check"], []))
+    own = [folder + name for folder in (SET, SPARE) for name in FILES] + ["/" + name for name in (install.TOOL_DST, install.TOOL_DST + ".prev", r.KNOWN_JSON)]
+    return boundary(disk, lambda disk, *more: run(disk, install.main, "--esp", work, *options, *more), MINIMUM, own, (["--check"], []))
 
 def report(count, bad):
     print("%s, wrong: %d" % (count, len(bad)), *sorted(bad)[:4], sep="\n" if bad else "")
@@ -333,12 +345,14 @@ elif command[0] == "space":
 elif command[0] == "mac-space":
     # Both commands of the macOS tool on the smallest disk they accept, for three sizes of cluster: from no folder at all, from folders that are
     # missing, replaced or half replaced, and with what a renewal that was cut short left. Then the power goes at every moment, and the same
-    # command must finish on the same disk, also with the companion file that macOS may put beside a temporary one.
+    # command must finish on the same disk, and keep the reserve on the smallest one that it accepts then. Also with the '._' file that macOS may put
+    # beside a temporary one, whether that one is still there or not. Files that only look like those stay.
     lay({"/configured": None, **{"/configured" + name: data for name, data in zip(FILES, old)}}, copy)
     def put(where, stage2, tree):
         return {where: None, **{where + name: data for name, data in zip(FILES, (stage2, tree)) if data is not None}}
     bare = {path: data for path, data in first.items() if not path.startswith("/k114s-repair") and path != "/limine.conf"}
-    bare.update({"/m1n1/boot.bin": b"x", "/vendorfw": None, "/limine.conf": first["/limine.conf"]})
+    others = {"/other.k114s-new": b"o", "/limine.conf.k114s-new": b"o", "/._boot-ctxr.bin.k114s-new": b"o", "/vendorfw/._k114s.dtb.k114s-new": b"o", "/vendorfw/._notes": b"o"}
+    bare.update({"/m1n1/boot.bin": b"x", "/vendorfw": None, "/limine.conf": first["/limine.conf"], **others})
     small, half_new = {**bare, "/k114s-repair": None, LIVE[1]: new[1]}, {SET + FILES[0] + r.STAGED: new[0][:len(new[0]) // 2]}
     undos = [bare, small, *({**small, **more} for more in (
         put(SET, *new), {**put(SET, *new), **put(SPARE, *new)}, {**put(SET, *new), **put(SPARE, *oldest)}, {**put(SET, *oldest), **put(SPARE, *old)}, put(SPARE, *new),
@@ -349,20 +363,27 @@ elif command[0] == "mac-space":
     rollbacks = [{**small, **put(SET, *old)}, {**small, **put(SET, *old), **armed}, {**small, **put(SPARE, *oldest)}, {**no_live, **put(SET, *old)}, {**small, **put(SET, *new), **armed},
                  {**small, **put(SET, *new)}, {**small, **put(SET, *old), LIVE[0] + r.STAGED: new[0][:len(new[0]) // 2]}]
     bad, count = [], 0
-    for what, act, starts in (("rescue-set", undo, undos), ("rollback stage2", run_rollback, rollbacks)):
-        for number, start in enumerate(starts):
+    share = int(command[1])   # three processes share the starting points
+    for what, act, starts, own in (("rescue-set", undo, undos, [folder + name for folder in (SPARE, SET) for name in FILES]), ("rollback stage2", run_rollback, rollbacks, [*LIVE, *armed])):
+        for number, start in list(enumerate(starts))[share::3]:
             for cluster in (512, 32768, 4096):
-                wrong_here, cuts = boundary(start, act, r.ROLLBACK_RESERVE)
-                bad += ["%s %d: %s" % (what, number, text) for text in wrong_here]
-                goal = act(start)[3]
+                wrong_here, cuts = boundary(start, act, r.ROLLBACK_RESERVE, own)
+                goal, first_size = act(start)[3], size
+                if not others.items() <= goal.items():
+                    wrong_here.append("a file of something else is gone")
                 for cut in cuts:
-                    beside = {os.path.dirname(path) + "/._" + os.path.basename(path): bytes(100) for path in cut if path.endswith(r.STAGED)}
-                    for left in [cut] + [{**cut, **beside}] * bool(beside):
-                        count += 1
+                    small_files = {path: bytes(100) for path in left_by(own) if "/._" in path and os.path.dirname(path) in cut}
+                    beside = {path: data for path, data in small_files.items() if path.replace("/._", "/") in cut}
+                    for left, together in ((cut, False), ({**cut, **beside}, False), ({**cut, **beside}, True), ({**cut, **small_files}, False)):
+                        count, size = count + 1, first_size
                         status, said, _, end = act(left)
                         if status or end != goal:
-                            bad.append("%s %d, %d-byte clusters: a second try ends %d %s: %s" % (what, number, cluster, status, sorted(set(end) ^ set(goal)), said.strip()[-120:]))
-    report("more than 500 cuts: %s" % (count > 500), set(bad))
+                            wrong_here.append("%d-byte clusters: a second try ends %d %s: %s" % (cluster, status, sorted(set(end) ^ set(goal)), said.strip()[-120:]))
+                        if cluster == 4096:
+                            wrong_here += ["after a cut: " + text for text in boundary(left, act, r.ROLLBACK_RESERVE, own)[0]]
+                together = False
+                bad += ["%s %d: %s" % (what, number, text) for text in wrong_here]
+    report("more than 300 cuts: %s" % (count > 300), set(bad))
 elif command[0] == "tool-space":
     # The same for the run that only puts the tool there: with no tool yet, with an older one of the same size, with one before that too,
     # and without the folder; and again from every disk that a power cut leaves. The tool and its list are always whole. The tool that was
@@ -372,24 +393,28 @@ elif command[0] == "tool-space":
         now = stream.read()
     before, earlier = now[:-1] + b"#", now[:5000]
     listed = {LIST: b'{"tool": "%s", "loaders": [], "trailers": []}' % h(before).encode()}
-    options = ("--loader", os.environ["LOADER"])
+    options, others = ("--loader", os.environ["LOADER"]), {"/k114s-repair/other.k114s-new": b"o", "/k114s-repair/configured/._notes": b"o", "/m1n1/boot-ctxr.bin.k114s-new": b"o"}
+    one_bit = lambda tool: tool[:3000] + bytes([tool[3000] ^ 1]) + tool[3001:]
+    first.update(others)
     starts = [(first, None), ({**first, TOOL: before}, before), ({**first, TOOL: before, **listed}, before), ({**first, TOOL: before, PREV: earlier, LIST: b"{}"}, earlier),
               ({**first, TOOL: before, PREV: earlier, **listed}, before), ({**first, TOOL: before, PREV: before}, before), ({**first, TOOL: now, PREV: before}, before),
-              ({path: data for path, data in first.items() if path != os.path.dirname(TOOL)}, None)]
+              ({path: data for path, data in first.items() if path != os.path.dirname(TOOL)}, None),
+              ({**first, TOOL: one_bit(before), PREV + ".k114s-new": before[:8192], **listed}, None), ({**first, TOOL: one_bit(before), PREV: earlier, PREV + ".k114s-new": before[:8192], **listed}, earlier)]
+    exact = len(starts)
     end_lines = now.index(b'\nif __name__ == "__main__":')
     readable = [now[:end_lines], b"", before + b"rot", before + b"\n# more\n", before.replace(b"RESERVE = 8", b"RESERVE = 0"), before.replace(b"Python 3.9", b"Python 3.8")]
     for damaged in readable:
         compile(damaged, "tool", "exec")
     for damaged in readable + [now[:40000], bytes(len(now)), now[:50000] + bytes(4096) + now[54096:], now[:50000] + b"\xff" + now[50001:]]:
         starts += [({**first, TOOL: damaged, PREV: earlier}, earlier), ({**first, TOOL: damaged, PREV: earlier, **listed}, earlier), ({**first, TOOL: damaged, **listed}, None)]
-    bad, count, act = [], 0, lambda disk: run(disk, install.main, "--esp", work, *options)
-    for number, (start, kept) in enumerate(starts):
-        for cluster in (512, 32768, 4096) if number < 8 else ():
+    bad, count, act, share = [], 0, lambda disk: run(disk, install.main, "--esp", work, *options), int(command[1])   # as above
+    for number, (start, kept) in list(enumerate(starts))[share::3]:
+        for cluster in (512, 32768, 4096) if number < exact else ():
             bad += install_space(start, *options)[0]
-        if number >= 8:
+        if number >= exact:
             size = 1 << 40
         _, _, cuts, end = act(start)
-        if end.get(TOOL) != now or not end.get(LIST) or end.get(PREV) != kept:
+        if end.get(TOOL) != now or not end.get(LIST) or end.get(PREV) != kept or not others.items() <= end.items():
             bad.append("start %d: the run does not end with the tool, its list and the good tool before it" % number)
         for cut in cuts:
             count += 1
@@ -397,18 +422,30 @@ elif command[0] == "tool-space":
                 bad.append("a power cut leaves half a tool or half a list")
             if cut.get(PREV) not in (start.get(PREV), kept):
                 bad.append("a power cut leaves a damaged older tool")
-            if number < 8:
+            if number < exact:
                 bad += install_space(cut, *options)[0]
             status, said, _, after = act(cut)
             if status or after != end:
                 bad.append("start %d: a second run after a cut ends %d: %s" % (number, status, sorted(path for path in {*after, *end} if after.get(path) != end.get(path))))
-            if cut.get(TOOL) and cut.get(PREV):   # what is there now is damaged before the second run
+            if number < exact and cut.get(TOOL):   # one bit of the tool that is there changes before the second run
+                bad += ["after a cut, and a damaged tool: " + text for text in install_space({**cut, TOOL: one_bit(cut[TOOL])}, *options)[0]]
+            if cut.get(TOOL) and cut.get(PREV):   # or more of it
                 tight, size = size, 1 << 40
                 status, said, _, after = act({**cut, TOOL: cut[TOOL] + b"rot"})
                 size = tight
                 if status or (after.get(TOOL), after.get(PREV)) != (now, cut[PREV]):
                     bad.append("start %d: a second run with a damaged tool ends %d, .prev kept: %s" % (number, status, after.get(PREV) == cut[PREV]))
-    report("more than 100 cuts: %s" % (count > 100), set(bad))
+    # What one kind of run leaves when it is cut short makes no difference to the other kind either.
+    size = 1 << 40
+    installed = act(first)[3]
+    for cut in run(installed, install.main, "--esp", work, "--configured")[2][share::3]:
+        bad += ["a renewal that was cut short, then the tool: " + text for text in install_space({**cut, TOOL: one_bit(now)}, *options)[0]]
+        size = 1 << 40
+    for cut in act({**first, TOOL: before})[2][share::3]:
+        if cut[TOOL] == now:
+            bad += ["the tool, cut short, then a renewal: " + text for text in install_space({**cut, PREV + ".k114s-new": before[:8192]}, "--configured")[0]]
+            size = 1 << 40
+    report("more than 80 cuts: %s" % (count > 80), set(bad))
 elif command[0] == "rollback":
     print(rollback(first)[0])
 elif command[0] == "pair":
@@ -506,14 +543,15 @@ out=$(RS --configured); ok "and running it again finishes, and the copy of the o
 
 # However often it is cut short, rolled back or taken back: a whole pair to restore, and a renewal that says it worked leaves two whole
 # pairs. It starts from an old set alone, and from one with a spare from an earlier renewal.
-part() { # part NAME COMMAND: run it beside the others, on a copy
-  mkdir "$W/$1"; cp -r "$E" "$W/old" "$W/oldest" "$W/new.dtb" "$W/$1/"; LOADER=${LOADER:-$L} python3 -B -I "$W/rs.py" "$R" "$W/$1" "$2" > "$W/$1/out" 2>&1 &
+part() { # part NAME COMMAND...: run it beside the others, on a copy
+  mkdir "$W/$1"; cp -r "$E" "$W/old" "$W/oldest" "$W/new.dtb" "$W/$1/"; LOADER=${LOADER:-$L} python3 -B -I "$W/rs.py" "$R" "$W/$1" "${@:2}" > "$W/$1/out" 2>&1 &
 }
 mkset; part alone everywhere
 part damaged damaged
 cp -r "$W/oldest" "$S.prev"; part spare everywhere
-mkset no-tool; cp "$L" "$W/small.bin"; LOADER=$W/small.bin part tool tool-space
-build 9000 40000 5000 52000 9000 30000 200; part mac mac-space   # sizes of a few clusters each
+mkset no-tool; cp "$L" "$W/small.bin"; for share in 0 1 2; do LOADER=$W/small.bin part tool$share tool-space $share; done
+build 9000 40000 5000 52000 9000 30000 200   # sizes of a few clusters each
+for share in 0 1 2; do part mac$share mac-space $share; done
 
 # The same with the real sizes (docs/k114s-boot.md): the free space never goes below the space guard's 95 MB.
 build 400969 4079616 254801 4161536 255700 3850240 250918
@@ -532,7 +570,7 @@ ok "the same with an older set as spare" "$(cat "$W/spare/out")" "$all"
 ok "taking a renewal back, with every kind of set in use, spare and copy in macOS" "$(cat "$W/damaged/out")" "721 taken back, 3375 refused, more than 5000 cuts: True, wrong: 0"
 ok "the space a renewal needs, and a rollback and a second run after every cut" "$(cat "$W/real-alone/out")" "$good"
 ok "the same with an older set as spare" "$(cat "$W/real-spare/out")" "$good"
-ok "the space a normal run needs, a second run after every cut, and never a damaged tool over the good one before it" "$(cat "$W/tool/out")" "more than 100 cuts: True, wrong: 0"
-ok "the space that rescue-set and rollback stage2 need, and a second try after every cut on the same disk" "$(cat "$W/mac/out")" "more than 500 cuts: True, wrong: 0"
+ok "the space a normal run needs, a second run after every cut, and never a damaged tool over the good one before it" "$(cat "$W"/tool[012]/out)" "$(printf 'more than 80 cuts: True, wrong: 0\n%.0s' 1 2 3)"
+ok "the space that rescue-set and rollback stage2 need, and a second try after every cut on the same disk" "$(cat "$W"/mac[012]/out)" "$(printf 'more than 300 cuts: True, wrong: 0\n%.0s' 1 2 3)"
 
 echo "macOS tool ESP copy and Stage 2 list tests: $pass passed, $fail failed"; [ "$fail" = 0 ]

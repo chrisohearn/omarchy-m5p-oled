@@ -44,6 +44,9 @@ import k114s_repair as repair  # noqa: E402
 TOOL_SRC = os.path.join(REPO, "macos", "tools", "k114s_repair.py")
 TOOL_DST = repair.PROMOTION_DIR + "/k114s_repair.py"
 STAGE2 = repair.STAGE2
+# Every file that this program writes. What a run that was cut short left beside any of them goes, whichever of them this run writes.
+OWN_FILES = (TOOL_DST, TOOL_DST + ".prev", repair.KNOWN_JSON,
+             *(where + "/" + name for where in (repair.CONFIGURED_DIR, repair.PREVIOUS_DIR) for name in ("boot-ctxr.bin", "k114s.dtb")))
 MIN_FREE = 95000000   # the space guard's minimum (linux/01-k114s-esp-space.hook). A rollback from macOS fits well within it
 
 
@@ -81,11 +84,11 @@ def to_write(esp, files):
     paths = [path for path, data in files.items() if not holds(os.path.join(esp, path), data)]
     disk = repair.Esp(esp)
     disk.mount = esp
-    free, needed = repair.room(disk, [(path, len(files[path])) for path in paths], files)
+    free, needed = repair.room(disk, [(path, len(files[path])) for path in paths], OWN_FILES)
     if paths and free - needed < MIN_FREE:
         die("the ESP has %.1f MB free. This needs %.1f MB for a moment, and %.0f MB must stay free (docs/esp-space.md)"
             % (free / 1e6, needed / 1e6, MIN_FREE / 1e6))
-    return paths, lambda: repair.drop_staged(disk, files)
+    return paths, lambda: repair.drop_staged(disk, OWN_FILES)
 
 
 def write_whole(path, data):

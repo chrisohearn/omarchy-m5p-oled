@@ -889,8 +889,7 @@ def room(esp, writes, paths):
     for rel, _ in writes:
         while (rel := os.path.dirname(rel)) and not os.path.isdir(esp.path(rel)):
             new_dirs.add(rel)
-    staged = [os.path.join(os.path.dirname(esp.path(rel)), before + os.path.basename(rel) + STAGED) for rel in paths for before in ("", "._")]
-    free = esp.free() + sum(clusters(os.path.getsize(path), cluster) for path in staged if os.path.isfile(path))
+    free = esp.free() + sum(clusters(os.path.getsize(esp.path(rel)), cluster) for rel in staged_beside(paths) if esp.has(rel))
     return free, space_plan(esp, writes, 0, cluster, len(new_dirs))[0]
 
 
@@ -1184,14 +1183,17 @@ def switch_stage2(esp, m, choice):
         esp.close()
 
 
+def staged_beside(rels):
+    """What an interrupted run may have left beside RELS: a staged copy, and the '._' file that macOS put beside that one."""
+    return [os.path.join(os.path.dirname(rel), before + os.path.basename(rel) + STAGED) for rel in rels for before in ("", "._")]
+
+
 def drop_staged(esp, rels):
-    """Remove staged copies an interrupted swap left beside files this run does not write: no command resumes them."""
-    for rel in rels:
-        temporary = esp.path(rel) + STAGED
-        if os.path.lexists(temporary):
-            os.remove(temporary)
-            esp.drop_appledouble(temporary)
-            say("removed the stale staged copy %s%s" % (rel, STAGED))
+    """Remove what an interrupted run left beside RELS: no command resumes it."""
+    for rel in staged_beside(rels):
+        if os.path.lexists(esp.path(rel)):   # macOS may take the '._' file away together with the staged copy
+            os.remove(esp.path(rel))
+            say("removed the stale staged copy %s" % rel)
 
 
 def switch_kernel(esp, m, variant):
