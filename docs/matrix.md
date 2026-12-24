@@ -1,7 +1,7 @@
 # What works on this Mac
 
 One row for each part of the Mac. "Works" means that it was seen working on this Mac, not on a similar one. The dates and the details
-are on the linked pages. Reviewed on 2026-12-23. Main then was kernel r3s.spk, Backup r3r.spk ([kernel.md](kernel.md)).
+are on the linked pages. Reviewed on 2026-12-24. Main then was kernel r3s.spk, Backup r3v.spk ([kernel.md](kernel.md)).
 
 ## Works
 
@@ -38,7 +38,6 @@ are on the linked pages. Reviewed on 2026-12-23. Main then was kernel r3s.spk, B
 | Variable refresh rate (switched off) | flicker in dark scenes at 24 fps | [VRR](r3-vrr.md) |
 | Protected films | one film from a streaming service | [Widevine](r3-widevine.md) |
 | Steam | one small game | [Steam](steam-fex-muvm.md) |
-| OpenCL (not installed) | `clinfo -l` | [OpenCL](opencl-rusticl.md) |
 | Firmware check | record the two missing camera hashes | [firmware](r3-firmware.md) |
 
 `bash tests/hardware/k114s-owner-session.sh` walks through the checks that need the owner. To check them all takes a display, a USB
@@ -48,7 +47,8 @@ device, an SD card, a wired headset and a 6 GHz network.
 
 | Part | Why |
 | --- | --- |
-| Newer kernels than r3s | r3t and r3u reset the Mac in daily use ([linux #7199](https://github.com/aurora-silicon/linux/issues/7199)) |
+| Newer kernels than r3s as Main | r3t and r3u reset the Mac in daily use ([linux #7199](https://github.com/aurora-silicon/linux/issues/7199)); r3v is on Backup awaiting a soak |
+| OpenCL | installed, but `rusticl` finds no device on this M5 Pro ([OpenCL](opencl-rusticl.md)) |
 | HDR | washed out here; the panel's higher limit is untried ([colour and HDR](r3-hdr.md)) |
 | Deep sleep and hibernation | the kernel does not support them on this chip; ordinary sleep keeps using some power |
 | Keyboard in the boot menu | it does not respond there; `default_entry` is the way to choose ([start](k114s-boot.md#which-kernel-is-main)) |

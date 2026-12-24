@@ -45,8 +45,8 @@ In use since 2026-12-18, after a one-boot trial on Main and on Backup:
 | its tree, `k114s-repair/configured/k114s.dtb` | 255,700 | `4a481d025d6abd1845137711a90e07c3d97fce89afc4bea5cfaf90c61ece7745` |
 
 Linux reports the running loader (`1.0.0b21-gb31fa7f6`) in `/proc/device-tree/chosen/asahi,m1n1-stage2-version`.
-The macOS way back is the pair used before, with a self-built Aura b21, proven on 2026-12-15. Today's Backup, r3r.spk, passed
-two starts on it on 2026-12-18. Today's Main, r3s.spk, has no recorded start on it.
+The macOS way back is the pair used before, with a self-built Aura b21, proven on 2026-12-15. The Backup of that day, r3r.spk, passed
+two starts on it on 2026-12-18. Neither of today's kernels, r3s.spk and r3v.spk, has a recorded start on it.
 
 **What rewrites it.** A pacman hook runs `update-boot-ctxr` (source: `linux/update-boot-ctxr-k114s`) whenever a package
 changes a kernel's device trees or `/usr/lib/asahi-boot/`. It joins the installed loader, the pinned tree and the U-Boot
@@ -62,7 +62,12 @@ from `boot.bin`. In doubt it stops and leaves the old file. Three things to know
 
 **Why `aura` is held.** Never use Aura b22 with a kernel that contains linux #6536: Touch ID breaks, and both installed
 kernels contain it. Aura b23 and later have the fix, but a new `aura` or `uboot-aurora` makes a new Stage 2, and that needs
-a trial.
+a trial. The configured Stage 2 stays on the official signed Edge `aura 1.0.0b21.3-1` (`8c26139f`) until Edge ships b23.x.
+
+<a id="aura-b233-trials"></a>**Aura b23.3 trials, 2026-12-24** (attended, one boot each). Upstream `v1.0.0b23.3` on Stage 1
+`1.0.0b13`, in a Stage 2 with the r3r tree (`aa4590f3…`) and the aurora12 U-Boot (`95dab5ac…`), passed on Main r3s.spk
+(0 failures) and on Backup r3v.spk (38 PASS, 0 FAIL). `aurora,sep-handoff` was there with `handoff_active=1`, and all
+three `LOAD_CATACOMB` restores returned status 0, so the b22 Touch ID fault is gone.
 
 ## Try a Stage 2 once
 
@@ -148,7 +153,7 @@ repair tool's folder ([macos-repair.md](macos-repair.md)) and look first, which 
 | Both kernels fail, for example after an update rebuilt both images | `restore-repair`, the last resort |
 
 **Stage 2.** `rollback stage2` marks a pending trial `spent`, then puts back the tree and Stage 2 from
-`k114s-repair/configured/`. If Main then fails, try Backup, the kernel known to work with that pair.
+`k114s-repair/configured/`. If Main then fails, try Backup; today's Backup, r3v.spk, has no recorded start on that pair.
 
 If the tool ends with an error, the files may be restored all the same. `status` can stop with the same error, so compare them
 yourself with the last two rows of the [table](#stage-2). If both match, the rollback is done:

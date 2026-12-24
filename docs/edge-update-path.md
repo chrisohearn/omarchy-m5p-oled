@@ -49,7 +49,7 @@ reasons; the list that counts is the one on the Mac (`apply-holds --show`).
 | Package | Why it is held |
 | --- | --- |
 | `linux-aurora` | not built for this Mac. The installed 7.3.0.aurora17.v272-4 also holds the modules of the old repair kernel |
-| `aura`, `uboot-aurora` | either one makes a new Stage 2, and that needs an attended trial. Aura b22 breaks Touch ID with these kernels; b23 and later carry the fix ([kernel.md](kernel.md#hard-lessons)) |
+| `aura`, `uboot-aurora` | either one makes a new Stage 2, and that needs an attended trial. Aura b22 breaks Touch ID with these kernels; b23 and later carry the fix; b23.3 passed its trial, and the Mac waits for Edge to ship b23.x ([k114s-boot.md](k114s-boot.md#aura-b233-trials)) |
 | `omarchy-mac-boot` | `20261219-1` rebuilds the boot images of both kernels at once, adds 2 new and 6 repeated kernel options, and its hook 98 removes `x-systemd.growfs`. Try it on Backup first |
 | `limine` | hook 81 of `12.12.0-1` replaces the one boot loader both kernels use. The proof that a one-time boot request is really erased was made before the installed `12.11.3-1`. Needs the owner there, a new measurement (the self-test in [k114s-boot.md](k114s-boot.md#try-a-kernel-once)) and an external keyboard |
 | `limine-mkinitcpio-hook` | a new version can overwrite a hook we changed and then build an image for the wrong kernel. See [Limine hook overrides](#limine-hook-overrides) |
@@ -66,7 +66,12 @@ by SHA-256:
 - `omarchy-mac-boot 20261219-1`, not adopted: `3bea0f7560936f76eb4805b13f5cf0301827325aebdc8c29c152e2b16e370ddc`
 - `limine 12.12.0-1`, not adopted: `4d664724f3f465fe9cc38b778e716eb553822ebdedb87d5b82d56dd2a0e0a4d5`
 - `limine-mkinitcpio-hook 1.41.0-3`, in use: `081ea6d539af0935f761dd75ee714bdc02d7b71be13bda6c09b9587f3fb7402a`
-- `limine-snapper-sync 1.33.2-1`, in use: `52d50d0e08a6b78b16b5602d574ba444f34c26316bc14ee73aa8fc253fa9505e`
+- `limine-snapper-sync 1.33.3-1`, in use: `3754c4d32b5f4a9657c95686e11a4c08bc21b0bd562462b8113a58e4816378db`
+- `omarchy-mac 0.2.14-5`, in use: `a6c1f1a79042e5276761b3e71a3537d43e6d93c143130e139afbb4de7c688e97`
+
+`linux-aurora 7.3.0.aurora22-1`, checked 2026-12-24, stays held: it includes `t6050-k114s.dtb`, but that tree still
+exposes the QSPI/SPI NOR flash and the `nvram` alias, and its kernel has `CAPTURE_PRIVACY_DEFAULT_MODE=0` and
+`APPLE_SOC_SLEEP=y`.
 
 Not held: Mesa, Hyprland, its titlebars, `omarchy-dev` and `omarchy-settings-dev`. Do not take Mesa from `alarm-aurora`
 testing: its version number sorts above every Edge build, so Edge updates would never arrive again.
@@ -95,6 +100,12 @@ Two hooks in `/etc/pacman.d/hooks/` differ from what `limine-mkinitcpio-hook` sh
 Nothing installs these two; copy them by hand with mode `0644`. Before a new version, save both. Afterwards compare both
 with this repository, and read the new `.pacnew` file for added `Target` lines: copy those over, and keep our `Exec` lines.
 To go back, restore both files together with the old package.
+
+## December 24, 2026 adoption
+
+`limine-snapper-sync 1.33.3-1` and `omarchy-mac 0.2.14-5` were let through. The latter pulled in `opencl-aurora` at Mesa's
+`d3ab9bb2a08-3` ([OpenCL](opencl-rusticl.md)). The old packages are in the rollback kit `edge-holds-20261224`, in
+`~/.local/state/k114s-recovery/`.
 
 ## December 14, 2026 adoption
 
