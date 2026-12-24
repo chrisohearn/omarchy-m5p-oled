@@ -88,7 +88,7 @@ done
 # with its tree, "old" and "oldest" the pairs in $W/old and $W/oldest. CUT=N makes the N-th rename fail, ROT=PATH spoils that file after its rename, FREE=N is
 # the free space at the start, on a partition with 4096-byte clusters like the Mac's.
 cat > "$W/rs.py" <<'PY'
-import contextlib, hashlib, importlib.machinery, importlib.util, io, os, re, shutil, sys, types
+import contextlib, hashlib, importlib.machinery, importlib.util, io, os, re, shutil, subprocess, sys, types
 repo, top, command = sys.argv[1], sys.argv[2], sys.argv[3:]
 spec = importlib.util.spec_from_loader("install", importlib.machinery.SourceFileLoader("install", repo + "/tools/k114s-repair-tool-install"))
 install = importlib.util.module_from_spec(spec); spec.loader.exec_module(install)
@@ -116,10 +116,11 @@ def lay(disk, folder):
 def pair(disk, where):
     return tuple(disk.get(where + name) for name in FILES)
 def used(disk):
-    return sum(4096 if data is None else -(-len(data) // 4096) * 4096 for data in disk.values())
+    return sum(cluster if data is None else -(-len(data) // cluster) * cluster for data in disk.values())
 
 first, old, oldest = load(top + "/esp"), pair(load(top + "/old"), ""), pair(load(top + "/oldest"), "")
-new = (first[LIVE[0]], load(top)["/new.dtb"])
+with open(top + "/new.dtb", "rb") as stream:
+    new = (first[LIVE[0]], stream.read())
 name_of = {new: "new", old: "old", oldest: "oldest", (None, None): "none"}
 for name, (stage2, tree) in (("old", old), ("oldest", oldest), ("new", new))[:2 if os.environ.get("UNLISTED") else 3]:
     at = stage2.index(tree)
@@ -128,11 +129,12 @@ for name, (stage2, tree) in (("old", old), ("oldest", oldest), ("new", new))[:2 
 r.KNOWN_TRAILERS += (("tail", h(new[0][new[0].index(new[1]) + len(new[1]):])),)
 r.manifest = lambda: {"stage2_sha256": {}, "payload": {}, "original_kernel_sha256": "x", "aura_prefix_bytes": 4,
                       "aura_prefix_sha256": "0" * 64, "uboot_trailer_sha256": "0" * 64}
+cluster = 4096
 size = int(os.environ.get("FREE", 176200000)) + used(first)
 def statvfs(folder):
-    taken = sum(4096 * len(folders) + sum(-(-os.path.getsize(path + "/" + name) // 4096) * 4096 for name in files)
+    taken = sum(cluster * len(folders) + sum(-(-os.path.getsize(path + "/" + name) // cluster) * cluster for name in files)
                 for path, folders, files in os.walk(folder))
-    return types.SimpleNamespace(f_bavail=(size - taken) // 4096, f_frsize=4096)
+    return types.SimpleNamespace(f_bavail=(size - taken) // cluster, f_frsize=cluster)
 os.statvfs = statvfs
 
 # While moments is a list, every change to a file first adds the disk as it is: what a power cut at that moment leaves.
@@ -188,58 +190,203 @@ def wrong(disk, moment=""):
     return [text for text, bad in (("the set is not the pair in use", pair(disk, SET) != live), ("left behind: %s" % sorted(left), left),
             ("the spare is %s" % name_of.get(pair(disk, SPARE), "not whole"), pair(disk, SPARE) not in (new, old, oldest))) if bad]
 
+def boundary(disk, *options):
+    """The installer on DISK with exactly the minimum left at its worst moment, and with one cluster less. What is wrong, and the
+    disks that a power cut could leave."""
+    global size
+    size = 1 << 40
+    clean = {path: data for path, data in disk.items() if not path.endswith(".k114s-new")}   # it removes those of a cut run first
+    _, _, cuts, end = run(clean, install.main, "--esp", work, *options)
+    enough = max(map(used, [clean, *cuts, end])) + -(-MINIMUM // cluster) * cluster
+    size, bad = enough, []
+    for more in (["--check"], []):
+        status, said, cuts, end = run(disk, install.main, "--esp", work, *options, *more)
+        if status or size - max(map(used, [end, *cuts])) < min(MINIMUM, size - used(disk)):
+            bad.append("%d-byte clusters, just enough %s: %d, %d free, %s" % (cluster, more, status, size - max(map(used, [end, *cuts])), said[-90:]))
+    size = enough - cluster
+    for more in (["--check"], []) if end != clean else ():
+        status, said, changes, after = run(disk, install.main, "--esp", work, *options, *more)
+        if status != 1 or "nothing written" not in said or changes or after != disk:
+            bad.append("%d-byte clusters, one too few %s: %d, %s" % (cluster, more, status, said[-90:]))
+    size = enough
+    return bad, cuts
+
+def report(count, bad):
+    print("%s, wrong: %d" % (count, len(bad)), *sorted(bad)[:4], sep="\n" if bad else "")
+
+# The commands of a step on docs/macos-repair.md, run in a folder that stands for the repair folder in macOS. With a folder to WATCH, it
+# is kept as it is before every command that can change it, and with every file empty and half-written.
+SHELL = """
+sync() { :; }
+[ -n "$WATCH" ] || return
+moment() { command cp -r "$WATCH" "$SNAPS/$EPOCHREALTIME"; }
+before() { case $1 in *">"*) moment ;; "cd "*|"cmp "*|"echo "*|"["*|"for "*|to=*|saved=*|sha256sum*|sync) ;; *) moment ;; esac; }
+cat() { local half=$(($(stat -c %s "$1") / 2)); moment; head -c $half "$1"; moment; tail -c +$((half + 1)) "$1"; }
+cp() { # FILE... FOLDER as it is, and -R FOLDER... FOLDER file by file
+  [ "$1" = -R ] || { command cp "$@"; return; }
+  local to=${@: -1} from file
+  for from in "${@:2:$#-2}"; do mkdir "$to/${from##*/}"; for file in "$from"/*; do cat "$file" > "$to/${from##*/}/${file##*/}"; done; done
+}
+trap 'before "$BASH_COMMAND"' DEBUG
+"""
+mac, snaps = top + "/mac", top + "/snaps"
+def on_the_page(begin, watch):
+    """(exit status, what it said, the folder WATCH at every moment). WATCH can be ""."""
+    with open(repo + "/docs/macos-repair.md", encoding="utf-8") as page:
+        text = page.read().split(begin)[1].split("```sh\n")[1].split("```")[0]
+    text = "\n".join(line for line in text.split("\n") if not re.search("diskutil|k114s_repair.py|k114s-repair status", line))
+    for old_text, new_text in (("sudo ", ""), ("sh -ec", "bash -ec"), ("shasum -a 256", "sha256sum"), ("/Volumes/EFI", work), ("/boot/efi", work),
+                               ("before-renewal-DATE", next((name for name in os.listdir(mac) if name.startswith("before")), "none"))):
+        text = text.replace(old_text, new_text)
+    shutil.rmtree(snaps, ignore_errors=True); os.mkdir(snaps)
+    with open(top + "/shell", "w") as stream:
+        stream.write(SHELL)
+    done = subprocess.run(["bash", "-c", text], cwd=mac, env={**os.environ, "BASH_ENV": top + "/shell", "WATCH": watch, "SNAPS": snaps},
+                          capture_output=True, text=True)
+    return done.returncode, done.stdout + done.stderr, [load(snaps + "/" + name) for name in sorted(os.listdir(snaps))]
+def save(disk):
+    """Step 2: the copy in the repair folder. Every state of that folder, the finished one last."""
+    lay(disk, work); shutil.rmtree(mac, ignore_errors=True); os.mkdir(mac)
+    status, said, states = on_the_page("2. In macOS, copy the tool", mac)
+    if status or load(work) != disk:
+        print("the copy was not made: %d %s" % (status, said[-200:]))
+    return [*states, load(mac)]
+undone = {}
+def undo(disk, watch=True):
+    """Take a renewal back, with the copy in the repair folder: (exit status, what it said, the disks a power cut could leave, the end)."""
+    inside = lambda some: {path: data for path, data in some.items() if path.startswith(SET)}
+    beside = lambda some: {path: data for path, data in some.items() if not path.startswith(SET)}
+    outside = beside(disk)
+    if (key := (watch, frozenset(inside(disk).items()))) not in undone:
+        lay(disk, work)
+        status, said, states = on_the_page("**Take a renewal back.**", work if watch else "")
+        states.append(load(work))
+        if any(beside(state) != outside for state in states):
+            problems.append("taking a renewal back changes something else")
+        undone[key] = status, said, [dict(state) for state in {frozenset(inside(state).items()) for state in states}], inside(states[-1])
+    status, said, cuts, end = undone[key]
+    return status, said, [{**outside, **cut} for cut in cuts], {**outside, **end}
+half = lambda data: data[:len(data) // 2]
+def whole(disk):
+    return pair(disk, SET) in (new, old, oldest) or pair(disk, SPARE) in (new, old, oldest)
+
 if command[0] == "everywhere":
-    # From the disk as it is, follow every way on: the power goes before any change, the macOS tool rolls back, the set is put back
-    # by hand from its copy (and that is cut short), and each time a renewal is tried again, which can be cut short in turn.
+    # From the disk as it is, follow every way on: the power goes before any change, the macOS tool rolls back, the renewal is taken
+    # back, and each time a renewal is tried again. All of that can be cut short in turn.
     todo, seen, allowed, bad = [first], {}, [], {}
+    save(first)
     while todo:
         disk = todo.pop()
         if (key := frozenset(disk.items())) in seen:
             continue
         seen[key], after = rollback(disk)
         status, said, cuts, end = renew(disk)
+        back, answer, back_cuts, back_end = undo(disk)
         allowed += [(frozenset(cut.items()), (seen[key], name_of.get(tuple(disk[path] for path in LIVE)))) for cut in cuts]
         for text in ([] if seen[key] in name_of.values() else ["rollback stage2 restores " + seen[key][:60]]) + \
-                (wrong(end) if status == 0 else ["a renewal ends with %s" % said.strip()[-90:]]):
+                (wrong(end) if status == 0 else ["a renewal ends with %s" % said.strip()[-90:]]) + \
+                ([] if (back, pair(back_end, SET), pair(back_end, SPARE)) == (0, old, old) else ["taken back, not both folders hold the old set"]):
             bad[text] = bad.get(text, 0) + 1
-        todo += [after, end, *cuts]
-        if pair(end, SPARE) in (new, old, oldest):
-            boot, tree = pair(end, SPARE)
-            by_hand = [{SET + FILES[1]: tree}, {SET + FILES[1]: tree, SET + FILES[0]: b""}, {SET + FILES[1]: tree, SET + FILES[0]: boot}]
-            todo += [{**end, **change} for change in by_hand]
+        todo += [after, end, *cuts, back_end, *back_cuts]
     if any(seen[cut] not in names for cut, names in allowed):
         problems.append("a power cut leaves neither the set that was there nor the one in use")
     for text, count in sorted(bad.items()):
         print("%d of %d disks: %s" % (count, len(seen), text))
-    print("more than 25 disks: %s%s" % (len(seen) > 25, "".join("; " + p for p in sorted(set(problems)))))
+    print("more than 100 disks: %s%s" % (len(seen) > 100, "".join("; " + p for p in sorted(set(problems)))))
+elif command[0] == "damaged":
+    # Spares no renewal leaves, beside every kind of set: another set, half a file, one file, an empty folder, nothing. Taking the renewal
+    # back must end with both folders right, and while the set in use is whole a power cut must leave a whole one.
+    kinds = {"new": new, "old": old, "oldest": oldest, "mixed": (new[0], old[1]), "the other mix": (old[0], new[1]), "half a Stage 2": (half(old[0]), old[1]),
+             "half a tree": (old[0], half(old[1])), "empty files": (b"", b""), "no tree": (old[0], None), "no Stage 2": (None, old[1]),
+             "an empty folder": (None, None), "no folder": None}
+    def put(where, kind):
+        return {} if kind is None else {where: None, **{where + name: data for name, data in zip(FILES, kind) if data is not None}}
+    save(first)
+    rest, bad, count = {path: data for path, data in first.items() if not path.startswith(SET)}, set(), 0
+    for set_name, in_set in kinds.items():
+        for spare_name, in_spare in kinds.items():
+            start, count = {**rest, **put(SET, in_set), **put(SPARE, in_spare)}, count + 1
+            status, said, cuts, end = undo(start)
+            for cut in [*cuts, end]:
+                again = undo(cut, watch=False)
+                if (again[0], pair(again[3], SET), pair(again[3], SPARE)) != (0, old, old):
+                    bad.add("%s, spare %s: a second try leaves %s and %s" % (set_name, spare_name, *[name_of.get(pair(again[3], where), "no whole set") for where in (SET, SPARE)]))
+                if not whole(cut) and (pair(start, SET) in (new, old, oldest) or pair(start, SPARE) == old):
+                    bad.add("%s, spare %s: cut short, it leaves no whole set" % (set_name, spare_name))
+            if status or (pair(end, SET), pair(end, SPARE)) != (old, old):
+                bad.add("%s, spare %s: ends %d with %s and %s" % (set_name, spare_name, status, *[name_of.get(pair(end, where), "no whole set") for where in (SET, SPARE)]))
+            status, said, _, end = renew(start)
+            if status or wrong(end):
+                bad.add("%s, spare %s: a renewal ends with %s %s" % (set_name, spare_name, said[-90:], wrong(end)))
+    report("%d disks" % count, bad | set(problems))
+elif command[0] == "copies":
+    # A copy that was cut short or damaged later: either it brings back the whole old set, or nothing is written.
+    copies, bad, used_copies = save(first), set(), 0
+    finished, start = copies[-1], {**first, **{SET + name: data for name, data in zip(FILES, new)}}
+    for path, data in finished.items():
+        if data:
+            copies += [{**finished, path: half(data)}, {**finished, path: data[:-1] + b"?"}, {other: finished[other] for other in finished if other != path}]
+    for number, copy in enumerate(copies):
+        undone.clear(); lay(copy, mac)
+        status, said, cuts, end = undo(start)
+        used_copies += status == 0
+        if (pair(end, SET), pair(end, SPARE)) != (old, old) if status == 0 else any(cut != start for cut in [*cuts, end]):
+            bad.add("copy %d: ends %d and leaves %s and %s" % (number, status, *[name_of.get(pair(end, where), "no whole set") for where in (SET, SPARE)]))
+    if not 0 < used_copies < len(copies) - 10:
+        bad.add("%d of %d copies were accepted" % (used_copies, len(copies)))
+    undone.clear(); lay(finished, mac)
+    status, said, cuts, end = undo({"/other": None})   # nothing is mounted there
+    if status == 0 or any(cut != {"/other": None} for cut in [*cuts, end]):
+        bad.add("without the partition it still writes: %d" % status)
+    report("more than 20 copies: %s" % (len(copies) > 20), bad | set(problems))
 elif command[0] == "space":
-    # How low the free space gets, measured. With exactly the minimum left at that moment the renewal must run, with one cluster
-    # less it must not start. Then the power goes at every moment, and rollback and a second run must still have their room.
+    # How low the free space gets, measured, for three sizes of cluster. Then the power goes at every moment, and rollback and a
+    # second run must still have their room.
+    bad = []
+    for cluster in (512, 32768, 4096):
+        wrong_here, cuts = boundary(first, "--configured")
+        bad += wrong_here
     lowest = lambda disks: size - max(map(used, disks))
-    status, said, cuts, end = renew(first)
-    need = size - used(first) - lowest([*cuts, end])
-    print("needs less than 11 MB: %s" % (need < 11e6))
-    size = used(first) + MINIMUM // 4096 * 4096 + 4096 + need
-    runs = [renew(first, "--check")[0], renew(first)[0]]
-    size -= 4096
-    for options in (["--check"], []):
-        status, said, changes, end = renew(first, *options)
-        runs.append("%d %s" % (status, "nothing written" in said and not changes and end == first))
-    print("enough:", *runs[:2], "- one cluster too few:", *runs[2:])
-    size += 4096
-    bad = set()
-    for cut, disk in enumerate(cuts):
+    for number, disk in enumerate(cuts):
         restored, after = rollback(disk)
         if restored not in ("old", "new"):
-            bad.add("cut %d: rollback stage2 restores %s" % (cut, restored))
+            bad.append("cut %d: rollback stage2 restores %s" % (number, restored))
         larger = max(0, used(after) - used(disk))   # the older Stage 2 is the larger one: that space the rollback took, not the renewal
         for what, disk, more in (("a second run", disk, 0), ("a second run after the rollback", after, larger)):
             size += more
             preview, (status, said, changes, end) = renew(disk, "--check")[0], renew(disk)
             if (preview, status, wrong(end)) != (0, 0, []) or lowest([disk, *changes, end]) < MINIMUM:
-                bad.add("cut %d: %s: %s %s %s, lowest %d: %s" % (cut, what, preview, status, wrong(end), lowest([disk, *changes, end]), said.strip()[-90:]))
+                bad.append("cut %d: %s: %s %s %s, lowest %d: %s" % (number, what, preview, status, wrong(end), lowest([disk, *changes, end]), said.strip()[-90:]))
             size -= more
-    print("more than 12 cuts: %s, that end badly: %d" % (len(cuts) > 12, len(bad)), *sorted(bad)[:3], sep="\n" if bad else "")
+    report("more than 12 cuts: %s" % (len(cuts) > 12), bad)
+elif command[0] == "tool-space":
+    # The same for the run that only puts the tool there: with no tool yet, with an older one of the same size, with one before that too,
+    # and without the folder; and again from every disk that a power cut leaves. The tool and its list are always whole, and the
+    # tool that was there is kept.
+    TOOL, LIST = "/" + install.TOOL_DST, "/" + r.KNOWN_JSON
+    with open(repo + "/macos/tools/k114s_repair.py", "rb") as stream:
+        now = stream.read()
+    before, earlier = now[:-1] + b"#", now[:5000]
+    options = ("--loader", os.environ["LOADER"])
+    starts = [first, {**first, TOOL: before}, {**first, TOOL: before, TOOL + ".prev": earlier, LIST: b"{}"}, {**first, TOOL: before, TOOL + ".prev": before},
+              {path: data for path, data in first.items() if path != os.path.dirname(TOOL)}]
+    bad, count = [], 0
+    for start in starts:
+        for cluster in (512, 32768, 4096):
+            wrong_here, cuts = boundary(start, *options)
+            bad += wrong_here
+        _, _, _, end = run(start, install.main, "--esp", work, *options)
+        if end.get(TOOL) != now or not end.get(LIST) or end.get(TOOL + ".prev") != start.get(TOOL):
+            bad.append("the run does not end with the tool, its list and the tool before it")
+        for cut in cuts:
+            count += 1
+            if cut.get(TOOL) not in (start.get(TOOL), now) or cut.get(LIST) not in (start.get(LIST), end.get(LIST)):
+                bad.append("a power cut leaves half a tool or half a list")
+            bad += boundary(cut, *options)[0]
+            status, said, _, after = run(cut, install.main, "--esp", work, *options)
+            if status or after != end:
+                bad.append("a second run after a cut ends %d: %s" % (status, sorted(path for path in {*after, *end} if after.get(path) != end.get(path))))
+    report("more than 50 cuts: %s" % (count > 50), set(bad))
 elif command[0] == "rollback":
     print(rollback(first)[0])
 elif command[0] == "pair":
@@ -297,7 +444,21 @@ out=$(RS --loader "$L" --check); has "--check says so too" "$out" "rescue set:  
 rm -r "$S"; RS --loader "$L" > /dev/null; ok "a normal run does not create a rescue set" "$(test -e "$S"; echo $?)" 1
 mkset no-tool; before=$(sum "$E"); out=$(RS --configured)
 ok "--configured refuses before the tool copy on the ESP is this one" "$? $(grep -c 'without --configured first.*nothing written' <<< "$out") $(sum "$E")" "1 1 $before"
-out=$(FREE=95100000 RS --loader "$L"); ok "a normal run keeps 95 MB free too" "$? $(grep -c 'free.*nothing written' <<< "$out") $(sum "$E")" "1 1 $before"
+out=$(FREE=95050000 RS --loader "$L"); ok "a normal run keeps 95 MB free too" "$? $(grep -c 'free.*nothing written' <<< "$out") $(sum "$E")" "1 1 $before"
+printf '# older\n' > "$E/k114s-repair/promotion/k114s_repair.py"; rm "$E/k114s-repair/known-loaders.json"; cp -r "$E" "$W/older-tool"
+for case in "CUT=1" "CUT=2" "CUT=3" "ROT=k114s-repair/promotion/k114s_repair.py"; do
+  mkset older-tool; out=$(export "$case"; RS --loader "$L"); rc=$?
+  ok "a normal run with a write error ($case) says so and leaves nothing half-written" "$rc $(grep -c 'stopped (.*Run this again' <<< "$out") $(left)" "1 1 0"
+  RS --loader "$L" > /dev/null; ok "and running it again finishes" "$? $(cmp "$E/k114s-repair/promotion/k114s_repair.py" "$R/macos/tools/k114s_repair.py" 2>&1)" "0 "
+done
+# The tool is 22 clusters large, and for a moment there are two more of it. 95,178,752 bytes would leave 94,998,528.
+mkset no-tool; { head -c -1 "$R/macos/tools/k114s_repair.py"; echo '#'; } | head -c "$(stat -c %s "$R/macos/tools/k114s_repair.py")" > "$E/k114s-repair/promotion/k114s_repair.py"; before=$(sum "$E")
+clusters=$(( (2 * (($(stat -c %s "$R/macos/tools/k114s_repair.py") + 4095) / 4096) + 23194) * 4096 ))
+for option in --check ""; do
+  out=$(FREE=$((clusters - 4096)) RS --loader "$L" $option)
+  ok "a normal run counts whole clusters (${option:-no --check})" "$? $(grep -c 'free.*nothing written' <<< "$out") $(sum "$E")" "1 1 $before"
+done
+out=$(FREE=$clusters RS --loader "$L"); ok "and with one cluster more it runs" "$?" 0
 mkset; before=$(sum "$E"); out=$(RS --configured --check)
 ok "--configured --check names the set and writes nothing" "$? $(grep -c 'new-set.*will be written' <<< "$out") $(sum "$E")" "0 1 $before"
 has "and says which set it keeps a copy of" "$out" "spare set:    old-set  (will be written to k114s-repair/configured.prev/ first)"
@@ -321,13 +482,15 @@ done
 has "the next run says that it uses the copy" "$(RS --loader "$L" --check)" "rescue set:   old-set, the PREVIOUS set, .*PROBLEM: k114s-repair/configured/ holds .* a pair this tool does not list"
 out=$(RS --configured); ok "and running it again finishes, and the copy of the old set is still there" "$? $(RS pair configured) $(RS pair configured.prev) $(left)" "0 new old 0"
 
-# However often it is cut short, rolled back or undone by hand: a whole pair to restore, and a renewal that says it worked leaves
-# two whole pairs. It starts from an old set alone, and from one with a spare from an earlier renewal.
+# However often it is cut short, rolled back or taken back: a whole pair to restore, and a renewal that says it worked leaves two whole
+# pairs. It starts from an old set alone, and from one with a spare from an earlier renewal.
 part() { # part NAME COMMAND: run it beside the others, on a copy
-  mkdir "$W/$1"; cp -r "$E" "$W/old" "$W/oldest" "$W/new.dtb" "$W/$1/"; python3 -B -I "$W/rs.py" "$R" "$W/$1" "$2" > "$W/$1/out" 2>&1 &
+  mkdir "$W/$1"; cp -r "$E" "$W/old" "$W/oldest" "$W/new.dtb" "$W/$1/"; LOADER=${LOADER:-$L} python3 -B -I "$W/rs.py" "$R" "$W/$1" "$2" > "$W/$1/out" 2>&1 &
 }
 mkset; part alone everywhere
-cp -r "$W/oldest" "$S.prev"; part spare everywhere
+part damaged damaged
+cp -r "$W/oldest" "$S.prev"; part spare everywhere; part copies copies
+mkset no-tool; cp "$L" "$W/small.bin"; LOADER=$W/small.bin part tool tool-space
 
 # The same with the real sizes (docs/k114s-boot.md): the free space never goes below the space guard's 95 MB.
 build 400969 4079616 254801 4161536 255700 3850240 250918
@@ -336,16 +499,17 @@ RS --loader "$L" > /dev/null; cp -r "$E" "$W/real"; before=$(sum "$E")
 for option in --check ""; do
   mkset real; out=$(FREE=12288000 RS --configured $option); ok "with 12 MB free nothing is written (${option:-no --check})" "$? $(grep -c 'free.*nothing written' <<< "$out") $(sum "$E")" "1 1 $before"
 done
-good="needs less than 11 MB: True
-enough: 0 0 - one cluster too few: 1 True 1 True
-more than 12 cuts: True, that end badly: 0"
+good="more than 12 cuts: True, wrong: 0"
 mkset real; part real-alone space
 cp -r "$W/oldest" "$S.prev"; part real-spare space
 wait
-all="more than 25 disks: True"
-ok "power cuts, rollbacks and undo in any order: always a whole set, and in the end a whole spare" "$(cat "$W/alone/out")" "$all"
+all="more than 100 disks: True"
+ok "power cuts, rollbacks and taking it back in any order: always a whole set, and in the end a whole spare" "$(cat "$W/alone/out")" "$all"
 ok "the same with an older set as spare" "$(cat "$W/spare/out")" "$all"
+ok "taking a renewal back with a stale, half-written or missing spare" "$(cat "$W/damaged/out")" "144 disks, wrong: 0"
+ok "a copy in macOS that is damaged or not finished is never used" "$(cat "$W/copies/out")" "more than 20 copies: True, wrong: 0"
 ok "the space a renewal needs, and a rollback and a second run after every cut" "$(cat "$W/real-alone/out")" "$good"
 ok "the same with an older set as spare" "$(cat "$W/real-spare/out")" "$good"
+ok "the space a normal run needs, and a second run after every cut" "$(cat "$W/tool/out")" "more than 50 cuts: True, wrong: 0"
 
 echo "macOS tool ESP copy and Stage 2 list tests: $pass passed, $fail failed"; [ "$fail" = 0 ]

@@ -160,8 +160,7 @@ yourself with the last two rows of the [table](#stage-2). If both match, the rol
     shasum -a 256 /Volumes/EFI/m1n1/boot-ctxr.bin /Volumes/EFI/k114s-repair/k114s.dtb
     sudo diskutil unmount <EFI volume>
 
-Without the tool, mount the partition, copy `configured/boot-ctxr.bin` over `m1n1/boot-ctxr.bin` and `configured/k114s.dtb` over
-`k114s-repair/k114s.dtb`, and compare each in the same way.
+Without the tool: [the same by hand](macos-repair.md#without-the-tool).
 
 <a id="back-to-todays-stage-2"></a>**Back to today's Stage 2.** Until this is done, change no kernel or loader package in Linux:
 the hook would join today's loader with the older tree, a pair nobody has tried. In Linux, copy

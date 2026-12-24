@@ -40,22 +40,25 @@ loader and tree that needs, and the boot page says how.
 ## Without the tool
 
 Find the EFI partition of about 524 MB with `diskutil list internal`. These lines do by hand what `rollback stage2` does; they
-have not been tried on the Mac:
+have not been tried on the Mac. First look, which changes nothing:
 
 ```sh
 sudo diskutil mount <EFI volume>
 cd /Volumes/EFI
-shasum -a 256 k114s-repair/configured/*        # compare with the table in k114s-boot.md
+shasum -a 256 k114s-repair/configured/*
+```
+
+Go on only if both hashes are one pair from the [table](k114s-boot.md#stage-2). If they are not, a renewal was cut short: look at
+`k114s-repair/configured.prev/` in the same way, then at `before-renewal-DATE/configured/` in the repair folder, and use the first
+folder with a whole pair in both `cp` lines:
+
+```sh
 sudo sed -i '' 1s/armed/spent/ aura-try        # cancels an armed trial
 sudo cp k114s-repair/configured/k114s.dtb k114s-repair/k114s.dtb
 sudo cp k114s-repair/configured/boot-ctxr.bin m1n1/boot-ctxr.bin
 shasum -a 256 k114s-repair/k114s.dtb m1n1/boot-ctxr.bin        # the same two hashes
 cd / && sudo diskutil unmount <EFI volume>
 ```
-
-If the first two hashes are not a pair from that table, a renewal was cut short: use the two files in
-`k114s-repair/configured.prev/` instead, or those in your `before-renewal-DATE/` copy in the repair folder. Always take both files from
-the same folder.
 
 ## What it needs
 
@@ -64,7 +67,7 @@ the same folder.
 | repair folder in macOS | `k114s-repair`, `manifest.json`, and in `tools/` both `k114s_repair.py` and `k114s_esp_tool.py` | every command |
 | | `promotion/` | `restore-repair` and `stage2 r3-gpu` |
 | | `payload/` | the other `stage2` names |
-| | `before-renewal-DATE/` | nothing in the tool. Your own copy of the rescue folders, for when both on the partition are damaged |
+| | `before-renewal-DATE/` | nothing in the tool. Your own copy of the rescue folders, to [take a renewal back](#take-back) |
 | EFI partition | `k114s-repair/configured/` | `rollback stage2`. Without this folder it restores the Stage 2 from before November's repair |
 | | `k114s-repair/configured.prev/` | the spare: the set before that one, for `rollback stage2` while `configured/` is not whole. There since the first renewal |
 | | the rest of `k114s-repair/` | `restore-repair` |
@@ -81,17 +84,25 @@ Nothing updates the tool in macOS by itself. After a change to it, or a new Stag
    without `--check`. It puts the tool on the EFI partition, and lists the loader and U-Boot of today's Stage 2 beside it in
    `k114s-repair/known-loaders.json`.
 2. In macOS, copy the tool into the repair folder, and the rescue folders beside it (`configured`, and `configured.prev` if it is
-   there). Each pair of hashes must show up twice, the same in both places. Then run `status`:
+   there), with a list of their hashes. Then run `status`:
 
    ```sh
    sudo diskutil mount <EFI volume>
    sudo cp /Volumes/EFI/k114s-repair/promotion/k114s_repair.py tools/k114s_repair.py
-   saved=before-renewal-$(date +%Y%m%d)
-   sudo mkdir $saved && sudo cp -R /Volumes/EFI/k114s-repair/configured* $saved/
-   shasum -a 256 /Volumes/EFI/k114s-repair/configured*/* $saved/*/*
+   sudo sh -ec 'saved="$PWD/before-renewal-$(date +%Y%m%d)"
+   mkdir "$saved"
+   cd /Volumes/EFI/k114s-repair
+   shasum -a 256 configured*/* > "$saved/SHA256SUMS"
+   cp -R configured* "$saved/"
+   cd "$saved"
+   shasum -a 256 -c SHA256SUMS'
    sudo diskutil unmount <EFI volume>
    sudo ./k114s-repair status
    ```
+
+   Every file must say `OK`, and the `rescue set` line must name a set, without a `PROBLEM`; if not, go no further. Write that name
+   down: it is the set your copy can bring back. If the copying was cut short, delete that `before-renewal` folder and run the block
+   again, but never after step 3.
 
 3. Only then renew the rescue set, in Linux: `sudo python3 -B -I tools/k114s-repair-tool-install --configured --check`, then
    the same without `--check`. It first puts a whole copy of the old set in `k114s-repair/configured.prev/`, and then copies the
@@ -106,19 +117,37 @@ Nothing updates the tool in macOS by itself. After a change to it, or a new Stag
 Steps 1 and 3 write nothing when less than [95 MB](esp-space.md#the-limits) would stay free. The rescue tool in macOS needs only
 about 5 MB of that for a rollback.
 
-**Take a renewal back.** Keep the new tool in macOS until this is finished and checked: it is the only one that can use the spare
-while the set itself is half-written. In Linux:
+<a id="take-back"></a>**Take a renewal back.** This brings back the set of step 2 from your copy in macOS. Keep the new tool there until it is finished
+and checked: an older one cannot use the spare while the set itself is half-written.
 
-```sh
-sudo sh -ec 'cd /boot/efi/k114s-repair
-cp configured.prev/k114s.dtb configured.prev/boot-ctxr.bin configured/
-sync
-sha256sum configured/* configured.prev/*'
-```
+1. If the renewal was cut short, finish it first, with step 3 above. `sudo ./k114s-repair status` in macOS must name a set on its
+   `rescue set` line, without a `PROBLEM`. Never copy one folder over the other by hand: a half-written spare over a whole set
+   leaves neither.
+2. In the repair folder, with the date of the copy from just before that renewal in the second line:
 
-Both folders must show the same two hashes, a pair from the [table](k114s-boot.md#stage-2), and `sudo ./k114s-repair status` in
-macOS must name that set. Only then may an older tool go back. If `configured.prev/` is not right either, copy both files from
-`before-renewal-DATE/`.
+   ```sh
+   sudo diskutil mount <EFI volume>
+   sudo sh -ec 'cd before-renewal-DATE
+   shasum -a 256 -c SHA256SUMS
+   for folder in configured.prev configured; do
+     to=/Volumes/EFI/k114s-repair/$folder
+     [ -d $to ] || mkdir $to
+     for file in k114s.dtb boot-ctxr.bin; do
+       cmp -s configured/$file $to/$file || { echo "replacing $folder/$file"; cat configured/$file > $to/$file; sync; }
+     done
+     cmp configured/k114s.dtb $to/k114s.dtb
+     cmp configured/boot-ctxr.bin $to/boot-ctxr.bin
+     echo "$folder is right"
+   done'
+   sudo diskutil unmount <EFI volume>
+   ```
+
+   If your copy is not what was saved, this stops before it writes anything; then leave the partition as it is, and keep the new
+   tool. Otherwise it compares both files of the spare with the copy, and replaces what is missing, half-written or from another set.
+   Only when the spare is right does it touch the set itself.
+3. Run the same block once more, also if it was cut short. It reads everything from the disk again, so now it must say
+   `configured.prev is right` and `configured is right`, and nothing about `replacing`.
+4. `sudo ./k114s-repair status` must name the set you wrote down, without a `PROBLEM`. Only then may an older tool go back.
 
 The tool knows a Stage 2 by the exact sha256 of its loader and of its U-Boot. A new Stage 2 therefore needs a line in
 `CONFIGURED_SETS`, and a new loader or U-Boot also one in `KNOWN_LOADERS` or `KNOWN_TRAILERS`, all in
