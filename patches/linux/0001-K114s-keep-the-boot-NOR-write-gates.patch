@@ -1,6 +1,6 @@
-From 98f621073b6d741520fac36c9422180f4a1def58 Mon Sep 17 00:00:00 2001
+From d58cf3cbd6b4913d02d6d6278a5334cc77e7a11d Mon Sep 17 00:00:00 2001
 From: k114s-integration <integration@localhost>
-Date: Tue, 8 Dec 2026 20:02:36 -0700
+Date: Thu, 24 Dec 2026 16:47:30 -0600
 Subject: [PATCH] K114s: keep the boot NOR write gates
 
 Drop the shared SPI NOR flash@0 node, nvram partition and nvram alias from t6050-k114s.dts, keep &qspi disabled, and remove GD25UF64E from the QSPI write policy allowlist so the K114s NOR remains closed even when Stage 2 describes an NVRAM partition. spi-apple-qspi retains static bool read_only = true.
@@ -12,12 +12,12 @@ Drop the shared SPI NOR flash@0 node, nvram partition and nvram alias from t6050
  4 files changed, 37 insertions(+), 49 deletions(-)
 
 diff --git a/arch/arm64/boot/dts/apple/t6050-k114s.dts b/arch/arm64/boot/dts/apple/t6050-k114s.dts
-index ad3bdfe6c7d8b..8910cc81c8806 100644
+index 2ad6f7ec7ef1d..fd7be06bcae7f 100644
 --- a/arch/arm64/boot/dts/apple/t6050-k114s.dts
 +++ b/arch/arm64/boot/dts/apple/t6050-k114s.dts
-@@ -171,3 +171,19 @@ &sgx {
- &aop_spmi0 {
- 	status = "okay";
+@@ -243,3 +243,19 @@ &port00 {
+ &port01 {
+ 	supports-clkreq;
  };
 +
 +/*
@@ -129,10 +129,10 @@ index 3b7644787f92b..a116991dda0f2 100644
  	 * J873g (Mac mini, M6): 1 MiB die (wraps at 0x100000, ADT spinor
  	 * ranges 0x100000), no BP bits (SR1 0x00, SR2 0x02, SR3 0x20),
 diff --git a/tools/asahi/qspi-nvram-tests.py b/tools/asahi/qspi-nvram-tests.py
-index fcdabb66d1bba..a2dff865e4143 100644
+index cf0fa605a6b6f..9d1d735f70400 100644
 --- a/tools/asahi/qspi-nvram-tests.py
 +++ b/tools/asahi/qspi-nvram-tests.py
-@@ -194,17 +194,17 @@ static void arm(void){runtime_ready=true;assert(!apple_qspi_set_read_only("N",&p
+@@ -199,17 +199,17 @@ static void arm(void){runtime_ready=true;assert(!apple_qspi_set_read_only("N",&p
  static bool sent(unsigned int o){for(unsigned int i=0;i<wire_count;i++)if(wire[i]==o)return true;return false;}
  static void denied(struct spi_mem_op o){wire_count=0;assert(apple_qspi_exec_op(&mem,&o)<0);assert(!wire_count);}
  int main(void){
@@ -156,7 +156,7 @@ index fcdabb66d1bba..a2dff865e4143 100644
   u8 data[256];memset(data,0x55,sizeof(data));reset();
   struct spi_mem_op wren=SPI_MEM_OP(SPI_MEM_OP_CMD(0x06,1),SPI_MEM_OP_NO_ADDR,SPI_MEM_OP_NO_DUMMY,SPI_MEM_OP_NO_DATA);
   /* T8140 (J700) shares the verified policy at its DT nvram window; its data
-@@ -336,25 +336,6 @@ int main(void){
+@@ -350,25 +350,6 @@ int main(void){
   reset();memcpy(jedec,gd25uf16e,3);jedec[1]=0x60;window(0x24000,0x1f4000);arm();
   wire_count=0;o=program(0x24000,1,data);assert(apple_qspi_exec_op(&mem,&o)==-ENODEV&&!sent(0x06));
   puts("PASS GD25UF16E J700 part: GigaDevice SR1/SR2/SR3 checks; WIP, WEL, BP3, BP4, CMP, SUS1, SUS2 and other IDs refused");
@@ -182,7 +182,7 @@ index fcdabb66d1bba..a2dff865e4143 100644
   /* J873g W25Q80 part: 1 MiB die (wraps at 0x100000), factory SFDP 0x00ffffff (2 MiB), 13-bank window. */
   const u8 w25q80[3]={0xef,0x65,0x14};
   reset();q.qualified=0;memcpy(jedec,w25q80,3);sfdp_set(0x00ffffff);window(0x24000,0xf4000);
-@@ -567,8 +548,6 @@ def main():
+@@ -583,8 +564,6 @@ def main():
              ('gd-cmp', '!(sr2 & 0xc4)', '!(sr2 & 0x84)'),
              ('j700-gd-id', 'APPLE_QSPI_JEDEC_GD25UF16E\t{ 0xc8, 0x83, 0x15 }',
               'APPLE_QSPI_JEDEC_GD25UF16E\t{ 0xc8, 0x83, 0x16 }'),
@@ -191,3 +191,6 @@ index fcdabb66d1bba..a2dff865e4143 100644
              ('j873g-w25q80-id', 'APPLE_QSPI_JEDEC_W25Q80\t\t{ 0xef, 0x65, 0x14 }',
               'APPLE_QSPI_JEDEC_W25Q80\t\t{ 0xef, 0x65, 0x13 }'),
              ('j873g-w25q80-size', '{ APPLE_QSPI_JEDEC_W25Q80, 0x100000, 0, 0x200000 }',
+-- 
+2.98.0
+

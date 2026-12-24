@@ -51,7 +51,7 @@ Way back: the newest rollback sets on the Mac are `owner-session-r3s-spk` (kerne
   running tree does not have: r3k could not be tried until Stage 2 carried `apple,machine-kind`.
 - **Keep the boot flash closed.** Our one patch stops Linux from writing the chip
   that holds the boot settings (SPI NOR and NVRAM). Every kernel must carry it, and
-  `git patch-id --stable` must keep saying `f82b823f9bc3…` after a rebase. Never write that flash.
+  `git patch-id --stable` must keep saying `46760aa3fae0…` after a rebase. Never write that flash.
 - **The graphics driver is built in as `CONFIG_DRM_ASAHI=y`.** It calls itself `aurora` when running, but it is not
   the separate `DRM_AURORA` driver. Upstream fixes to `drm/aurora` do not reach these kernels.
 - **`make olddefconfig` can pick a bad default without a word.** It once set `CAPTURE_PRIVACY_DEFAULT_MODE=0`; the

@@ -49,7 +49,7 @@ the write list without this Mac's chip, and the driver read-only; `python3 $src/
 [k114s.config](../patches/linux/config/k114s.config), which also gives the reasons.
 
 **3. Build and try it in an emulator.** About ten minutes. The first command must print
-`7.3.0-17.v272-34-k114s-r3v-spk-ARCH`, the name the Mac will show in `uname -r`.
+`7.4.0-17.v272-34-k114s-r3v-spk-ARCH`, the name the Mac will show in `uname -r`.
 
     kmake -s O=$out kernelrelease
     K114S_LABEL=K114S-R3V kmake O=$out -j16 Image modules dtbs > $B/logs/$name.log 2>&1
@@ -58,8 +58,8 @@ the write list without this Mac's chip, and the driver read-only; `python3 $src/
 The last command must say `PASS`. It shows that the kernel starts and runs programs, nothing about the Mac's own hardware.
 
 **4. Package.** Add the kernel to [PKGBUILD](../packaging/linux-k114s/PKGBUILD) and
-[check-package.sh](../packaging/linux-k114s/check-package.sh) the way `r3s.spk` is there: name, number, `$base`, and the
-source tree that `git -C $src rev-parse 'HEAD^{tree}'` prints. Then make one package for each of the two slots:
+[check-package.sh](../packaging/linux-k114s/check-package.sh) the way `r3v.spk` is there: name, number, Linux version
+(`_base`), `$base`, and the source tree that `git -C $src rev-parse 'HEAD^{tree}'` prints. Then make one package for each of the two slots:
 
     cd "$repo"/packaging/linux-k114s
     for slot in $name $name-main; do
@@ -72,8 +72,8 @@ indicators there, deep sleep off. Such a stop is a finding. Do not work around i
 
 **5. Check the package** against each installed kernel that will stay installed beside it:
 
-    ./check-package.sh $B/out/$name/linux-k114s-7.3.0.$name-1-aarch64.pkg.tar.zst linux-aurora
-    ./check-package.sh $B/out/$name/linux-k114s-7.3.0.$name-1-aarch64.pkg.tar.zst linux-k114s-r3b
+    ./check-package.sh $B/out/$name/linux-k114s-7.4.0.$name-1-aarch64.pkg.tar.xz linux-aurora
+    ./check-package.sh $B/out/$name/linux-k114s-7.4.0.$name-1-aarch64.pkg.tar.xz linux-k114s-r3b
 
 Both must end with `all passed`.
 
