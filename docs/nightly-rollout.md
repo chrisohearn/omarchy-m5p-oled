@@ -44,8 +44,9 @@ needs: the new files, their hashes, the scripts that install and check them, and
 - Restart only through the kit's gate script. It refuses while a `cew-*` user unit is active, checks again just before
   the restart, and keeps the way back. Start a delayed restart with `systemd-run --on-active=...`; a background shell
   can die with its session.
-- Start at 09:00 UTC, 02:00 at the Mac. Restart only while the session is idle (`loginctl` shows `IdleHint=yes`) or the
-  lid is closed. If the owner is working, build and prepare, and leave the restarts for another night.
+- Start at 09:00 UTC (02:00 B.C. time); adjust the task's local clock if the Mac's time zone is not B.C. time.
+  Restart only while the session is idle (`loginctl` shows `IdleHint=yes`) or the lid is closed. If the owner is working,
+  build and prepare, and leave the restarts for another night.
 
 **Privacy**
 - Never print the disk-unlock details (`cmdline:` in `limine.conf`), MAC addresses or serial numbers. Read the Bluetooth
