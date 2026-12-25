@@ -83,7 +83,7 @@ LOCAL_STAGE2 = {"9825a10317866865b49d26bc1df2d0d04a818d385ca62c1a3ce81d96f3d6b8f
                 "c30439d97fb2acc1ea1617d14ff45df2a21bd8db60f0bcd4bea92cf9a75af8eb": "stage-b-b21-20261215 (Aura b21 + Stage-B tree 4a481d02, proven 2026-12-15)",
                 "f7058caf211aa29949a3b2d40d24e73b96f6131648e8a0a1d8dbcce162456b0a": "aura-b21-r69 trial (signed aura 1.0.0b21.r69.g8785b07e-1 loader 0c4704ad, not in this bundle)",
                 "8c26139f1d9e85ab38e2dadf04fcf1a0f698b38e3cc62d804683d11c2259b4cd": "stage-b-b21.3-20261218 (signed Aura 1.0.0b21.3-1 loader 1529967e + r3r DTB aa4590f3)",
-                "95dab5ac263f1dc4e796a04bcd65b84e484a67d47d1043b93dbcba532139ea09": "aura-b23.3 trial (loader 2dcf7e23 + r3r DTB, not yet passed an attended trial)"}
+                "95dab5ac263f1dc4e796a04bcd65b84e484a67d47d1043b93dbcba532139ea09": "stage-b-b23.3-20261224 (Aura b23.3 loader 2dcf7e23 + r3r DTB aa4590f3, trials passed 2026-12-24)"}
 # A Stage 2 is  <loader> <device tree> <gzip U-Boot>  and the tree starts where the loader ends, so each loader has its
 # own prefix length. A Stage 2 is known when its prefix is a loader below (or the manifest's, "installed") and its tail is a
 # U-Boot below (or the manifest's): both are exact sha256 matches, so a loader or tail that is not listed is never guessed.
@@ -103,7 +103,7 @@ KNOWN_LOADERS = (
     ("aura-b21-r69", 4161536, "0c4704ad118d95fc1cc2108ccaa90d7e27688611ea9e7d154c3e75bdf840e511"),
     # signed Omarchy aura 1.0.0b21.3-1 (1.0.0b21-gb31fa7f6) loader
     ("aura-b21.3", 4079616, "1529967e6bfac605af0b3019b510806557f5e8c2631a119b19a744adc9b6fe15"),
-    # aura b23.3 candidate loader, known so its trial Stage 2 is recognised; not a configured set until it passes
+    # aura 1.0.0b23.3 loader (upstream v1.0.0b23.3)
     ("aura-b23.3", 4177920, "2dcf7e23603b191df1cae6751ca274ac4116d008682b5d3b49229549e8041815"),
 )
 # (name, sha256 of the gzip U-Boot tail after the device trees)
@@ -128,6 +128,9 @@ CONFIGURED_SETS = (
     # promoted 2026-12-18: signed aura b21.3 loader + r3r tree aa4590f3 + aurora12 U-Boot (docs/k114s-boot.md)
     ("stage-b-b21.3-20261218", "8c26139f1d9e85ab38e2dadf04fcf1a0f698b38e3cc62d804683d11c2259b4cd",
      "aa4590f3050d3590aeacedca2135201e0741f23549476d2fa831677e33e423a9", "aura-b21.3", "aurora12"),
+    # trials passed 2026-12-24 on r3s.spk and r3v.spk: aura b23.3 loader + r3r tree aa4590f3 + aurora12 U-Boot (docs/k114s-boot.md)
+    ("stage-b-b23.3-20261224", "95dab5ac263f1dc4e796a04bcd65b84e484a67d47d1043b93dbcba532139ea09",
+     "aa4590f3050d3590aeacedca2135201e0741f23549476d2fa831677e33e423a9", "aura-b23.3", "aurora12"),
 )
 TRIAL_MARKER = "aura-try"
 # Stage 2 files kept in the bundle's promotion/ folder (copied from the ESP's k114s-repair/promotion/ by the owner's macOS
