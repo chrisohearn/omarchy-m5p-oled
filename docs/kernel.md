@@ -10,46 +10,72 @@ How to build one: [kernel-build.md](kernel-build.md). How to try one and make it
 
 ## What is installed
 
-Read from the Mac on 2026-12-24 (agent-run): Backup was running, on a one-boot Stage 2 trial
-([k114s-boot.md](k114s-boot.md#aura-b233-trials)); Main was the default and no other boot was queued. The hashes below are the
-ones recorded when each kernel was built and installed.
+Read from the Mac on the evening of 2026-12-24 (agent-run): Main was running and the default, and no other boot was queued.
+The two kernel images were hashed again that evening; the other hashes are the ones recorded when each kernel was built.
 
 | | Main | Backup |
 | --- | --- | --- |
-| Name | r3s.spk | r3v.spk |
-| Package | `linux-k114s-r3b 7.3.0.r3s.spk-1` | `linux-k114s 7.4.0.r3v.spk-1` |
-| `uname -r` | `7.3.0-17.v272-31-k114s-r3s-spk-ARCH` | `7.4.0-17.v272-34-k114s-r3v-spk-ARCH` |
+| Name | r3s.spk | r3r.spk |
+| Package | `linux-k114s-r3b 7.3.0.r3s.spk-1` | `linux-k114s 7.3.0.r3r.spk-1` |
+| `uname -r` | `7.3.0-17.v272-31-k114s-r3s-spk-ARCH` | `7.3.0-17.v272-30-k114s-r3r-spk-ARCH` |
 | Limine entry | `Omarchy/linux-k114s-r3b` | `Omarchy/linux-k114s` |
-| Upstream commit | `44e5d71a3b36945aa0cfe2252f82f8f80db5a9ab` | `7fae326c912dea1899f8b1e8750589d71531f748` |
-| Source tree after the patch | `356aa48574941e9dc88a0448a72b3a41cf744943` | `f76f3b1842d026a5c25e6dea4fec14191f228b9b` |
+| Upstream commit | `44e5d71a3b36945aa0cfe2252f82f8f80db5a9ab` | `83a914b881b8eeebb464d0ae30cf2f1c600230af` |
+| Source tree after the patch | `356aa48574941e9dc88a0448a72b3a41cf744943` | `676f4ad31391c70bfc1184e7046a926f196dea98` |
 | Our patch | [boot flash write protection](../patches/linux/0001-K114s-keep-the-boot-NOR-write-gates.patch) | the same |
 
 SHA-256 of the files:
 
 | File | Main | Backup |
 | --- | --- | --- |
-| Package | `0b4a7a27c77e436c9a6048bd0fe95762d49c2252f0c356a93656dd760b247a11` (33,663,512 bytes) | `dce98cd79b6c3db282d7f7224ff77a3875c0e9b18493704ce0b5dd9b93d2cd7d` (34,283,920 bytes) |
-| Kernel image | `1fe12ef6ecfee6b21cbd3d3541200e753dfab6c7913b9653e033c06d71681ef6` | `8189ba221355be3d38a851a9219f19bfdaeccc09a42d9e0bf3944af3374a8e92` |
-| Configuration | `81552b353035eff49725edae5990acf3f8c58b607cdcb33c11e12bcca27e9dcd` | `fab02604eda60f651cf13085a0e692b440499780878d1820b54faa7efe417b09` |
-| Packaged `t6050-k114s.dtb` | `b2f652d3c3759a5b5eeb30a8669762b01875a8a0b4830962d219b9f8f0b5b546` | `dc3816ef39b6d25a555601a5351d7a4383943d118d4584151c5abf516cff6096` |
+| Package | `0b4a7a27c77e436c9a6048bd0fe95762d49c2252f0c356a93656dd760b247a11` (33,663,512 bytes) | `c6af2f15c1769ff23fbf307eca3acfc75e3ae6d45ba16cd2d447a75c9477a487` (33,586,024 bytes) |
+| Kernel image | `1fe12ef6ecfee6b21cbd3d3541200e753dfab6c7913b9653e033c06d71681ef6` | `b9d0a3156a838bd260127d1d80a53eef2c129c2499c545dbf3cde0ca41dea99f` |
+| Configuration | `81552b353035eff49725edae5990acf3f8c58b607cdcb33c11e12bcca27e9dcd` | `2d178cbcde5d83d285aadab7d2dbe12d283edcf5393cd963bf45f3d4374c388a` |
+| Packaged `t6050-k114s.dtb` | `b2f652d3c3759a5b5eeb30a8669762b01875a8a0b4830962d219b9f8f0b5b546` | `aa4590f3050d3590aeacedca2135201e0741f23549476d2fa831677e33e423a9` |
 
-Stage 2 still carries the tree of the r3r.spk build (`aa4590f3…`), for both kernels. The two package names are two
+Stage 2 carries the tree of the r3r.spk build (`aa4590f3…`), for both kernels. The two package names are two
 slots, not two kinds of kernel. The same kernel can be packaged for either slot, so a kernel is tried in the Backup
 slot first and then packaged again for Main. The `r3b` in a package name is only the slot's old name. `.spk` means the
 speakers work, behind the speakerguardd v2 protection.
 
-Way back: the newest recovery kits on the Mac, all in `~/.local/state/k114s-recovery/`, are `owner-session-r3v-spk`
-(kernel: puts r3r.spk back in Backup), `stage2-b23.3-20261224` (the Aura b23.3 trial files) and `edge-holds-20261224`
-(limine-snapper-sync and omarchy-mac). Older ones still wanted: `owner-session-r3s-spk` (Main), `stage2-b21.3-20261218`
-(configured Stage 2), `nightly-20261220-mesa` (packages) and `owner-session-macboot-adopt` (omarchy-mac-boot); these four
-names come from the rollout records and were not all looked up again.
+Way back: the newest recovery kits on the Mac, all in `~/.local/state/k114s-recovery/`:
+
+| Kit | For going back to |
+| --- | --- |
+| `stage2-b23.3-20261224` | Stage 2 with Aura b21.3 |
+| `limine-12.12.0-20261224` | the boot loader Limine 12.11.3 |
+| `omarchy-mac-boot-20261219` | `omarchy-mac-boot 20261213-1`, with both boot images |
+| `libfprint-swap-20261224` | `libfprint-aurora 1.94.100-1` and the older `aurora-sep` |
+| `edge-holds-20261224` | the older `limine-snapper-sync` and `omarchy-mac` |
+| `edge-cleanup-20261224` | the old hold list, the menu file, and patches `0006` and `0010` |
+| `owner-session-r3v-spk` | already used: it put r3r.spk back into Backup on 2026-12-24 |
+| `owner-session-r3s-spk`, `nightly-20261220-mesa` | the older Main kernel, the older Mesa |
+
+## The crash in newer kernels
+
+Every kernel built from upstream `main` after r3s has taken the Mac down in normal desktop use, after passing all its boot checks:
+
+| Kernel | Boot checks | Then |
+| --- | --- | --- |
+| r3t.spk | 41 of 41 | input froze, then the Mac reset |
+| r3u.spk | 43 of 43 | three resets in 15 minutes |
+| r3v.spk, Linux 7.4.0 | 45 of 45 on Aura b21.3, 38 of 38 on b23.3 | locked hard after 46 minutes of active load, 17:27 to 18:13 on the Mac's clock (CST) on 2026-12-24 |
+
+r3v showed the pattern of [linux #7199](https://github.com/aurora-silicon/linux/issues/7199). The owner forced a restart, and the
+Mac came back on Main by itself. Backup then went back to r3r.spk. That start was also the trial of Aura b23.3, but r3t and r3u
+crashed on b21.3, so the loader does not explain the pattern.
+
+**Best suspect, not proven:** [linux #6268](https://github.com/aurora-silicon/linux/pull/6268). It lets the graphics driver hand
+over up to four drawing jobs at a time (`MAX_LOAN_BATCH = 4`). It came into `main` between r3s and r3t.
+
+**Next experiment, on Backup only: r3w.** The same driver with `MAX_LOAN_BATCH = 1`, and with the kernel's lockup detectors
+switched on, so that a freeze leaves a trace. It is not built yet. If r3w survives a real soak, #6268 is the likely cause; if it
+does not, the detectors should say where it hung.
 
 ## Hard lessons
 
-- **Passing the boot checks is not enough.** r3t.spk passed 41 automated checks and r3u.spk 43. Then each of them
-  reset the Mac in normal desktop use. Never make either one Main again. Every kernel newer than r3s needs
-  a soak on Backup under real use, and only the owner makes it Main. Reported as
-  [linux #7199](https://github.com/aurora-silicon/linux/issues/7199); which upstream change causes it is not known.
+- **Passing the boot checks is not enough.** r3t.spk, r3u.spk and r3v.spk passed them all and
+  [crashed in use](#the-crash-in-newer-kernels). Never install one of them again. Every kernel newer than r3s needs
+  a soak on Backup under real use, and only the owner makes it Main.
 - **If a kernel crashes, leave it first.** Start the other kernel, then roll back from there. Change no package and no
   boot file while the crashing kernel is running.
 - **The device tree in use comes from Stage 2, not from the kernel package.** A new kernel can need something the
@@ -68,8 +94,7 @@ names come from the rollout records and were not all looked up again.
 - **Do not set `display=` in `/etc/m1n1.conf`.** It would make the loader switch the panel's mode with code nobody has
   checked on this chip. It cannot set the brightness either.
 - **Aura b22 and these kernels do not go together.** Never use Aura b22 with a kernel that contains linux #6536, and
-  both installed kernels do. b23 and later carry the fix (aura #897). b23.3 passed its attended one-boot trials on
-  2026-12-24, but the configured Stage 2 stays on b21.3 until Edge ships b23.x.
+  both installed kernels do. b23 and later carry the fix (aura #897). Stage 2 uses b23.3 since 2026-12-24.
 - **A failed trial boot does not recover by itself.** The loader's watchdog does not arm on this Mac, so a hang needs
   a long press on the power button. Try a new Stage 2, or a kernel from an open pull request, only with the owner there.
 
@@ -100,10 +125,10 @@ shared M5 patches. "Main" is the date it became the default.
 | r3o.spk | `c703963fe2fe` | 2026-12-13 | Rebase |
 | r3p.spk | `fdd6cec08843` | 2026-12-14 | Strict capture privacy, NTSYNC |
 | r3q.spk | `ddc6c4e2ae29` | 2026-12-16 | Speaker patch now upstream (#5595), one local patch left |
-| r3r.spk | `83a914b881b8` | 2026-12-18 | Former Backup |
+| r3r.spk | `83a914b881b8` | 2026-12-18 | **Now Backup** |
 | r3s.spk | `44e5d71a3b36` | 2026-12-19 | **Now Main** |
 | r3t.spk | `9e644d8c8d06` | 2026-12-20 | Rolled back the same day: input froze, then the Mac rebooted |
 | r3u.spk | `db05e9c6e162` | 2026-12-20 | Rolled back the same day: three hard resets in 15 minutes of desktop use |
-| r3v.spk | `7fae326c912d` | never | **Now Backup**, Linux 7.4.0: passed 45/45 trial checks on b21.3 and 38/38 on Aura b23.3; awaiting an active-use soak for [#7199](https://github.com/aurora-silicon/linux/issues/7199) |
+| r3v.spk | `7fae326c912d` | never | Linux 7.4.0. In Backup for some hours on 2026-12-24, then taken out: [locked hard](#the-crash-in-newer-kernels) |
 
 The build and test diary of each kernel is in git history: `git show 9ca10dd:docs/r3s-kernel.md`, and so on.

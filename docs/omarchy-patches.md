@@ -4,7 +4,7 @@ This Mac needs a few changes to Omarchy's scripts that Omarchy does not have, or
 `patches/omarchy/`. An update replaces the files of the packages `omarchy-dev`, `omarchy-settings-dev` and `omarchy-mac`,
 and a pacman hook then puts the patches back. The hook can never stop an update.
 
-All nine are installed on the Mac (agent-run, 2026-12-23).
+All seven are installed on the Mac (agent-run, 2026-12-24).
 
 | Patch | What it does | Upstream |
 | --- | --- | --- |
@@ -12,13 +12,15 @@ All nine are installed on the Mac (agent-run, 2026-12-23).
 | `0002` Agents panel | The owner's preference: every limit bar shows what is left, with a line for even pace, and Fable Weekly has its own row | none |
 | `0004` Sound names | `omarchy-mac` knows `J` boards only; this adds the `K` boards ([platform-data.md](platform-data.md)) | [omarchy-mac-pkgs #157](https://github.com/omacom/omarchy-mac-pkgs/pull/157), open |
 | `0005` Factory reset off | Stops Omarchy's factory reset before it changes anything ([why](platform-audit.md#factory-reset-69)) | none, for this Mac |
-| `0006` Boot screen | A new boot screen rebuilds the boot images of Main and Backup only, one at a time, and only with enough room | none, for this Mac |
-| `0007` Early boot files | The same for the rebuild after a change to the files of the early boot | none, for this Mac |
+| `0007` Early boot files | After a change to the files of the early boot, rebuilds the boot images of Main and Backup only, one at a time, and only with enough room | none, for this Mac |
 | `0008` Login screen | Keeps Hyprland's colour management off there; with it on, the panel was black | none, for this Mac |
-| `0009` Any other rebuild | The same as `0006` for every plain `omarchy-boot-rebuild`, so also for Omarchy's migrations | none, for this Mac |
-| `0010` Factory reset menu | Hides the menu row of the reset that `0005` stops | none, for this Mac |
+| `0009` Any other rebuild | The same for every plain `omarchy-boot-rebuild`, so also for a new boot screen and for Omarchy's migrations | none, for this Mac |
 
-**Why `0006`, `0007` and `0009` matter.** Omarchy's plain rebuild makes a boot image for every installed kernel. On this Mac
+Two were retired on 2026-12-24. `0006` guarded the rebuild for a new boot screen; Omarchy's own command for that calls the plain
+`omarchy-boot-rebuild`, which `0009` covers. `0010` hid the menu row of the factory reset; one line in the owner's own menu file does
+that now ([factory reset](platform-audit.md#factory-reset-69)), and `0005` still stops the command itself.
+
+**Why `0007` and `0009` matter.** Omarchy's plain rebuild makes a boot image for every installed kernel. On this Mac
 that includes the held `linux-aurora`, whose 79 MB image does not fit beside the other two: on 2026-11-26 and 2026-11-30 it
 left 48 MB free on the EFI partition, where a rebuild needs about 80 MB. If it happens again, remove the image with
 `sudo limine-entry-tool --remove-uki linux-aurora`, unless it is there on purpose as the old repair kernel.
@@ -37,7 +39,7 @@ After a change to `0002`, or to another patch for the panel, run `omarchy-restar
 | `/usr/local/lib/omarchy-k114s/omarchy-patches/` | the patches and their `.base` folders |
 | `/usr/local/lib/omarchy-k114s/omarchy-patches-apply` and `omarchy-patches-lib.sh` | `linux/` |
 | `/etc/pacman.d/hooks/03-k114s-omarchy-patches.hook` | `linux/03-k114s-omarchy-patches.hook` |
-| `/etc/boot/hooks/pre.d/00-k114s-boot-rebuild-guard` | `linux/00-k114s-boot-rebuild-guard`, for `0006`, `0007` and `0009`: measures the free space while Limine holds the partition |
+| `/etc/boot/hooks/pre.d/00-k114s-boot-rebuild-guard` | `linux/00-k114s-boot-rebuild-guard`, for `0007` and `0009`: measures the free space while Limine holds the partition |
 | `/etc/pacman.d/hooks/91-omarchy-mac-boot-initramfs.hook` and `/usr/local/lib/omarchy-k114s/k114s-mac-boot-initramfs` | `linux/`, for `0007` |
 
 The last row takes the place of a hook of `omarchy-mac-boot` that rebuilt only the early boot files of `linux-aurora`, a
@@ -45,7 +47,7 @@ kernel this Mac does not start. Ours calls the patched sync instead, so both hoo
 built. When the package adds a `Target` line to its hook, add it to ours. Taking out `0007`, or `--undo`, removes both files.
 
 The installer refuses a patch that creates or deletes a file, or that changes a file of any other package. The two files of
-`omarchy-settings-dev` that it accepts are the login screen's `greeter.lua` and `omarchy-menu.jsonc`.
+`omarchy-settings-dev` that it accepts are the login screen's `greeter.lua` and `omarchy-menu.jsonc`; no patch changes the second now.
 
 ## What the hook says after an update
 
@@ -88,8 +90,9 @@ recovery the hook can say this about a patch that went in by a merge, although O
 | `tests/linux/test-omarchy-patches.sh` | the installer, the hook, merging, undo and recovery |
 | `tests/linux/test-agents-panel.mjs` | `0002` |
 | `tests/test-platform-data.sh` | `0004` |
-| `tests/linux/test-factory-reset-gate.sh` | `0005`, `0010` |
-| `tests/linux/test-boot-screen-rebuild.sh`, `test-initcpio-sync-rebuild.sh`, `test-default-boot-rebuild.sh` | `0006`, `0007`, `0009` |
+| `tests/linux/test-factory-reset-gate.sh` | `0005`, and the menu line |
+| `tests/linux/test-initcpio-sync-rebuild.sh` | `0007` |
+| `tests/linux/test-default-boot-rebuild.sh`, `test-boot-screen-rebuild.sh` | `0009`, called directly and by Omarchy's boot screen command |
 | `tests/linux/test-mac-boot-initramfs.sh` | the hook that comes with `0007` |
 
 ## Damaged install state

@@ -5,7 +5,8 @@ that keeps the boot flash closed. This page goes from an empty folder to a teste
 installed now, and what earlier kernels taught, is in [kernel.md](kernel.md).
 
 Everything happens in `~/k114s-build` on the Mac, called `$B` below (another place: set `K114S_BUILD_ROOT`). No step needs
-root, and none changes the system. Never build r3t.spk or r3u.spk again; both reset the Mac in use.
+root, and none changes the system. Never build r3t.spk, r3u.spk or r3v.spk again: the first two
+reset the Mac in use, the third locked it.
 
 ## Once: the build area
 
@@ -17,10 +18,10 @@ the distribution's change with every update. Run it again at any time; it skips 
 
 ## Every kernel
 
-Work from a fresh checkout of this repository. `r3v.spk` and `34` stand for the next free name and number; the last ones
-used are in the [history](kernel.md#history) (r3u.spk was 33).
+Work from a fresh checkout of this repository. `r3w.spk` and `35` stand for the next free name and number; the last ones
+used are in the [history](kernel.md#history) (r3v.spk was 34).
 
-    repo=$PWD name=r3v.spk number=34
+    repo=$PWD name=r3w.spk number=35
     build/native/setup.sh --helpers            # an old copy of the helpers may miss a newer check
     source ~/k114s-build/env.sh
     src=$B/src/$name out=$B/build/$name
@@ -49,10 +50,10 @@ the write list without this Mac's chip, and the driver read-only; `python3 $src/
 [k114s.config](../patches/linux/config/k114s.config), which also gives the reasons.
 
 **3. Build and try it in an emulator.** About ten minutes. The first command must print
-`7.4.0-17.v272-34-k114s-r3v-spk-ARCH`, the name the Mac will show in `uname -r`.
+`7.4.0-17.v272-35-k114s-r3w-spk-ARCH`, the name the Mac will show in `uname -r`.
 
     kmake -s O=$out kernelrelease
-    K114S_LABEL=K114S-R3V kmake O=$out -j16 Image modules dtbs > $B/logs/$name.log 2>&1
+    K114S_LABEL=K114S-R3W kmake O=$out -j16 Image modules dtbs > $B/logs/$name.log 2>&1
     k114s-qemu-smoke shell $out
 
 The last command must say `PASS`. It shows that the kernel starts and runs programs, nothing about the Mac's own hardware.

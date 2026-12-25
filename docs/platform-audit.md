@@ -21,25 +21,25 @@ What it would do, read from `omarchy-mac-boot`'s `factory-reset.sh` and `provisi
 | Leave on the EFI partition | Stage 2, its device tree, `vendorfw/` and `k114s-repair/` stay, so a new device tree meets an old kernel |
 | Clean up | The owner's accounts, network settings and home folder are erased |
 
-Two patches keep it off, as long as `/etc/omarchy-k114s/factory-reset-qualified` does not exist:
+Two things keep it off:
 
 - `patches/omarchy/0005-factory-reset-off-on-k114s-until-qualified.patch` stops the command before it asks for
-  a password or changes anything.
-- `patches/omarchy/0010-factory-reset-menu-off-on-k114s-until-qualified.patch` hides the menu row.
+  a password or changes anything, as long as `/etc/omarchy-k114s/factory-reset-qualified` does not exist.
+- One line in the owner's own menu file, `~/.config/omarchy/extensions/omarchy-menu.jsonc`, hides the menu row. No
+  Omarchy update touches that file, but a new user account does not have the line. It does not look at the marker file.
 
-If an Omarchy update makes a patch stop fitting, the update shows a notification and Omarchy's own version is
-back until the patch is refreshed. This line in `~/.config/omarchy/extensions/omarchy-menu.jsonc` hides the
-menu row whatever happens to the patches:
+If an Omarchy update makes `0005` stop fitting, the update shows a notification and Omarchy's own command is
+back until the patch is refreshed. The menu row stays hidden all the same:
 
 ```jsonc
 "remove.factory-reset": {"when": "false"}
 ```
 
-`tests/linux/test-factory-reset-gate.sh` tests both patches (replica).
+`tests/linux/test-factory-reset-gate.sh` tests both (replica).
 
 ### Before anyone switches it on
 
-All of this first, and only then the marker file:
+All of this first, and only then the marker file and the removal of the menu line:
 
 - the rescue tool reachable from macOS, a second copy of the EFI partition, and the owner's data off the Mac;
 - room on the EFI partition for one more boot image above the floor ([esp-space.md](esp-space.md));
