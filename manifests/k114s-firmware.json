@@ -139,7 +139,7 @@
    "uuid": "58FF964E-F74B-31C2-8179-3837D6ADA9C2"
   }
  ],
- "built": "2026-11-15",
+ "built": "2026-12-25",
  "files": [
   {
    "consumer": "ambient-light sensor raw factory calibration (per unit; Asahi asahi_firmware/als.py)",
@@ -157,50 +157,50 @@
    "consumer": "AVD video decoder",
    "name": "apple/avd-fw-v2-t0.bin",
    "package_owned": true,
-   "sha256": "0c80d2a0ddf55e7e9b2f5cce61a21a7b74975a59b51d369901ebde4bbd5346ad",
-   "source": "avd-fw package (Asahi open replacement, not Apple bytes)"
+   "sha256": "0db99c023d91e89e866d763229912e373cb0cfd5b91f46603df9d926ce036967",
+   "source": "avd-fw 0.2.aurora4-1 package (Asahi open replacement, not Apple bytes)"
   },
   {
    "consumer": "AVD video decoder",
    "name": "apple/avd-fw-v3-t0.bin",
    "package_owned": true,
-   "sha256": "c75b02e1193e01fbcedb84acd655860358fdcf1e40530f97013f63fda9761e61",
-   "source": "avd-fw package (Asahi open replacement, not Apple bytes)"
+   "sha256": "fc5219b2166e114fcd88898a8b2fb93fadfa8406dfb2c63c4d48c1b75adb49a9",
+   "source": "avd-fw 0.2.aurora4-1 package (Asahi open replacement, not Apple bytes)"
   },
   {
    "consumer": "AVD video decoder",
    "name": "apple/avd-fw-v3-t1.bin",
    "package_owned": true,
-   "sha256": "9bf43997a62a0629992f98e9d0a6b713d137fd97c5413c9adf341687ed1eb8a9",
-   "source": "avd-fw package (Asahi open replacement, not Apple bytes)"
+   "sha256": "6d7f74406e93b9e0b6b6cf7bd630b5669a2e8b43a143d6abaaa85c1f93b02e34",
+   "source": "avd-fw 0.2.aurora4-1 package (Asahi open replacement, not Apple bytes)"
   },
   {
    "consumer": "AVD video decoder",
    "name": "apple/avd-fw-v4-t0.bin",
    "package_owned": true,
-   "sha256": "cb39bea536c7e7ddf995c38fdd49d4f58de03f17bae2efaf158045ddf04b0e44",
-   "source": "avd-fw package (Asahi open replacement, not Apple bytes)"
+   "sha256": "92d30e532e9c9d0f3dcd0c8d689aec474696106b28338d5b5b4e127caec88c6f",
+   "source": "avd-fw 0.2.aurora4-1 package (Asahi open replacement, not Apple bytes)"
   },
   {
    "consumer": "AVD video decoder",
    "name": "apple/avd-fw-v5-t0.bin",
    "package_owned": true,
-   "sha256": "beb8cfc4ffbd379aaa0216fbdce5863c7997c030c0b4ff35f22c135a2ba27b4e",
-   "source": "avd-fw package (Asahi open replacement, not Apple bytes)"
+   "sha256": "aaa50276a9cc2320cb0ee6633319e82a54cf339018c03e22f33961a336bc61d1",
+   "source": "avd-fw 0.2.aurora4-1 package (Asahi open replacement, not Apple bytes)"
   },
   {
    "consumer": "AVD video decoder",
    "name": "apple/avd-fw-v5-t1.bin",
    "package_owned": true,
-   "sha256": "d5201233a4f7703c9f473773d9e59937a3ed31be6be61ffd0e2f1ad438ba9e4d",
-   "source": "avd-fw package (Asahi open replacement, not Apple bytes)"
+   "sha256": "6490420bc7c0156686aface9057815849a4e4a823a0bef7a82f9274144c03343",
+   "source": "avd-fw 0.2.aurora4-1 package (Asahi open replacement, not Apple bytes)"
   },
   {
    "consumer": "AVD video decoder",
    "name": "apple/avd-fw-v5-t2.bin",
    "package_owned": true,
-   "sha256": "e3c3c3fa8f7945953342b3de9a58dee0a70faab3dea44827b3a71c416beca440",
-   "source": "avd-fw package (Asahi open replacement, not Apple bytes)"
+   "sha256": "585f0a54c47078cb1c8c5928d7937dbcb99391aab53cec8f712af30c15071d5f",
+   "source": "avd-fw 0.2.aurora4-1 package (Asahi open replacement, not Apple bytes)"
   },
   {
    "consumer": "camera ISP (sensor-specific file from Apple's firmware package; not the setfile this Mac's IMX958 uses)",
@@ -228,14 +228,14 @@
   },
   {
    "consumer": "camera ISP setfile carved from macOS appleh16camerad alongside isp_2226_02XX.dat (docs/r3-camera.md step 4)",
-   "hash_pending": true,
    "name": "apple/isp_2224_01XX.dat",
+   "sha256": "dce21e48ccd35f54bad20bb2dbf043ed0842b1dadf3c5cc6cff8a2279f2aaf16",
    "source": "carved on the owner's Mac from its own macOS (docs/r3-camera.md)"
   },
   {
    "consumer": "camera ISP setfile for this Mac's IMX958 sensor, carved from macOS appleh16camerad (the ISP driver logs 'setfile apple/isp_2226_02XX.dat'; docs/r3-camera.md)",
-   "hash_pending": true,
    "name": "apple/isp_2226_02XX.dat",
+   "sha256": "5e2e5c4ac21df0cc0c4c90bff3807a5910cc5547a6c6995956e631d8be73b940",
    "source": "carved on the owner's Mac from its own macOS (docs/r3-camera.md)"
   },
   {

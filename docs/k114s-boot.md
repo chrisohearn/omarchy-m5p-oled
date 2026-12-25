@@ -253,8 +253,9 @@ replaces them; they are in git history.
 - **`DCP has crashed`** in the kernel log means the display processor stopped: the panel and its brightness stay dead until
   a restart. Changing the panel's timing while it runs caused this. Read [r3-vrr.md](r3-vrr.md) before touching refresh
   rates.
-- **Keep** `pd_ignore_unused clk_ignore_unused m5_pmgr_ro` on the kernel command line, and macOS firmware 27.2 (26B8125) for
-  Linux. The loader refuses a display firmware it does not know. Never add one to its list unchecked: the kernel calls
+- **Keep** `pd_ignore_unused clk_ignore_unused m5_pmgr_ro` on the kernel command line, and the stub firmware for Linux at 27.2
+  (26B8125). A macOS update leaves it alone: [Updating macOS safely](macos-repair.md#updating-macos-safely). The loader
+  refuses a display firmware it does not know. Never add one to its list unchecked: the kernel calls
   that firmware by number, and a wrong number crashes it.
 - **A slow desktop** may be drawing on the processor: the session looked for the display before it was ready.
   `~/.config/uwsm/env.d/60-k114s-display` waits up to five seconds for it. Install it as the desktop user with

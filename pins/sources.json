@@ -27,8 +27,8 @@
     "r3u.spk": "db05e9c6e1623f62fe10b8dedca4c45515099759",
     "r3v.spk": "7fae326c912dea1899f8b1e8750589d71531f748",
     "reason": "r3t and r3u reset the Mac and r3v locked it hard, all under desktop load after passing the boot checks (aurora-silicon/linux#7199). Do not use these builds again. Test future kernels under active use on Backup before Main.",
-    "best_suspect": "aurora-silicon/linux#6268, MAX_LOAN_BATCH = 4 in drm/asahi; not proven",
-    "next_backup_experiment": "r3w: MAX_LOAN_BATCH = 1 and the lockup detectors on"
+    "best_suspect": "kernel stack overflow in drm/asahi: aurora-silicon/linux#6268 made drain() use 1808 instead of 800 bytes of stack; not proven",
+    "next_backup_experiment": "r3w.spk: 7fae326c912d, our NOR patch and aurora-silicon/linux#7757 (0c4db902d7fd) alone; not built, waits for the owner's decision"
   },
   "tracked_heads_checked_at": "2026-12-24",
   "tracked_heads": {

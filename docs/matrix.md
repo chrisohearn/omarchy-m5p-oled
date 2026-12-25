@@ -25,6 +25,7 @@ are on the linked pages. Reviewed on 2026-12-24. Main then was kernel r3s.spk, B
 | Sleep, and what closing the lid does | waking on today's kernels; how fast the battery drains asleep | [sleep](r3-lid-sleep-battery.md) |
 | Light sensor and motion sensors | the reading with a hand over the sensor | |
 | Daily updates on the Edge channel | | [updates](edge-update-path.md) |
+| Firmware files, compared with the recorded hashes | again after a macOS update | [firmware](r3-firmware.md) |
 
 ## Switched on, but nobody has tried it here
 
@@ -38,7 +39,6 @@ are on the linked pages. Reviewed on 2026-12-24. Main then was kernel r3s.spk, B
 | Variable refresh rate (switched off) | flicker in dark scenes at 24 fps | [VRR](r3-vrr.md) |
 | Protected films | one film from a streaming service | [Widevine](r3-widevine.md) |
 | Steam | one small game | [Steam](steam-fex-muvm.md) |
-| Firmware check | record the two missing camera hashes | [firmware](r3-firmware.md) |
 
 `bash tests/hardware/k114s-owner-session.sh` walks through the checks that need the owner. To check them all takes a display, a USB
 device, an SD card, a wired headset and a 6 GHz network.
