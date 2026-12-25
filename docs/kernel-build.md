@@ -18,10 +18,10 @@ the distribution's change with every update. Run it again at any time; it skips 
 
 ## Every kernel
 
-Work from a fresh checkout of this repository. `r3w.spk` and `35` stand for the next free name and number; the last ones
-used are in the [history](kernel.md#history) (r3v.spk was 34).
+Work from a fresh checkout of this repository. `r3x.spk` and `36` stand for the next free name and number; the last ones
+used are in the [history](kernel.md#history) (r3w.spk was 35).
 
-    repo=$PWD name=r3w.spk number=35
+    repo=$PWD name=r3x.spk number=36
     build/native/setup.sh --helpers            # an old copy of the helpers may miss a newer check
     source ~/k114s-build/env.sh
     src=$B/src/$name out=$B/build/$name
@@ -50,10 +50,10 @@ the write list without this Mac's chip, and the driver read-only; `python3 $src/
 [k114s.config](../patches/linux/config/k114s.config), which also gives the reasons.
 
 **3. Build and try it in an emulator.** About ten minutes. The first command must print
-`7.4.0-17.v272-35-k114s-r3w-spk-ARCH`, the name the Mac will show in `uname -r`.
+`7.4.0-17.v272-36-k114s-r3x-spk-ARCH`, the name the Mac will show in `uname -r`.
 
     kmake -s O=$out kernelrelease
-    K114S_LABEL=K114S-R3W kmake O=$out -j16 Image modules dtbs > $B/logs/$name.log 2>&1
+    K114S_LABEL=K114S-R3X kmake O=$out -j16 Image modules dtbs > $B/logs/$name.log 2>&1
     k114s-qemu-smoke shell $out
 
 The last command must say `PASS`. It shows that the kernel starts and runs programs, nothing about the Mac's own hardware.

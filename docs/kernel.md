@@ -69,19 +69,47 @@ crashed on b21.3, so the loader does not explain the pattern.
 to four drawing jobs at a time, and that made one function, `drain()`, use more of the kernel's 32 KiB stack. Read with
 `llvm-objdump` from our own compiled kernels on 2026-12-25 (agent-run; no r3u build was kept):
 
-| Stack used by | r3s.spk, works | r3t.spk, fails | r3v.spk, fails |
-| --- | ---: | ---: | ---: |
-| `drain()`, compiled into `rt_sub_thunk` | 800 B | 1,808 B | 1,808 B |
-| `Vacated::drop()` | 1,760 B | 1,760 B | 1,760 B |
+| Stack used by | r3s.spk, works | r3t.spk, fails | r3v.spk, fails | r3w.spk, not tried |
+| --- | ---: | ---: | ---: | ---: |
+| `drain()`, compiled into `rt_sub_thunk` | 800 B | 1,808 B | 1,808 B | 864 B |
+| `Vacated::drop()` | 1,760 B | 1,760 B | 1,760 B | 16 B |
+| `rearm_compute` | 9,616 B | not read | 9,632 B | 5,712 B |
+| The call chain that #7757 describes, of 32,768 B | 32,752 B | not read | 33,840 B | gone |
+| Deepest chain of direct calls found | 35,392 B | not read | 36,608 B | 27,616 B |
 
-Those 1,008 bytes more are exactly what the open [linux #7757](https://github.com/aurora-silicon/linux/pull/7757) describes: on an
-M5 Pro under heavy computing work, a chain of calls that holds both functions runs past the end of the stack. Its author
-worked out that the fix brings the deepest use down to 29,376 of 32,768 bytes. It applies cleanly to our r3t and r3v source trees.
-What is missing is a trace from this Mac: our crashes came under desktop load, and nothing recorded yet shows that they are this overflow.
+The 1,008 bytes that `drain()` gained are exactly what the open [linux #7757](https://github.com/aurora-silicon/linux/pull/7757)
+describes: on an M5 Pro under heavy computing work, a chain of calls that holds both functions runs past the end of the stack. By our
+count that chain is 1,072 bytes too long in r3v, and in r3s it fits with 16 bytes to spare. The fix moves the big parts into
+functions of their own, which the deep chain does not hold all at once: `drain_batch` (1,056 B), `own_frame` (16 B) and
+`return_backing` (1,760 B).
 
-**Planned next experiment, on Backup only: r3w.spk.** Linux 7.4.0 (`7fae326c912d`, as in r3v) with our boot flash patch and #7757,
-and nothing else changed. `MAX_LOAN_BATCH` stays at 4, so that the result says something about #7757 alone. It is not built, and the
-owner has not decided on it yet. If it survives a real soak, the overflow is the likely cause; if it does not, look elsewhere.
+- **How sure the sums are.** The chains are read from the compiled driver, not measured while it runs. They count only direct calls
+  inside the driver, plus 704 bytes for the kernel worker, a figure taken from #7757. For r3w that leaves 5,152 bytes free. The
+  author of #7757 is more careful and gets 29,376 bytes; trust that one.
+- **What speaks against it.** On paper the deepest chain is too long in r3s as well, by 2,624 bytes, and r3s works. That chain is
+  only taken when there is memory to hand back, and nobody has seen it happen.
+- **What is missing** is a trace from this Mac: our crashes came under desktop load, and nothing recorded yet shows that they are
+  this overflow.
+
+**Next experiment, on Backup only: r3w.spk.** Linux 7.4.0 (`7fae326c912d`, as in r3v) with our boot flash patch and #7757
+(`0c4db902d7fd`), and nothing else changed. `MAX_LOAN_BATCH` stays at 4, so that the result says something about #7757 alone. **It was
+built offline on 2026-12-25. It is not installed and has never started on the Mac; the owner has not decided yet whether it soaks on
+Backup.** If it survives a real soak, the overflow is the likely cause; if it does not, look elsewhere.
+
+| r3w.spk | |
+| --- | --- |
+| Package | `linux-k114s 7.4.0.r3w.spk-1`, for the Backup slot only |
+| `uname -r` | `7.4.0-17.v272-35-k114s-r3w-spk-ARCH` |
+| Source tree after both patches | `7f5a12e726ed900cc8683570eb96a8eb619784df` |
+| SHA-256 of the package | `adb27482e4114e5cf61496549169dd8b5a3f406384579551bee33d8b141c8e54` (34,284,812 bytes) |
+| of the kernel image | `bd72a2e000702a5526ee57e6976264d4fcdd177bb788ee7e94b9c81e9e9d93c5` |
+| of the configuration, the same as r3v's | `fab02604eda60f651cf13085a0e692b440499780878d1820b54faa7efe417b09` |
+| of `t6050-k114s.dtb`, the same as r3v's | `dc3816ef39b6d25a555601a5351d7a4383943d118d4584151c5abf516cff6096` |
+
+It passed all 391 configuration checks and the package check against `linux-aurora` and `linux-k114s-r3b` (agent-run), and it starts
+in QEMU (emulator). Of the graphics driver's 824 tests that need no hardware, 803 pass as they are. The other 21,
+`g17-reload-tests`, do not link with this Mac's compiler settings, and neither do they on the unpatched r3v. With the compiler's stack
+protector switched off for that test only, all 21 pass.
 
 ## Hard lessons
 
@@ -112,7 +140,7 @@ owner has not decided on it yet. If it survives a real soak, the overflow is the
 
 ## History
 
-Every kernel this Mac has had, by the base commit in aurora-silicon/linux. The first ones also carried betizzel's
+Every kernel built for this Mac, by the base commit in aurora-silicon/linux. The first ones also carried betizzel's
 shared M5 patches. "Main" is the date it became the default.
 
 | Kernel | Base | Main | What it was |
@@ -142,5 +170,6 @@ shared M5 patches. "Main" is the date it became the default.
 | r3t.spk | `9e644d8c8d06` | 2026-12-20 | Rolled back the same day: input froze, then the Mac rebooted |
 | r3u.spk | `db05e9c6e162` | 2026-12-20 | Rolled back the same day: three hard resets in 15 minutes of desktop use |
 | r3v.spk | `7fae326c912d` | never | Linux 7.4.0. In Backup for some hours on 2026-12-24, then taken out: [locked hard](#the-crash-in-newer-kernels) |
+| r3w.spk | `7fae326c912d` | never | r3v plus the open #7757. Built on 2026-12-25, [never installed or started](#the-crash-in-newer-kernels) |
 
 The build and test diary of each kernel is in git history: `git show 9ca10dd:docs/r3s-kernel.md`, and so on.

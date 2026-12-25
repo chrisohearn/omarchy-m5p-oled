@@ -24,7 +24,7 @@ needs: the new files, their hashes, the scripts that install and check them, and
   Passing the boot checks is not enough: r3u.spk passed all 43 and then reset the Mac three times in 15 minutes, and
   r3v.spk passed all 45 and then locked it after 46 minutes of work ([what is known](kernel.md#the-crash-in-newer-kernels)).
 - Never install r3t.spk, r3u.spk or r3v.spk again. The planned experiment for Backup is
-  [r3w.spk](kernel.md#the-crash-in-newer-kernels), with the open linux #7757. Do not build or install it before the owner has decided.
+  [r3w.spk](kernel.md#the-crash-in-newer-kernels), with the open linux #7757. It is built. Do not install it before the owner has decided.
 - If a kernel crashes, start the other one first and roll back from there. Change no package or boot file while the
   crashing kernel runs.
 
@@ -82,7 +82,7 @@ follows upstream; 120 Hz does block.
    - `pacman -T plymouth-k114s` prints nothing. If it prints the name, an update replaced our build and brought back a
      crash at boot ([plymouth-k114s.md](plymouth-k114s.md));
    - `sudo -n /usr/local/lib/omarchy-k114s/omarchy-patches-apply` reports every patch in place;
-   - `/lib/firmware/apple/isp_2226_02XX.dat` exists. If not, the camera is dead until you make it again
+   - `/lib/firmware/apple/isp_2226_01XX.dat` exists. If not, the camera falls back to a less exact file until you make it again
      ([r3-camera.md](r3-camera.md)).
 
    The Mac also updates itself every day at 06:00 (`omarchy-daily-update.timer`), without `preflight`. If packages have

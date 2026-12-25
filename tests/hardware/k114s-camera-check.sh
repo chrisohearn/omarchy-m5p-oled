@@ -2,7 +2,8 @@
 # Is the camera up, and does it show that it is on? Read-only.
 #   bash tests/hardware/k114s-camera-check.sh             report the device
 #   bash tests/hardware/k114s-camera-check.sh --capture   also save one frame to a private folder; look for the green
-#                                                         square under the notch while it runs, then at the picture
+#                                                         square under the notch while it runs, then at the picture.
+#                                                         The Mac's screen must be awake
 # The kernel drives no camera light on this Mac: the square on the screen is the only sign. A tree without it is BAD
 # and nothing is captured. See docs/r3-camera.md.
 # Test hooks: K114S_DT, K114S_SYS and K114S_DEV replace /proc/device-tree, /sys and /dev.
@@ -50,15 +51,35 @@ dmesg 2>/dev/null | grep -Ei 'apple[-_]isp|isp0|imx958' | tail -25 | sed 's/^/in
 (( failed == 0 )) || exit 1
 (( capture == 1 )) || exit 0
 
-command -v ffmpeg >/dev/null || { bad "ffmpeg is needed for a capture"; exit 1; }
+command -v ffmpeg >/dev/null && command -v python3 >/dev/null || { bad "ffmpeg and python3 are needed for a capture"; exit 1; }
 umask 077
 frames=$(mktemp -d) || { bad "could not create a private folder"; exit 1; }
 trap 'rm -rf -- "$frames"' EXIT
 trap 'exit 1' HUP INT TERM
+# The first three frames are always black while the exposure warms up, so 15 are skipped.
 if ! timeout 20s ffmpeg -nostdin -hide_banner -loglevel error -f v4l2 \
-  -i "${devices[0]}" -frames:v 1 "$frames/frame.png" || [[ ! -s $frames/frame.png ]]; then
+  -i "${devices[0]}" -vf 'select=gte(n\,15)' -frames:v 1 -update 1 "$frames/frame.png" || [[ ! -s $frames/frame.png ]]; then
   bad "no frame saved from ${devices[0]}"
+  info "is the Mac's screen awake? While it sleeps the driver refuses the camera (-19): it cannot show the green square"
+  exit 1
+fi
+# Brightness of the saved picture, 0 to 255. From levels measured on this Mac, converted to the PNG's full range: a
+# warm-up frame has mean 1 and variance 11 at most, a lit room mean 85 and variance 1190.
+if ! light=$(ffmpeg -nostdin -v error -i "$frames/frame.png" -f rawvideo -pix_fmt gray - | python3 -I -c '
+import sys
+data = sys.stdin.buffer.read()
+if not data: sys.exit("no pixels")
+count = [data.count(v) for v in range(256)]
+mean = sum(v * c for v, c in enumerate(count)) / len(data)
+var = sum((v - mean) ** 2 * c for v, c in enumerate(count)) / len(data)
+print("black" if mean < 10 and var < 135 else "flat" if var < 20 else "lit", f"(mean {mean:.1f}, variance {var:.1f})")'); then
+  bad "the saved frame could not be read back; deleted"
+  exit 1
+fi
+if [[ $light != lit* ]]; then
+  bad "the frame is $light: no picture, deleted. A pitch-dark room or a covered lens does this too"
   exit 1
 fi
 trap - EXIT
+ok "the picture is ${light}"
 ok "one frame saved to $frames/frame.png: look at it, then delete it"

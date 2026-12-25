@@ -17,7 +17,7 @@ are on the linked pages. Reviewed on 2026-12-24. Main then was kernel r3s.spk, B
 | Video decoding: H.264, HEVC, VP9 up to 1080p | larger and 10-bit HEVC video | [video](r3-avd-decode.md) |
 | Screenshots and screen recording | | |
 | Loudspeakers, microphones, headphone jack | wired headset: named right, no pop | [sound](r3-audio.md) |
-| Camera | a picture and a video call on today's kernel | [camera](r3-camera.md) |
+| Camera | the green square seen by eye; a video call | [camera](r3-camera.md) |
 | Wi-Fi | a 6 GHz network | [Wi-Fi](wifi-n1.md) |
 | Bluetooth: music and headset microphone | a long call; after sleep; during a big download | [Bluetooth](r3-bluetooth-audio.md) |
 | Touch ID | one finger press with the library installed on 2026-12-24; Touch ID in macOS since Linux uses it too | [Touch ID](r3-touchid.md) |

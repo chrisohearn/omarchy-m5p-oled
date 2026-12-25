@@ -150,6 +150,8 @@ case $_cand in
   # r3v.spk is the first Linux 7.4.0 kernel, on 7fae326c912d.
   r3v.spk) pkgname=linux-k114s; _kcand=r3v-spk; _ver=r3v.spk; _rel=1; _base=7.4.0 ;;
   r3v.spk-main) pkgname=linux-k114s-r3b; _kcand=r3v-spk; _ver=r3v.spk; _rel=1; _base=7.4.0 ;;
+  # r3w.spk is r3v.spk plus aurora-silicon/linux #7757 (0c4db902d7fd), Backup slot only.
+  r3w.spk) pkgname=linux-k114s; _kcand=r3w-spk; _ver=r3w.spk; _rel=1; _base=7.4.0 ;;
   # Attended #3104 trial in the r3e1 Backup slot. Main stays r3f.
   pr3104) pkgname=linux-k114s; _kcand=pr3104; _ver=r3f.pr3104; _rel=1 ;;
   # Attended #3105 trial in the r3e1 Backup slot. Main stays r3f.
@@ -450,7 +452,7 @@ package() {
       ! grep -q 'fw27_panel_edr_max_nits' "$_src/drivers/gpu/drm/apple/dcp.c" ||
       { echo "$_src differs from the pinned r3k source or violates a K114s safety/configuration invariant" >&2; return 1; }
   fi
-  if [[ $_kcand == r3k-spk || $_kcand == r3l-spk || $_kcand == r3m-spk || $_kcand == r3n-spk || $_kcand == r3o-spk || $_kcand == r3p-spk || $_kcand == r3[qrstuv]-spk ]]; then
+  if [[ $_kcand == r3k-spk || $_kcand == r3l-spk || $_kcand == r3m-spk || $_kcand == r3n-spk || $_kcand == r3o-spk || $_kcand == r3p-spk || $_kcand == r3[qrstuvw]-spk ]]; then
     # Pin Stage B Aurora Linux rebases with NOR write gates, v2-only macaudio_j716_cfg, and #3181's 10-nit floor.
     if [[ $_kcand == r3k-spk ]]; then
       local base=f0e5ba150b9c3b2ad34ce7bd0c5c46f6fa374c10
@@ -504,17 +506,25 @@ package() {
         grep -Fxq 'CONFIG_DRM_ASAHI=y' "$_out/.config" &&
         grep -Fxq '# CONFIG_DRM_AURORA is not set' "$_out/.config" ||
         { echo "r3v.spk requires the G17 mailbox fix and the Asahi driver" >&2; return 1; }
+    elif [[ $_kcand == r3w-spk ]]; then
+      local base=7fae326c912dea1899f8b1e8750589d71531f748
+      local tree=7f5a12e726ed900cc8683570eb96a8eb619784df
+      local want_pkgrel='-17.v272-35-k114s-r3w-spk'
+      git -C "$_src" merge-base --is-ancestor aba54ff3b95bf9ba5db0fe87b130eb065024fce8 "$base" &&
+        grep -Fxq 'CONFIG_DRM_ASAHI=y' "$_out/.config" &&
+        grep -Fxq '# CONFIG_DRM_AURORA is not set' "$_out/.config" ||
+        { echo "r3w.spk requires the G17 mailbox fix and the Asahi driver" >&2; return 1; }
     else
       local base=ddc6c4e2ae29fb3219b95cb6861aa13b5605d544
       local tree=6913e18e6ccb514ab584b1d966410e23202169fd
       local want_pkgrel='-17.v272-29-k114s-r3q-spk'
     fi
-    if [[ $_kcand == r3[rstuv]-spk ]]; then
+    if [[ $_kcand == r3[rstuvw]-spk ]]; then
       git -C "$_src" merge-base --is-ancestor f9d2ffb403465a9a3c15851cec8b1ada1f697bce "$base" || return 1
     fi
     local dts_dir="$_src/arch/arm64/boot/dts/apple"
     local k114s_dtb="$_out/arch/arm64/boot/dts/apple/t6050-k114s.dtb"
-    if [[ $_kcand == r3p-spk || $_kcand == r3[qrstuv]-spk ]]; then
+    if [[ $_kcand == r3p-spk || $_kcand == r3[qrstuvw]-spk ]]; then
       # Upstream moved the camera indicator link from the board file into t6050-isp.dtsi. Require the include and the
       # property there, and in the built tree the isp node (the "isp" alias) pointing apple,camera-indicator at the
       # dcp node's phandle. #6120's G17S GPU OPP table must stay included and present as opp-table-gpu.
@@ -554,7 +564,7 @@ package() {
       grep -q '/delete-node/ flash@0;' "$_src/arch/arm64/boot/dts/apple/t6050-k114s.dts" &&
       grep -q 'apple,min-brightness = <10>;' "$_src/arch/arm64/boot/dts/apple/t6050-k114s.dts" &&
       camera_indicator_ok &&
-      { [[ $_kcand != r3[qrstuv]-spk ]] || git -C "$_src" diff --quiet "$base" HEAD -- sound/soc/apple/macaudio.c; } &&
+      { [[ $_kcand != r3[qrstuvw]-spk ]] || git -C "$_src" diff --quiet "$base" HEAD -- sound/soc/apple/macaudio.c; } &&
       grep -q 'apple,k114-macaudio", .data = &macaudio_j716_cfg' "$_src/sound/soc/apple/macaudio.c" &&
       sed -n '/^static struct macaudio_platform_cfg macaudio_j716_cfg = {/,/^};/p' "$_src/sound/soc/apple/macaudio.c" |
         grep -q '\.spk_v2_only = true,' &&
@@ -566,7 +576,7 @@ package() {
       grep -q 'no firmware stop for a deep sleep: refusing it' "$_src/drivers/gpu/drm/apple/dcp.c" &&
       grep -q 'dcp_v27_sleep_selected' "$_src/drivers/gpu/drm/apple/dcp.c" &&
       lacks "$_src/drivers/gpu/drm/apple/dcp.c" 'fw27_panel_edr_max_nits' &&
-      { [[ $_kcand != r3[qrstuv]-spk ]] || grep -q 'panel peak luminance %u nits (ADT)' "$_src/drivers/gpu/drm/apple/dcp.c"; } ||
+      { [[ $_kcand != r3[qrstuvw]-spk ]] || grep -q 'panel peak luminance %u nits (ADT)' "$_src/drivers/gpu/drm/apple/dcp.c"; } ||
       { echo "$_src differs from the pinned $_kcand source or violates a K114s safety/configuration invariant" >&2; return 1; }
   fi
   if [[ $_cand == pr3104 ]]; then

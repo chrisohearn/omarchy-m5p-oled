@@ -94,14 +94,18 @@ have only one possible cause.
 
 - **Firmware:** `asahi,system-fw-version` says `unknown`, as expected. The stub (27.2, `mBoot-20457.41.3`), Stage 1 `1.0.0b13`,
   Stage 2 `1.0.0b23.3` and Limine 12.12.0 did not change. The firmware check passed: 20 files, 13 identities, 0 failures.
+  Later that day `isp_2226_01XX.dat`, a camera file that had been missing all along, was added; the check now covers
+  [21 files](r3-firmware.md).
 - **Firmware report:** 3 of its 87 lines changed, all the same new image for the USB-C/Thunderbolt ports (`acio-phy-cpu1`, `2` and
   `3`): `BFCC82AC-63C4-30FE-BD65-4D63ADEC2123` became `F4C31022-D2B9-3355-B0A3-F0571E36A39E`. The other 24 nodes are the same.
 - **The rest:** 18 processor cores, P9 (175 MB free on the EFI partition), 3024×1986 at 120 Hz, Vulkan (G17S), the speaker gate
   (`v2=1`) and self-check, Bluetooth, the closed boot flash, Wi-Fi, Tailscale and the camera driver (`apple-isp`) were in order.
   No unit had failed. Touch ID: [its own page](r3-touchid.md).
+- **Tried afterwards:** a charger in the right USB-C port gave 60 W (20 V, 3 A), and the [camera](r3-camera.md) delivered 1080p at 30
+  frames a second.
 
-**Not tried since that update:** a start of Backup r3r.spk, a finger on the sensor, a camera picture, a device in a
-USB-C/Thunderbolt port, and in macOS the copy of `k114s_repair.py` and the renewal of `configured/` (step 7).
+**Not tried since that update:** a start of Backup r3r.spk, a finger on the sensor, the camera's green square seen by eye, a USB data
+or Thunderbolt device, and in macOS the copy of `k114s_repair.py` and the renewal of `configured/` (step 7).
 
 ## Keep it current
 

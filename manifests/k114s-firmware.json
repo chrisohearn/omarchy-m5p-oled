@@ -234,13 +234,19 @@
    "source": "extracted"
   },
   {
-   "consumer": "camera ISP setfile carved from macOS appleh16camerad alongside isp_2226_02XX.dat (docs/r3-camera.md step 4)",
+   "consumer": "camera ISP: fallback setfile for this Mac's IMX958 sensor, which the driver takes when isp_2226_01XX.dat is missing",
    "name": "apple/isp_2224_01XX.dat",
    "sha256": "dce21e48ccd35f54bad20bb2dbf043ed0842b1dadf3c5cc6cff8a2279f2aaf16",
    "source": "carved on the owner's Mac from its own macOS (docs/r3-camera.md)"
   },
   {
-   "consumer": "camera ISP setfile for this Mac's IMX958 sensor, carved from macOS appleh16camerad (the ISP driver logs 'setfile apple/isp_2226_02XX.dat'; docs/r3-camera.md)",
+   "consumer": "camera ISP: primary setfile for this Mac's IMX958 sensor on the K114s kernels (r3r, r3s, r3w; platform 0xba, setfile 0x22260101, payload 0x7024, zero-padded to 64 B = 28,736 bytes)",
+   "name": "apple/isp_2226_01XX.dat",
+   "sha256": "aa989d7e0adc9aa8f9e8e5a2c687fd2c69a60f6db2d7913398291ddb6a4f7657",
+   "source": "carved on the owner's Mac from its own macOS (docs/r3-camera.md)"
+  },
+  {
+   "consumer": "camera ISP setfile named by the apple-isp module of the older linux-aurora repair kernel; kept for it. The K114s kernels do not use it",
    "name": "apple/isp_2226_02XX.dat",
    "sha256": "5e2e5c4ac21df0cc0c4c90bff3807a5910cc5547a6c6995956e631d8be73b940",
    "source": "carved on the owner's Mac from its own macOS (docs/r3-camera.md)"
@@ -275,7 +281,7 @@
  "restore_image": {
   "aop": "iBoot-loaded board image k114saop; no /lib/firmware file",
   "build": "26B8125",
-  "camera": "isp_*.dat files; the setfile for this Mac's IMX958 is isp_2226_02XX.dat",
+  "camera": "isp_*.dat files; the setfile for this Mac's IMX958 is isp_2226_01XX.dat",
   "decoder": "avd-fw package (open replacement)",
   "device_class": "k114sap"
  },
