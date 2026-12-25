@@ -47,7 +47,11 @@ In use since 2026-12-24, after [one-boot trials](#aura-b233-trials):
 
 Linux reports the running loader (`1.0.0b23.3`) in `/proc/device-tree/chosen/asahi,m1n1-stage2-version`. On 2026-12-24 that
 folder had no `aurora,trial`, so this was an ordinary start, and it had `aurora,sep-handoff`. Main r3s.spk has started on this
-Stage 2 several times. **Backup r3r.spk has no recorded start on it yet**: its last one, that evening, was still on b21.3.
+Stage 2 several times. **Backup r3r.spk started on it once, on 2026-12-25** (agent-run; no trial, no failed units), and the Mac
+then went back to Main. P9, 120 Hz, Vulkan, Bluetooth, Wi-Fi, the camera driver and the closed boot flash were in order, and
+`aurora-sep status` gave 22 passes and 0 failures; no finger was pressed. The speaker gate was on. The first speaker
+self-check, about 75 seconds after the start, was refused because of audio dropouts while Bluetooth audio played; the next four,
+in silence, passed.
 
 The macOS way back is an older pair, with a self-built Aura b21, proven on 2026-12-15. Backup r3r.spk passed two starts on it
 on 2026-12-18; Main r3s.spk has no recorded start on it.
