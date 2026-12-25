@@ -23,7 +23,7 @@ What the words in these pages mean on this Mac. Each entry links to the page wit
   package is not used.
 - **Pinned tree**: the copy of that device tree from which Stage 2 is rebuilt, kept in two places.
 - **Loader override**: `/usr/lib/asahi-boot/m1n1-ctxr.bin`. If it exists, Stage 2 is built from it and not from the installed Aura
-  package. There is none today.
+  package. Today it holds Aura b23.3, because Edge still ships b21.3 ([k114s-boot.md](docs/k114s-boot.md#stage-2)).
 - **Ordinary start**: Main through the normal Stage 2, with nothing asked for once.
 - **Trial start**: a start that takes a new Stage 2 (through `aura-try`), a Test kernel, or both, one time only.
 - **`aura-try`**: the file on the EFI partition that asks for a Stage 2 trial. `armed` means the next start takes it, `spent` that it

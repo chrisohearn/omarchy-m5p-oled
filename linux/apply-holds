@@ -13,7 +13,7 @@ set -euo pipefail
 root=${K114S_ROOT:-}
 conf=$root/etc/pacman.conf
 list=${K114S_HOLDS_LIST:-$root/usr/local/lib/omarchy-k114s/holds.list}
-CORE="linux-aurora m1n1-aurora uboot-aurora"
+CORE="linux-aurora uboot-aurora"
 BEGIN='# >>> K114s holds (omarchy-m5p-oled): written by /usr/local/lib/omarchy-k114s/apply-holds; edit holds.list, not these lines'
 END='# <<< K114s holds'
 say() { echo "k114s apply-holds: $*"; }

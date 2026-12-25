@@ -17,7 +17,7 @@ For example:
       Backup  Omarchy/linux-k114s          <kernel release>
       Main    Omarchy/linux-k114s-r3b      <kernel release>   <- running now
       Next boot: Main (no test boot pending)
-      Stage 2: the configured m1n1/boot-ctxr.bin (8c26139f)
+      Stage 2: the configured m1n1/boot-ctxr.bin (95dab5ac)
 
 - **Main** is the entry `default_entry` names. **Backup** is the other kernel, the way back. **Test** is an entry asked for
   once ([below](#try-a-kernel-once)). The entry names do not say which is which, and the roles have swapped before, so ask
@@ -32,21 +32,25 @@ For example:
 
 ## Stage 2
 
-In use since 2026-12-18, after a one-boot trial on Main and on Backup:
+In use since 2026-12-24, after [one-boot trials](#aura-b233-trials):
 
 | Part | Bytes | sha256 |
 | --- | ---: | --- |
-| loader, `/usr/lib/asahi-boot/m1n1.bin` of `aura 1.0.0b21.3-1` | 4,079,616 | `1529967e6bfac605af0b3019b510806557f5e8c2631a119b19a744adc9b6fe15` |
+| loader, Aura `v1.0.0b23.3`, as `/usr/lib/asahi-boot/m1n1-ctxr.bin` | 4,177,920 | `2dcf7e23603b191df1cae6751ca274ac4116d008682b5d3b49229549e8041815` |
 | pinned device tree, from the r3r.spk kernel build | 254,801 | `aa4590f3050d3590aeacedca2135201e0741f23549476d2fa831677e33e423a9` |
 | U-Boot, `uboot-aurora 2026.07.aurora12-1`, compressed | 400,969 | `25817df46db35588fb2b37ac876a29c4d76ec1f02d7783f4ff8abe66e573e2f5` |
-| **`m1n1/boot-ctxr.bin`**, the three joined | 4,735,386 | `8c26139f1d9e85ab38e2dadf04fcf1a0f698b38e3cc62d804683d11c2259b4cd` |
-| `m1n1/boot.bin`, not booted; U-Boot is copied from it | 10,190,064 | `3f034428b46021d865795a4cdb47ffb99a827194cb7da3e4711e52441c1e7593` |
+| **`m1n1/boot-ctxr.bin`**, the three joined | 4,833,690 | `95dab5ac263f1dc4e796a04bcd65b84e484a67d47d1043b93dbcba532139ea09` |
+| packaged loader, not booted: `/usr/lib/asahi-boot/m1n1.bin` of `aura 1.0.0b21.3-1` | 4,079,616 | `1529967e6bfac605af0b3019b510806557f5e8c2631a119b19a744adc9b6fe15` |
+| `m1n1/boot.bin`, not booted: starts with the packaged loader; U-Boot is copied from it | 10,190,064 | `3f034428b46021d865795a4cdb47ffb99a827194cb7da3e4711e52441c1e7593` |
 | macOS way back, `k114s-repair/configured/boot-ctxr.bin` | 4,818,205 | `c30439d97fb2acc1ea1617d14ff45df2a21bd8db60f0bcd4bea92cf9a75af8eb` |
 | its tree, `k114s-repair/configured/k114s.dtb` | 255,700 | `4a481d025d6abd1845137711a90e07c3d97fce89afc4bea5cfaf90c61ece7745` |
 
-Linux reports the running loader (`1.0.0b21-gb31fa7f6`) in `/proc/device-tree/chosen/asahi,m1n1-stage2-version`.
-The macOS way back is the pair used before, with a self-built Aura b21, proven on 2026-12-15. The Backup of that day, r3r.spk, passed
-two starts on it on 2026-12-18. Neither of today's kernels, r3s.spk and r3v.spk, has a recorded start on it.
+Linux reports the running loader (`1.0.0b23.3`) in `/proc/device-tree/chosen/asahi,m1n1-stage2-version`. On 2026-12-24 that
+folder had no `aurora,trial`, so this was an ordinary start, and it had `aurora,sep-handoff`. Main r3s.spk has started on this
+Stage 2 several times. **Backup r3r.spk has no recorded start on it yet**: its last one, that evening, was still on b21.3.
+
+The macOS way back is an older pair, with a self-built Aura b21, proven on 2026-12-15. Backup r3r.spk passed two starts on it
+on 2026-12-18; Main r3s.spk has no recorded start on it.
 
 **What rewrites it.** A pacman hook runs `update-boot-ctxr` (source: `linux/update-boot-ctxr-k114s`) whenever a package
 changes a kernel's device trees or `/usr/lib/asahi-boot/`. It joins the installed loader, the pinned tree and the U-Boot
@@ -55,19 +59,25 @@ from `boot.bin`. In doubt it stops and leaves the old file. Three things to know
 - The tree comes from `k114s-repair/k114s.dtb`, or from `/usr/local/lib/omarchy-k114s/k114s.dtb` if that is missing. Keep
   the two identical. A new kernel package never changes the tree, unless someone creates the file
   `/usr/local/lib/omarchy-k114s/use-packaged-dtb`. Do not.
-- A file `/usr/lib/asahi-boot/m1n1-ctxr.bin` replaces the packaged loader. There is none today. While one exists, a new
-  `aura` package does not reach Stage 2.
+- **The loader override is on.** The file `/usr/lib/asahi-boot/m1n1-ctxr.bin` (Aura b23.3) replaces the packaged loader in
+  Stage 2. While it exists, a new `aura` package does not reach Stage 2. `99-k114s-aura-override-watch.hook`, only on the Mac,
+  says so when one is installed.
 - `M1N1_UPDATE_DISABLED=1` in `/etc/default/update-m1n1` stops only the rebuild of `boot.bin`, not this hook. The
-  hook refuses when `boot.bin` does not begin with the installed loader, so a new `aura` needs `boot.bin` rebuilt as well.
+  hook refuses when `boot.bin` does not begin with the installed `m1n1.bin`, so a new `aura` needs `boot.bin` rebuilt as well.
+  That is why `boot.bin` stays on b21.3, like the package, while Stage 2 is on b23.3.
 
 **Why `aura` is held.** Never use Aura b22 with a kernel that contains linux #6536: Touch ID breaks, and both installed
-kernels contain it. Aura b23 and later have the fix, but a new `aura` or `uboot-aurora` makes a new Stage 2, and that needs
-a trial. The configured Stage 2 stays on the official signed Edge `aura 1.0.0b21.3-1` (`8c26139f`) until Edge ships b23.x.
+kernels contain it. Aura b23 and later have the fix, but Edge still ships b21.3. When Edge ships b23.x: try it, adopt it,
+and remove the override and its watch hook, so that Stage 2 follows the signed package again.
 
 <a id="aura-b233-trials"></a>**Aura b23.3 trials, 2026-12-24** (attended, one boot each). Upstream `v1.0.0b23.3` on Stage 1
 `1.0.0b13`, in a Stage 2 with the r3r tree (`aa4590f3…`) and the aurora12 U-Boot (`95dab5ac…`), passed on Main r3s.spk
-(0 failures) and on Backup r3v.spk (38 PASS, 0 FAIL). `aurora,sep-handoff` was there with `handoff_active=1`, and all
-three `LOAD_CATACOMB` restores returned status 0, so the b22 Touch ID fault is gone.
+(0 failures) and on r3v.spk, then in Backup (38 PASS, 0 FAIL). `aurora,sep-handoff` was there with `handoff_active=1`, and the
+three `LOAD_CATACOMB` restores (master, owner, user) returned status 0 and "Restored", so the b22 Touch ID fault is gone. That
+evening it became the configured Stage 2. r3v.spk itself [locked up](kernel.md#the-crash-in-newer-kernels) 46 minutes into
+its trial start.
+
+To go back to b21.3 from Linux, run `rollback.sh --owner-approved` in the kit `stage2-b23.3-20261224`: it puts back `8c26139f` and P9.
 
 ## Try a Stage 2 once
 
@@ -89,13 +99,28 @@ the [one-shot](#try-a-kernel-once) with `--with-stage2-trial` first and `aura-tr
 failed units, and no `Oops`, `BUG` or `WARNING` in the kernel log.
 
 To adopt it, change the loader and both copies of the tree together, then run `update-boot-ctxr`: it must write exactly the
-tested file. Keep the old files on the Linux disk (today's are in
-`/var/lib/k114s-recovery/stage2-b21.3-20261218/promote-before/`) and update the hashes P9 expects.
+tested file. Keep the old files on the Linux disk (the ones before today's are in
+`/var/lib/k114s-recovery/stage2-b23.3-20261224/promote-before/`) and update the hashes P9 expects.
 
 **Leave `k114s-repair/configured/` alone at first.** The macOS tool restores only pairs listed in its `CONFIGURED_SETS`. With
 any other pair in that folder, `rollback stage2` writes nothing and the way back is gone. So replace the pair only after a tool
 that lists the new one is in the macOS folder and has shown it there ([in this order](macos-repair.md#keep-it-current)).
-The repository's tool lists today's Stage 2; the copy in the macOS folder must be updated before the pair is replaced.
+The repository's tool lists today's Stage 2, and so does its copy on the EFI partition (compared 2026-12-24); the copy in the
+macOS folder must be updated before the pair is replaced.
+
+## Limine
+
+Since 2026-12-24 the boot loader is the signed `limine 12.12.0-1`. The Mac starts `EFI/BOOT/BOOTAA64.EFI`:
+
+| File | sha256 |
+| --- | --- |
+| `BOOTAA64.EFI`, 12.12.0 | `1b91a27b66deadf48f31b43596b8a925afdab69a6476fee3ed1797421275b3f5` |
+| `BOOTAA64-K114S-12113.bak`, 12.11.3, the way back | `daede28eb2d98b51855679860c75f87bcfce7b40374381900c0c30584619d591` |
+
+`bootctl status` names the running one (`Product: Limine 12.12.0`). It was first started once from the old loader (`TRIAL PASS`),
+then installed, and as the default it passed the self-test that an erased one-time request stays erased
+(`SELFTEST PASS for Limine 12.12.0`). **A new `limine` needs the same three steps**, because its hook 81 replaces the one loader
+that both kernels use. The kit `limine-12.12.0-20261224` has the scripts.
 
 ## Try a kernel once
 
@@ -129,7 +154,7 @@ P9 is the read-only check to pass before every restart that follows an update or
 only on the Mac; `tools/k114s-edge-update-check report` runs it. This list comes from its first version, and its hashes
 are updated with each new kernel or Stage 2:
 
-- Stage 2, both copies of the pinned tree, and whether a loader override exists;
+- Stage 2, both copies of the pinned tree, and that the loader override is Aura b23.3;
 - `EFI/Linux` holds exactly the two kernel images, and neither contains `appledrm` or `dcp_fabric_core`;
 - the menu holds exactly the two kernel entries, each `#hash` matches, and there is one exact `default_entry`;
 - `k114s-boot-once check` passes, `aura-try` is `spent`, and the sleep targets are masked or gated;
@@ -149,11 +174,12 @@ repair tool's folder ([macos-repair.md](macos-repair.md)) and look first, which 
 | What you see | What to do in macOS |
 | --- | --- |
 | It stops before any kernel text, or Stage 2 was just changed | `sudo ./k114s-repair rollback stage2` |
+| No boot menu any more, after a change of `limine` | [the old Limine](#the-old-limine) |
 | Main fails, Backup was fine | Make Backup the default |
 | Both kernels fail, for example after an update rebuilt both images | `restore-repair`, the last resort |
 
 **Stage 2.** `rollback stage2` marks a pending trial `spent`, then puts back the tree and Stage 2 from
-`k114s-repair/configured/`. If Main then fails, try Backup; today's Backup, r3v.spk, has no recorded start on that pair.
+`k114s-repair/configured/`. If Main then fails, try Backup: r3r.spk has started on that pair, Main r3s.spk never has.
 
 If the tool ends with an error, the files may be restored all the same. `status` can stop with the same error, so compare them
 yourself with the last two rows of the [table](#stage-2). If both match, the rollback is done:
@@ -168,8 +194,17 @@ Without the tool, mount the partition, copy `configured/boot-ctxr.bin` over `m1n
 <a id="back-to-todays-stage-2"></a>**Back to today's Stage 2.** Until this is done, change no kernel or loader package in Linux:
 the hook would join today's loader with the older tree, a pair nobody has tried. In Linux, copy
 `/usr/local/lib/omarchy-k114s/k114s.dtb` over `/boot/efi/k114s-repair/k114s.dtb` and run
-`sudo /usr/local/lib/omarchy-k114s/update-boot-ctxr`. With the table's loader and tree that gives `8c26139f` again (worked out
+`sudo /usr/local/lib/omarchy-k114s/update-boot-ctxr`. With the table's loader and tree that gives `95dab5ac` again (worked out
 from the script, not tried).
+
+<a id="the-old-limine"></a>**The old Limine.** Not tried from macOS yet:
+
+    sudo diskutil mount <EFI volume>
+    sudo cp /Volumes/EFI/EFI/BOOT/BOOTAA64-K114S-12113.bak /Volumes/EFI/EFI/BOOT/BOOTAA64.EFI
+    shasum -a 256 /Volumes/EFI/EFI/BOOT/BOOTAA64.EFI        # daede28e, as in the table under Limine
+    sudo diskutil unmount <EFI volume>
+
+Then start Linux and run `rollback.sh --owner-approved` in the kit `limine-12.12.0-20261224`, so that the package matches again.
 
 **The other kernel.** `sudo ./k114s-repair default k114s` selects the `linux-k114s` slot, whichever role it has. For the
 `linux-k114s-r3b` slot, edit the file by hand:

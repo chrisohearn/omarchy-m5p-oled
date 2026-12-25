@@ -49,11 +49,11 @@ public channel, from the owner's GitHub account.
 
 ## Open items
 
-Checked on GitHub 2026-12-23.
+Checked on GitHub 2026-12-23; the first row 2026-12-24.
 
 | Item | What it is about | What is missing |
 | --- | --- | --- |
-| [linux #7199](https://github.com/aurora-silicon/linux/issues/7199) | Our kernels built from `main` after `44e5d71a3b36` reset the Mac under desktop load | A contributor's K114s ran 31 minutes under GNOME on a stock kernel without a reset. Still to do: Hyprland and Electron load on a stock kernel |
+| [linux #7199](https://github.com/aurora-silicon/linux/issues/7199) | Our kernels built from `main` after `44e5d71a3b36` reset or lock the Mac under desktop load, Linux 7.4.0 (`7fae326c912d`) too ([what is known](docs/kernel.md#the-crash-in-newer-kernels)) | The 7.4.0 result is not in the issue yet; the owner approves the text first. A contributor's K114s ran 31 minutes under GNOME on a stock kernel without a reset. Still to do: r3w on Backup, and Hyprland and Electron load on a stock kernel |
 | [linux #3107](https://github.com/aurora-silicon/linux/issues/3107) | Turning on variable refresh rate crashes the display coprocessor | The panel's real rate at 120, 60 and 24 fps, measured with the paced modes now in `main`. See [VRR](docs/r3-vrr.md) |
 | [speakerguardd #188](https://github.com/aurora-silicon/speakerguardd/issues/188) | Speaker protection for this Mac | Our result with the released packages. A draft is held for the owner: `git show 9ca10dd:docs/upstream-drafts/speakerguardd-174-k114s-aid49-confirmation.md` |
 | [omarchy-mac-pkgs #157](https://github.com/omacom/omarchy-mac-pkgs/pull/157), [#146](https://github.com/omacom/omarchy-mac-pkgs/issues/146) | Microphone names and rules for K boards; here as local patch `0004` | Conflicts with `main` again; then a new review |

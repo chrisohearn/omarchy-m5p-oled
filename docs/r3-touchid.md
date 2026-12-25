@@ -1,11 +1,24 @@
 # Touch ID
 
 Touch ID has worked since 2026-11-16: `sudo`, administrator dialogs and the lock screen accept the finger, other fingers are
-refused, and the enrolled finger survives a restart (tried by the owner). Still open: nobody has checked Touch ID and
-unlocking in macOS since then. Do that at the next macOS start.
+refused, and the enrolled finger survives a restart (tried by the owner, with the packages of that time).
 
-Nothing in this repository is needed for it. The kernel and its device tree know this Mac, and the packages `aurora-sep` and
-`libfprint-aurora` do the rest.
+On 2026-12-24 the fingerprint library changed to Omarchy's official one. After that, over several restarts and on the new Stage 2
+with Aura b23.3, `fprintd-list` still showed `right-index-finger` and `aurora-sep status` gave 22 passes and 0 failures
+(agent-run). Its one warning is harmless: today's driver no longer knows the old setting `xart_writes`. Still open:
+
+- **A real finger press with the new library.** Only the owner can do that: `fprintd-verify`, then `sudo` and the lock screen.
+- Touch ID and unlocking in macOS, which nobody has checked since 2026-11-16. Do that at the next macOS start.
+
+The kernel and its device tree know this Mac. Two packages do the rest:
+
+| Package | From |
+| --- | --- |
+| `libfprint-git 1:1.94.100.r10.g6f9479c-7` | Omarchy Edge, signed, not held. Its Apple driver speaks versions 4 and 5 of the sensor's interface |
+| `aurora-sep 1.17.g8679514f4dff-2` | our rebuild of `-1`, changed only to depend on `libfprint-git`. Held |
+
+They replaced our own `libfprint-aurora 1.94.100-1`. To go back, install the two packages in the `rollback` folder of the kit
+`libfprint-swap-20261224` (in `~/.local/state/k114s-recovery/`) together.
 
     sudo aurora-sep status             # attached, writes enabled, keybag present
     fprintd-list "$USER"               # the enrolled fingers
@@ -20,8 +33,8 @@ Nothing in this repository is needed for it. The kernel and its device tree know
   afterwards rewrites one record, and the guard refuses that unless it was announced. Files on the EFI partition do not count.
 - **After a new loader (`aura`)**, test the finger, `sudo` and the lock screen before you keep it. One loader version broke Touch
   ID: see [k114s-boot.md](k114s-boot.md#stage-2).
-- **Do not use Omarchy's Setup > Security > Fingerprint.** It installs `libfprint-git`, which speaks an older version of the
-  sensor's interface, and it calls this Mac unsupported (last read in November 2026).
+- **Do not use Omarchy's Setup > Security > Fingerprint.** It calls this Mac unsupported (`unsupported:board` from
+  `/usr/lib/omarchy-mac/touchid-eligibility`, 2026-12-24). The library it would install, `libfprint-git`, is the one in use here.
 
 ## How it was set up
 

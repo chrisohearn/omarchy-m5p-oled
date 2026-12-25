@@ -273,20 +273,18 @@ ok "settings greeter Lua applies and records ownership" \
 out=$(inst "$r" "$patches" --undo); rc=$?
 ok "settings greeter Lua undoes to stock" \
   "$rc:$(cmp -s "${patch_file%.patch}.base/$greeter" "$r/usr/$greeter" && echo stock)" "0:stock"
-# The settings package also authorizes the default menu JSONC for factory-reset suppression.
+# The settings package also authorizes the default menu JSONC. No patch changes it now.
 r=$(mk); d=$r/var/lib/pacman/local/omarchy-settings-dev-1-1
 menu=share/omarchy/default/omarchy/omarchy-menu.jsonc
 patches=$BASE/menu-src; mkdir "$patches" "$d" -p "$r/usr/${menu%/*}"
-patch_file=$(printf '%s\n' "$P"/0010-*.patch)
-cp -r "$patch_file" "${patch_file%.patch}.base" "$patches/"
-cp "${patch_file%.patch}.base/$menu" "$r/usr/$menu"
-echo "./usr/$menu sha256digest=$(sha256sum < "$r/usr/$menu" | cut -c1-64)" | gzip > "$d/mtree"
+printf '{\n  "row": {"when":"stock"}\n}\n' > "$r/usr/$menu"; menu_stock=$(sha256sum < "$r/usr/$menu" | cut -c1-64)
+mkpatch "$patches/0001-menu.patch" omarchy-menu.jsonc '{\n  "row": {"when":"stock"}\n}\n' '{\n  "row": {"when":"changed"}\n}\n'
+sed -i "s#\([ab]\)/bin/omarchy-menu.jsonc#\1/$menu#" "$patches/0001-menu.patch"
+echo "./usr/$menu sha256digest=$menu_stock" | gzip > "$d/mtree"
 out=$(inst "$r" "$patches"); rc=$?
-ok "settings menu JSONC applies and records ownership" \
-  "$rc:$(grep -c 'apple,k114s' "$r/usr/$menu"):$(markers "$r")" "0:1:0010-factory-reset-menu-off-on-k114s-until-qualified.applied "
+ok "settings menu JSONC applies and records ownership" "$rc:$(grep -c changed "$r/usr/$menu"):$(markers "$r")" "0:1:0001-menu.applied "
 out=$(inst "$r" "$patches" --undo); rc=$?
-ok "settings menu JSONC undoes to stock" \
-  "$rc:$(cmp -s "${patch_file%.patch}.base/$menu" "$r/usr/$menu" && echo stock)" "0:stock"
+ok "settings menu JSONC undoes to stock" "$rc:$(sha256sum < "$r/usr/$menu" | cut -c1-64)" "0:$menu_stock"
 # A file omarchy-mac owns (the platform data and audio rules): accepted, and applied.
 r=$(mk); d=$r/var/lib/pacman/local/omarchy-mac-1-1; mkdir -p "$d"
 echo "./usr/bin/omarchy-unowned time=1.0 size=2 sha256digest=$(printf 'a\n' | sha256sum | cut -c1-64)" | gzip > "$d/mtree"
@@ -395,36 +393,6 @@ ok "undo after an update: succeeds, files as shipped" "$rc:$(sumof "$r")" "0:$OR
 r=$(mk); out=$(K114S_ROOT=$r bash "$INSTALL" bogus 2>&1); rc=$?; ok "unknown argument: refused" "$rc" 1
 
 # The Limine guard follows the install, retirement and undo of the patches that use it.
-r=$(mk); boot_src=$BASE/boot-src; mkdir "$boot_src"
-boot_patch=$(printf '%s\n' "$P"/0006-*.patch)
-cp "$SRC/0001-test.patch" "$boot_patch" "$boot_src/"
-cp -r "${boot_patch%.patch}.base" "$boot_src/"
-cp "${boot_patch%.patch}.base/bin/omarchy-update-boot-splash" "$r/usr/bin/"
-shipped "$r"
-guard=$r/etc/boot/hooks/pre.d/00-k114s-boot-rebuild-guard
-out=$(inst "$r" "$boot_src"); rc=$?
-ok "0006: installs the executable Limine guard and applies the patch" \
-  "$rc:$(test -x "$guard" && cmp -s "$guard" "$L/${guard##*/}" && echo yes):$(grep -c '0006-.*: applied' <<<"$out")" "0:yes:1"
-out=$(inst "$r"); rc=$?
-ok "0006: retiring the patch removes the guard" "$rc:$(test ! -e "$guard" && echo yes)" "0:yes"
-out=$(inst "$r" "$boot_src") && out=$(inst "$r" "$boot_src" --undo); rc=$?
-ok "0006: undo removes the guard" "$rc:$(test ! -e "$guard" && echo yes)" "0:yes"
-
-# Edge r8584 replaces the command that the installed 0006 patched.
-r=$(mk); boot_old_src=$BASE/boot-old; mkdir "$boot_old_src"
-cp "$SRC/0001-test.patch" "$boot_old_src/"
-printf 'old splash\n' > "$r/usr/bin/omarchy-plymouth-set"
-mkpatch "$boot_old_src/${boot_patch##*/}" omarchy-plymouth-set 'old splash\n' 'guarded old splash\n'
-shipped "$r"
-out=$(inst "$r" "$boot_old_src"); rc=$?
-ok "0006 migration: patched the old command" "$rc:$(cat "$r/usr/bin/omarchy-plymouth-set")" "0:guarded old splash"
-rm -- "$r/usr/bin/omarchy-plymouth-set"
-cp "${boot_patch%.patch}.base/bin/omarchy-update-boot-splash" "$r/usr/bin/"
-shipped "$r"
-out=$(inst "$r" "$boot_src"); rc=$?
-ok "0006 migration: refresh applies to the replacement and leaves the old command absent" \
-  "$rc:$(grep -c '0006-.*: applied' <<<"$out"):$(test ! -e "$r/usr/bin/omarchy-plymouth-set" && echo absent)" "0:1:absent"
-
 r=$(mk); initcpio_src=$BASE/initcpio-src; mkdir "$initcpio_src"
 initcpio_patch=$(printf '%s\n' "$P"/0007-*.patch)
 cp "$SRC/0001-test.patch" "$initcpio_patch" "$initcpio_src/"
@@ -433,7 +401,7 @@ cp "${initcpio_patch%.patch}.base/bin/omarchy-boot-sync-initcpio" "$r/usr/bin/"
 shipped "$r"
 guard=$r/etc/boot/hooks/pre.d/00-k114s-boot-rebuild-guard
 out=$(inst "$r" "$initcpio_src"); rc=$?
-ok "0007 without 0006: installs the executable Limine guard and applies the patch" \
+ok "0007 alone: installs the executable Limine guard and applies the patch" \
   "$rc:$(test -x "$guard" && cmp -s "$guard" "$L/${guard##*/}" && echo yes):$(grep -c '0007-.*: applied' <<<"$out")" "0:yes:1"
 out=$(inst "$r"); rc=$?
 ok "0007: retiring the patch removes the guard and restores the shipped script" \
@@ -475,18 +443,19 @@ ok "0009: undo keeps the guard when the package owns a script that still uses it
   "$rc:$(test -x "$guard" && grep -Fq "${guard##*/}" "$r/usr/bin/omarchy-boot-rebuild" && echo yes)" "0:yes"
 
 # A valid base-only refresh must stage all replacements before taking out the old set.
-refresh_old=$BASE/refresh-old; cp -r "$boot_src" "$refresh_old"
+refresh_old=$BASE/refresh-old; cp -r "$rebuild_src" "$refresh_old"
+cp "$SRC/0001-test.patch" "$refresh_old/"
 cp -r "$M/0001-test.base" "$refresh_old/"
 refresh_new=$BASE/refresh-new; cp -r "$refresh_old" "$refresh_new"
 cp "$newbase/0001-test.base/bin/omarchy-a" "$refresh_new/0001-test.base/bin/"
 r=$(nearby_root)
-cp "${boot_patch%.patch}.base/bin/omarchy-update-boot-splash" "$r/usr/bin/"
+cp "$rebuild_base" "$r/usr/bin/"
 shipped "$r"
 out=$(inst "$r" "$refresh_old"); rc=$?
-ok "refresh fixture: both the merged patch and the boot patch applied" \
-  "$rc:$(grep -cE '000(1|6)-.*: applied' <<<"$out")" "0:2"
+ok "refresh fixture: both the merged patch and the rebuild patch applied" \
+  "$rc:$(grep -cE '000(1|9)-.*: applied' <<<"$out")" "0:2"
 applied_sum=$(sumof "$r")
-boot_sum=$(sha256sum < "$r/usr/bin/omarchy-update-boot-splash")
+rebuild_sum=$(sha256sum < "$r/usr/bin/omarchy-boot-rebuild")
 refresh_snapshot() {
   tar --sort=name --mtime=@0 -cf - -C "$1" usr etc | sha256sum
 }
@@ -509,7 +478,7 @@ SH
 chmod 755 "$refresh_shim/install"
 ln -s install "$refresh_shim/cp"
 ln -s install "$refresh_shim/chmod"
-for fault in install:0001-test.patch "install:${boot_patch##*/}" cp:0001-test.base chmod:0001-test.base \
+for fault in install:0001-test.patch "install:${rebuild_patch##*/}" cp:0001-test.base chmod:0001-test.base \
     install:omarchy-patches-lib.sh install:03-k114s-omarchy-patches.hook install:00-k114s-boot-rebuild-guard; do
   trial=$(mktemp -d "$BASE/refresh.XXXXXX"); cp -a "$r/." "$trial/"
   out=$(PATH=$refresh_shim:$PATH FAIL_REFRESH_SOURCE=$fault inst "$trial" "$refresh_new"); rc=$?
@@ -517,11 +486,11 @@ for fault in install:0001-test.patch "install:${boot_patch##*/}" cp:0001-test.ba
     "$rc:$(grep -cF "injected refresh failure: $fault" <<<"$out"):$(refresh_snapshot "$trial")" "1:1:$installed_snapshot"
   # Simulate the package replacing its files. Run the installed hook's applier directly.
   orig "$trial"; sed -i 's/^# end$/# finish/' "$trial/usr/bin/omarchy-b"
-  cp "${boot_patch%.patch}.base/bin/omarchy-update-boot-splash" "$trial/usr/bin/"
+  cp "$rebuild_base" "$trial/usr/bin/"
   out=$(apply "$trial"); rc=$?
   ok "after $fault: the installed hook reapplies both fixes" \
-    "$rc:$(grep -cE '000(1|6)-.*: applied' <<<"$out"):$(sumof "$trial"):$(sha256sum < "$trial/usr/bin/omarchy-update-boot-splash")" \
-    "0:2:$applied_sum:$boot_sum"
+    "$rc:$(grep -cE '000(1|9)-.*: applied' <<<"$out"):$(sumof "$trial"):$(sha256sum < "$trial/usr/bin/omarchy-boot-rebuild")" \
+    "0:2:$applied_sum:$rebuild_sum"
 done
 if [[ $(id -u) != 0 ]]; then
   trial=$(mktemp -d "$BASE/refresh.XXXXXX"); cp -a "$r/." "$trial/"
