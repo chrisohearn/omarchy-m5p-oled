@@ -66,8 +66,9 @@ two files in [`macos/tools/`](../macos/tools), and [`manifests/r2c.json`](../man
 ## Updating macOS safely
 
 A macOS update replaces the system firmware (`iBoot1`), which Linux shares. Linux's own stub firmware (`iBoot2`) stays at `27.2`
-([the words](../GLOSSARY.md#starting)). These steps have not been run as a whole yet. Never do them on the same day as a kernel test:
-a fault must have only one possible cause.
+([the words](../GLOSSARY.md#starting)). These steps have not been run as a whole yet;
+[the update of 2026-12-25](#update-20261225) got part of the way. Never do them on the same day as a kernel test: a fault must
+have only one possible cause.
 
 1. **In Linux**, before anything else:
    - match a real finger with `fprintd-verify`, `sudo` and the lock screen;
@@ -87,6 +88,20 @@ a fault must have only one possible cause.
    try the finger, the [camera](r3-camera.md#check-it) and both kernels. If Aura does not know the new `iBoot1`,
    `/proc/device-tree/chosen/asahi,system-fw-version` says `unknown`. On a K114s that is only a label.
 7. Only when all of that is good, renew the rescue set in `k114s-repair/configured/` (step 3 of [Keep it current](#keep-it-current)).
+
+<a id="update-20261225"></a>**The update of 2026-12-25.** The owner updated macOS from the 27.3 beta (`iBoot1`
+`mBoot-20457.60.65.0.1`) to the stable 27.3.1 (`mBoot-20457.61.4`). Main r3s.spk then started and passed its checks (agent-run):
+
+- **Firmware:** `asahi,system-fw-version` says `unknown`, as expected. The stub (27.2, `mBoot-20457.41.3`), Stage 1 `1.0.0b13`,
+  Stage 2 `1.0.0b23.3` and Limine 12.12.0 did not change. The firmware check passed: 20 files, 13 identities, 0 failures.
+- **Firmware report:** 3 of its 87 lines changed, all the same new image for the USB-C/Thunderbolt ports (`acio-phy-cpu1`, `2` and
+  `3`): `BFCC82AC-63C4-30FE-BD65-4D63ADEC2123` became `F4C31022-D2B9-3355-B0A3-F0571E36A39E`. The other 24 nodes are the same.
+- **The rest:** 18 processor cores, P9 (175 MB free on the EFI partition), 3024×1986 at 120 Hz, Vulkan (G17S), the speaker gate
+  (`v2=1`) and self-check, Bluetooth, the closed boot flash, Wi-Fi, Tailscale and the camera driver (`apple-isp`) were in order.
+  No unit had failed. Touch ID: [its own page](r3-touchid.md).
+
+**Not tried since that update:** a start of Backup r3r.spk, a finger on the sensor, a camera picture, a device in a
+USB-C/Thunderbolt port, and in macOS the copy of `k114s_repair.py` and the renewal of `configured/` (step 7).
 
 ## Keep it current
 
