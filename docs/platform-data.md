@@ -1,7 +1,7 @@
 # Names and rules Omarchy keeps for each Mac
 
 The package `omarchy-mac` holds what Omarchy has to know about each Mac model: the size of the notch, the names of the sound
-devices, and a few rules for them. It knows the notch of this Mac since 0.2.13. Its sound rules were written for `J` boards,
+devices, and a few rules for them. It knows the notch of this Mac since 0.2.8. Its sound rules were written for `J` boards,
 and this Mac is a `K` board, so [patch `0004`](../patches/omarchy/0004-omarchy-mac-k-board-audio-names.patch) widens them. The
 patch is installed ([omarchy-patches.md](omarchy-patches.md)).
 
