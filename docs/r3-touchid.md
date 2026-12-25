@@ -6,8 +6,10 @@ refused, and the enrolled finger survives a restart (tried by the owner, with th
 On 2026-12-24 the fingerprint library changed to Omarchy's official one. After that, over several restarts and on the new Stage 2
 with Aura b23.3, `fprintd-list` still showed `right-index-finger` and `aurora-sep status` gave 22 passes and 0 failures
 (agent-run). Its one warning was harmless: today's driver no longer knows the old settings `xart_writes` and `provision_keybag`.
-Since 2026-12-25 our file no longer sets them ([step 2](#how-it-was-set-up)), so the warning should be gone after the next
-restart; nobody has checked that yet. **That status cannot replace a real finger match**: it reports `matching` as `unverified`
+Since 2026-12-25 our file no longer sets them ([step 2](#how-it-was-set-up)), and the warning is gone. After the restart that
+followed [that day's macOS update](macos-repair.md#update-20261225), the status gave **23 passes, 0 warnings and 0 failures**. The
+kernel log had no `unknown parameter` line for `apple_sep` and no refusal by the xART guard, and `LOAD_CATACOMB` returned status 0
+for master, owner and user (agent-run). **That status cannot replace a real finger match**: it reports `matching` as `unverified`
 and still counts it as a pass. Still open:
 
 - **A real finger press with the new library.** Only the owner can do that: `fprintd-verify`, then `sudo` and the lock screen.
