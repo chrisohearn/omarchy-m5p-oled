@@ -64,12 +64,24 @@ r3v showed the pattern of [linux #7199](https://github.com/aurora-silicon/linux/
 Mac came back on Main by itself. Backup then went back to r3r.spk. That start was also the trial of Aura b23.3, but r3t and r3u
 crashed on b21.3, so the loader does not explain the pattern.
 
-**Best suspect, not proven:** [linux #6268](https://github.com/aurora-silicon/linux/pull/6268). It lets the graphics driver hand
-over up to four drawing jobs at a time (`MAX_LOAN_BATCH = 4`). It came into `main` between r3s and r3t.
+**Best suspect, not proven: a kernel stack overflow in the graphics driver.**
+[linux #6268](https://github.com/aurora-silicon/linux/pull/6268) came into `main` between r3s and r3t. It lets the driver hand over up
+to four drawing jobs at a time, and that made one function, `drain()`, use more of the kernel's 32 KiB stack. Read with
+`llvm-objdump` from our own compiled kernels on 2026-12-25 (agent-run; no r3u build was kept):
 
-**Next experiment, on Backup only: r3w.** The same driver with `MAX_LOAN_BATCH = 1`, and with the kernel's lockup detectors
-switched on, so that a freeze leaves a trace. It is not built yet. If r3w survives a real soak, #6268 is the likely cause; if it
-does not, the detectors should say where it hung.
+| Stack used by | r3s.spk, works | r3t.spk, fails | r3v.spk, fails |
+| --- | ---: | ---: | ---: |
+| `drain()`, compiled into `rt_sub_thunk` | 800 B | 1,808 B | 1,808 B |
+| `Vacated::drop()` | 1,760 B | 1,760 B | 1,760 B |
+
+Those 1,008 bytes more are exactly what the open [linux #7757](https://github.com/aurora-silicon/linux/pull/7757) describes: on an
+M5 Pro under heavy computing work, a chain of calls that holds both functions runs past the end of the stack. Its author
+worked out that the fix brings the deepest use down to 29,376 of 32,768 bytes. It applies cleanly to our r3t and r3v source trees.
+What is missing is a trace from this Mac: our crashes came under desktop load, and nothing recorded yet shows that they are this overflow.
+
+**Planned next experiment, on Backup only: r3w.spk.** Linux 7.4.0 (`7fae326c912d`, as in r3v) with our boot flash patch and #7757,
+and nothing else changed. `MAX_LOAN_BATCH` stays at 4, so that the result says something about #7757 alone. It is not built, and the
+owner has not decided on it yet. If it survives a real soak, the overflow is the likely cause; if it does not, look elsewhere.
 
 ## Hard lessons
 

@@ -17,14 +17,17 @@ Look for the square while the second command runs, then look at the picture. The
 | Problem | Look at |
 | --- | --- |
 | no camera device | `sudo dmesg \| grep -i isp`: the loader must hand the camera over with platform id `0xba` |
-| green or grey cast, wrong exposure | the tuning file below is missing or old |
+| green or grey cast, wrong exposure | the tuning file below is missing |
 | the picture is fine, but an app shows nothing | pick the camera in the app's settings; the video decoder also has a `/dev/video*` entry |
 
 ## The tuning file
 
 The sensor (a Sony IMX958) needs Apple's settings for colour and exposure: `/lib/firmware/apple/isp_2226_02XX.dat`. Without it the
 driver takes a more general file or none, and the picture looks wrong. The file is Apple's, so it is not in this repository and no
-package brings it. It comes out of this Mac's own macOS, read from Linux. **Do this again after a macOS update.**
+package brings it. It comes out of this Mac's own macOS, read from Linux.
+
+**A macOS update does not touch it.** The file lives in Linux, and Linux's stub firmware stays at 27.2. After an update, only
+[check the camera](#check-it) again. The steps below are for a file that is lost:
 
 1. Build [linux-apfs-rw](https://github.com/linux-apfs/linux-apfs-rw) for the running kernel:
    `kmake -C <kernel source> O=<kernel build folder> M=$PWD modules` ([build setup](kernel-build.md)).

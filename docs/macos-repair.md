@@ -63,6 +63,31 @@ If the macOS folder is lost, its first four files come from this repository: [`m
 two files in [`macos/tools/`](../macos/tools), and [`manifests/r2c.json`](../manifests/r2c.json) saved as `manifest.json`.
 `promotion/` and `payload/` hold boot images that are not public.
 
+## Updating macOS safely
+
+A macOS update replaces the system firmware (`iBoot1`), which Linux shares. Linux's own stub firmware (`iBoot2`) stays at `27.2`
+([the words](../GLOSSARY.md#starting)). These steps have not been run as a whole yet. Never do them on the same day as a kernel test:
+a fault must have only one possible cause.
+
+1. **In Linux**, before anything else:
+   - match a real finger with `fprintd-verify`, `sudo` and the lock screen;
+   - start Backup once, then go back to Main, and pass [P9](k114s-boot.md#what-p9-checks);
+   - save the output of `nproc` and `sudo build/k114s-adt.py firmware-report`;
+   - copy a fresh image of the partition `iBootSystemContainer` to another machine. It is
+     [evidence, not an undo](r3-touchid.md#how-it-was-set-up).
+2. **In macOS, before the update**, restart and unlock with the FileVault password, then lock the screen and unlock it with Touch ID.
+   If either fails, stop: the update is not the cause, and must not hide it.
+3. Copy the current rescue tool into the repair folder and run `status` (step 2 of [Keep it current](#keep-it-current)).
+4. In System Settings > General > Software Update, switch Beta Updates off. Install only the stable release. Do not touch the `27.2`
+   stub, do not run the Linux installer again, and do not arm
+   [`aurora-sep-policy-change --expect`](r3-touchid.md#rules).
+5. Try the password and Touch ID in macOS again. Expect macOS to have made itself the startup disk: choose Omarchy again in
+   System Settings > General > Startup Disk, or in Startup Options with the power button held.
+6. **Back in Linux**, compare `nproc` and the firmware report with step 1, run the [firmware check](r3-firmware.md), and pass P9. Then
+   try the finger, the [camera](r3-camera.md#check-it) and both kernels. If Aura does not know the new `iBoot1`,
+   `/proc/device-tree/chosen/asahi,system-fw-version` says `unknown`. On a K114s that is only a label.
+7. Only when all of that is good, renew the rescue set in `k114s-repair/configured/` (step 3 of [Keep it current](#keep-it-current)).
+
 ## Keep it current
 
 Nothing updates the tool in macOS by itself. After a change to it, or a new Stage 2:
