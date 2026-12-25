@@ -73,4 +73,8 @@ As root, then restart:
 
 and copy the old `/etc/pam.d/sudo` back from `/var/lib/k114s-recovery/touchid/pam-before-*/`.
 
+Removing `/etc/modprobe.d/aurora-sep-xart.conf` brings back the package's read-only file, but that only works for drivers that
+know `xart_writes` and `provision_keybag`; on today's kernel, `systemctl disable aurora-sep.service` is what stops the driver
+from loading.
+
 The key bag and the finger stay in the enclave until `install-aurora-sep.sh --reset-touchid`.
