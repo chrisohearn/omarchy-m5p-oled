@@ -25,7 +25,7 @@ here=$(cd "$(dirname "$0")" && pwd); w=$(mktemp -d); trap 'rm -r -- "$w" </dev/n
 fail=0; skipped=0; ok() { echo "ok   $*"; }; no() { echo "FAIL $*"; fail=1; }
 bsdtar -xf "$pkg" -C "$w" || { echo "cannot unpack $pkg"; exit 2; }
 info() { sed -n "s/^$1 = //p" "$w/.PKGINFO"; }
-ver=$(info pkgver); cand=${ver#7.3.0.}; cand=${cand%-*}
+ver=$(info pkgver); cand=${ver#7.[34].0.}; cand=${cand%-*}
 symvers=${3:-${K114S_OUT:-${K114S_BUILD_ROOT:-$HOME/k114s-build}/build/$cand}/Module.symvers}
 n=$(ls "$w/usr/lib/modules" | wc -l); [ "$n" = 1 ] && ok "one module directory" || no "$n module directories"
 rel=$(ls "$w/usr/lib/modules"); m=$w/usr/lib/modules/$rel
@@ -67,6 +67,8 @@ case $rel in
   *-k114s-r3s-spk-ARCH) want=linux-k114s; alternate=linux-k114s-r3b ;; # r3s.spk rebases Stage B onto main 44e5d71a3b36
   *-k114s-r3t-spk-ARCH) want=linux-k114s; alternate=linux-k114s-r3b ;; # r3t.spk rebases Stage B onto main 9e644d8c8d06
   *-k114s-r3u-spk-ARCH) want=linux-k114s; alternate=linux-k114s-r3b ;; # r3u.spk rebases Stage B onto main db05e9c6e162
+  *-k114s-r3v-spk-ARCH) want=linux-k114s; alternate=linux-k114s-r3b ;; # r3v.spk moves to Linux 7.4.0 on main 7fae326c912d
+  *-k114s-r3w-spk-ARCH) want=linux-k114s ;; # r3w.spk is r3v.spk plus #7757, Backup slot only
   *-k114s-pr3104-ARCH) want=linux-k114s ;; # temporary #3104 trial in the r3e1 Backup slot
   *-k114s-pr3105-ARCH) want=linux-k114s ;; # attended #3105 trial in the r3e1 Backup slot
   *) want= ;;
@@ -85,7 +87,7 @@ fi
 [ -z "$(find "$w" -type l)" ] && ok "no symbolic links (no build/source)" || { no "symbolic links:"; find "$w" -type l; }
 diff <(ls "$m/dtbs") "$here/dtbs.list" >/dev/null && ok "dtbs are exactly dtbs.list ($(wc -l < "$here/dtbs.list"))" || no "dtbs differ from dtbs.list"
 [ -s "$m/dtbs/t6050-k114s.dtb" ] && ok "t6050-k114s.dtb present" || no "t6050-k114s.dtb missing"
-if [[ $rel == *-k114s-r3h-ARCH || $rel == *-k114s-r3i-ARCH || $rel == *-k114s-r3j-ARCH || $rel == *-k114s-r3k-ARCH || $rel == *-k114s-r3k-spk-ARCH || $rel == *-k114s-r3l-spk-ARCH || $rel == *-k114s-r3m-spk-ARCH || $rel == *-k114s-r3n-spk-ARCH || $rel == *-k114s-r3o-spk-ARCH || $rel == *-k114s-r3p-spk-ARCH || $rel == *-k114s-r3[qrstu]-spk-ARCH ]]; then
+if [[ $rel == *-k114s-r3h-ARCH || $rel == *-k114s-r3i-ARCH || $rel == *-k114s-r3j-ARCH || $rel == *-k114s-r3k-ARCH || $rel == *-k114s-r3k-spk-ARCH || $rel == *-k114s-r3l-spk-ARCH || $rel == *-k114s-r3m-spk-ARCH || $rel == *-k114s-r3n-spk-ARCH || $rel == *-k114s-r3o-spk-ARCH || $rel == *-k114s-r3p-spk-ARCH || $rel == *-k114s-r3[qrstuvw]-spk-ARCH ]]; then
   forbidden='nvram|jedec,spi-nor'
   forbidden_desc='NVRAM partition or SPI NOR device'
   if [[ $rel == *-k114s-r3i-ARCH || $rel == *-k114s-r3j-ARCH || $rel == *-k114s-r3k-ARCH ]]; then
@@ -128,20 +130,20 @@ strings -a "$m/vmlinuz" | grep -q "Linux version $rel " && ok "vmlinuz banner na
 drm=$(find "$m" -name appledrm.ko | head -1)
 if [ -n "$drm" ] && strings -a "$drm" | grep -q 'brightness requests below %u nits are raised to %u nits'; then floor=yes; else floor=no; fi
 case $ver in
-  *.b[0-9]*|*.c[0-9]*|*.r3c*|*.r3d*|*.r3e*|*.r3f*|*.r3g*|*.r3h*|*.r3i*|*.r3j*|*.r3k*|*.r3l*|*.r3m*|*.r3n*|*.r3o*|*.r3p*|*.r3[qrstu]*) [ $floor = yes ] && ok "version $ver: appledrm carries the brightness floor (brightness 0006)" || no "version $ver: appledrm lacks the brightness floor (brightness 0006)" ;;
+  *.b[0-9]*|*.c[0-9]*|*.r3c*|*.r3d*|*.r3e*|*.r3f*|*.r3g*|*.r3h*|*.r3i*|*.r3j*|*.r3k*|*.r3l*|*.r3m*|*.r3n*|*.r3o*|*.r3p*|*.r3[qrstuvw]*) [ $floor = yes ] && ok "version $ver: appledrm carries the brightness floor (brightness 0006)" || no "version $ver: appledrm lacks the brightness floor (brightness 0006)" ;;
   *) echo "info version $ver: appledrm brightness floor $floor" ;;
 esac
 # The HDR build (version ...r3b.c<N>, docs/r3-hdr.md) must carry the Display P3 default and the EDR cap at 500 nits;
 # r3c (docs/r3c-kernel.md) carries the same series. r3f (docs/r3f-kernel.md) takes upstream's EDR value (#2694) and
 # drops the K114s cap: its parameter is still there, with a default of 0 (the panel's own peak).
 case $ver in
-  *.c[0-9]*|*.r3c*|*.r3d*|*.r3e*|*.r3f*|*.r3g*|*.r3h*|*.r3i*|*.r3j*|*.r3k*|*.r3l*|*.r3m*|*.r3n*|*.r3o*|*.r3p*|*.r3[qrstu]*)
+  *.c[0-9]*|*.r3c*|*.r3d*|*.r3e*|*.r3f*|*.r3g*|*.r3h*|*.r3i*|*.r3j*|*.r3k*|*.r3l*|*.r3m*|*.r3n*|*.r3o*|*.r3p*|*.r3[qrstuvw]*)
     if [ -n "$drm" ] && strings -a "$drm" | grep -q 'EDID primaries default to Display P3'; then ok "version $ver: appledrm carries the Display P3 default (hdr 0001)"
     else no "version $ver: appledrm lacks the Display P3 default (hdr 0001)"; fi ;;
 esac
 case $ver in
   # #6541 (42ca78bcd37f3) demoted dcp.c's "(ADT)" log to dev_dbg, which compiles out when CONFIG_DYNAMIC_DEBUG=n.
-  *.r3[qrstu]*)
+  *.r3[qrstuvw]*)
     if [ -n "$drm" ] && strings -a "$drm" | grep -q 'EDRPotentialHeadroom' && strings -a "$drm" | grep -q 'panel peak luminance %u nits' && ! modinfo -F parm "$drm" | grep -q '^fw27_panel_edr_max_nits:'; then
       ok "version $ver: appledrm uses upstream ADT/EDR peak luminance without fw27_panel_edr_max_nits cap (#2694, #6541)"
     else
@@ -181,7 +183,7 @@ case $ver in
     else no "version $ver: apple-sep does not admit apple,k114s (sep 0001)"; fi ;;
   # r3d carries aurora-silicon/linux #2631: the T6050 profile is chosen by the SoC compatible, so every apple,t6050
   # board (the K114s too) gets it and the module no longer names the K114s
-  *.r3d*|*.r3e*|*.r3f*|*.r3g*|*.r3h*|*.r3i*|*.r3j*|*.r3k*|*.r3l*|*.r3m*|*.r3n*|*.r3o*|*.r3p*|*.r3[qrstu]*)
+  *.r3d*|*.r3e*|*.r3f*|*.r3g*|*.r3h*|*.r3i*|*.r3j*|*.r3k*|*.r3l*|*.r3m*|*.r3n*|*.r3o*|*.r3p*|*.r3[qrstuvw]*)
     sep=$(find "$m" -name apple-sep.ko | head -1)
     if [ -n "$sep" ] && grep -a -q 'apple,t6050' "$sep"; then ok "version $ver: apple-sep picks the T6050 profile by SoC (#2631)"
     else no "version $ver: apple-sep has no T6050 SoC selection (#2631)"; fi ;;
@@ -198,7 +200,7 @@ esac
 # partition and a known flash part, and every refusal is logged. The K114s has neither, so it stays read-only and the
 # module names no K114s row (the PKGBUILD source guard checks the DT and the part table).
 case $ver in
-  *.r3e*|*.r3f*|*.r3g*|*.r3h*|*.r3i*|*.r3j*|*.r3k*|*.r3l*|*.r3m*|*.r3n*|*.r3o*|*.r3p*|*.r3[qrstu]*)
+  *.r3e*|*.r3f*|*.r3g*|*.r3h*|*.r3i*|*.r3j*|*.r3k*|*.r3l*|*.r3m*|*.r3n*|*.r3o*|*.r3p*|*.r3[qrstuvw]*)
     q=$(find "$m" -name spi-apple-qspi.ko | head -1)
     if [ -n "$q" ] && strings -a "$q" | grep -q 'NVRAM denied: reason=' && ! strings -a "$q" | grep -q -x 'apple,k114s'; then ok "version $ver: spi-apple-qspi has #2817's fail-closed NVRAM policy and no K114s write row"
     else no "version $ver: spi-apple-qspi is not #2817's NVRAM policy without a K114s row"; fi ;;
@@ -209,7 +211,7 @@ case $ver in
     if [ -n "$a" ] && strings -a "$a" | grep -q 'sensor blob'; then ok "version $ver: aop carries the 193-byte calibration message (r3c 0004)"
     else no "version $ver: aop lacks the 193-byte calibration message (r3c 0004)"; fi ;;
 esac
-if [[ $rel == *-k114s-r3g-ARCH || $rel == *-k114s-r3g-pr3461-ARCH || $rel == *-k114s-r3h-ARCH || $rel == *-k114s-r3i-ARCH || $rel == *-k114s-r3j-ARCH || $rel == *-k114s-r3k-ARCH || $rel == *-k114s-r3k-spk-ARCH || $rel == *-k114s-r3l-spk-ARCH || $rel == *-k114s-r3m-spk-ARCH || $rel == *-k114s-r3n-spk-ARCH || $rel == *-k114s-r3o-spk-ARCH || $rel == *-k114s-r3p-spk-ARCH || $rel == *-k114s-r3[qrstu]-spk-ARCH ]]; then
+if [[ $rel == *-k114s-r3g-ARCH || $rel == *-k114s-r3g-pr3461-ARCH || $rel == *-k114s-r3h-ARCH || $rel == *-k114s-r3i-ARCH || $rel == *-k114s-r3j-ARCH || $rel == *-k114s-r3k-ARCH || $rel == *-k114s-r3k-spk-ARCH || $rel == *-k114s-r3l-spk-ARCH || $rel == *-k114s-r3m-spk-ARCH || $rel == *-k114s-r3n-spk-ARCH || $rel == *-k114s-r3o-spk-ARCH || $rel == *-k114s-r3p-spk-ARCH || $rel == *-k114s-r3[qrstuvw]-spk-ARCH ]]; then
   config="$w/usr/share/$name/config-$rel"
   if [[ $rel == *-k114s-r3u-spk-ARCH ]]; then
     if [[ $rel == 7.3.0-17.v272-33-k114s-r3u-spk-ARCH && $ver == 7.3.0.r3u.spk-1 ]] &&
@@ -217,6 +219,22 @@ if [[ $rel == *-k114s-r3g-ARCH || $rel == *-k114s-r3g-pr3461-ARCH || $rel == *-k
       ok "$ver matches the r3u.spk release and uses the Asahi driver"
     else
       no "r3u.spk release, version or graphics driver selection"
+    fi
+  fi
+  if [[ $rel == *-k114s-r3v-spk-ARCH ]]; then
+    if [[ $rel == 7.4.0-17.v272-34-k114s-r3v-spk-ARCH && $ver == 7.4.0.r3v.spk-1 ]] &&
+       grep -Fxq 'CONFIG_DRM_ASAHI=y' "$config" && grep -Fxq '# CONFIG_DRM_AURORA is not set' "$config"; then
+      ok "$ver matches the r3v.spk release and uses the Asahi driver"
+    else
+      no "r3v.spk release, version or graphics driver selection"
+    fi
+  fi
+  if [[ $rel == *-k114s-r3w-spk-ARCH ]]; then
+    if [[ $rel == 7.4.0-17.v272-35-k114s-r3w-spk-ARCH && $ver == 7.4.0.r3w.spk-1 ]] &&
+       grep -Fxq 'CONFIG_DRM_ASAHI=y' "$config" && grep -Fxq '# CONFIG_DRM_AURORA is not set' "$config"; then
+      ok "$ver matches the r3w.spk release and uses the Asahi driver"
+    else
+      no "r3w.spk release, version or graphics driver selection"
     fi
   fi
   if grep -Fxq '# CONFIG_APPLE_SOC_SLEEP is not set' "$config" &&

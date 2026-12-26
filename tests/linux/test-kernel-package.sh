@@ -9,11 +9,15 @@ trap 'rm -rf -- "$w"' EXIT
 failures=0
 bad() { printf 'FAIL %s\n' "$*"; [[ ! -s $w/log ]] || sed 's/^/  | /' "$w/log"; failures=$((failures + 1)); }
 
-# The two installed kernels: name, build number, upstream commit, source tree with this repository's patch.
-declare -A number=([r3r.spk]=30 [r3s.spk]=31)
-declare -A base=([r3r.spk]=83a914b881b8eeebb464d0ae30cf2f1c600230af [r3s.spk]=44e5d71a3b36945aa0cfe2252f82f8f80db5a9ab)
-declare -A tree=([r3r.spk]=676f4ad31391c70bfc1184e7046a926f196dea98 [r3s.spk]=356aa48574941e9dc88a0448a72b3a41cf744943)
-release_of() { printf '7.3.0-17.v272-%s-k114s-%s-ARCH' "${number[$1]}" "${1//./-}"; }
+# The two installed kernels and the Linux 7.4.0 one after them: name, Linux version, build number, upstream commit, source
+# tree with this repository's patch.
+declare -A linux=([r3r.spk]=7.3.0 [r3s.spk]=7.3.0 [r3v.spk]=7.4.0)
+declare -A number=([r3r.spk]=30 [r3s.spk]=31 [r3v.spk]=34)
+declare -A base=([r3r.spk]=83a914b881b8eeebb464d0ae30cf2f1c600230af [r3s.spk]=44e5d71a3b36945aa0cfe2252f82f8f80db5a9ab
+  [r3v.spk]=7fae326c912dea1899f8b1e8750589d71531f748)
+declare -A tree=([r3r.spk]=676f4ad31391c70bfc1184e7046a926f196dea98 [r3s.spk]=356aa48574941e9dc88a0448a72b3a41cf744943
+  [r3v.spk]=f76f3b1842d026a5c25e6dea4fec14191f228b9b)
+release_of() { printf '%s-17.v272-%s-k114s-%s-ARCH' "${linux[$1]}" "${number[$1]}" "${1//./-}"; }
 
 mkdir -p "$w"/{bin,good/src,good/out,mods}
 # No other kernel is installed as far as the checks can see.
@@ -26,7 +30,8 @@ shift 2                               # -C TREE
 case $1 in
   rev-parse) echo "$GIT_TREE" ;;
   merge-base) [[ " $GIT_BASE 625fd0f156875e90ad8561c5dc5ae1b4e17cd5e7 0042866636a609694ab0f99b433711b0a12baedc \
-    f9d2ffb403465a9a3c15851cec8b1ada1f697bce " == *" $3 "* ]] ;;
+    f9d2ffb403465a9a3c15851cec8b1ada1f697bce \
+    aba54ff3b95bf9ba5db0fe87b130eb065024fce8 " == *" $3 "* ]] ;;
   diff) [[ $3 == HEAD || $3 == "$GIT_BASE" ]] ;;
   *) exit 2 ;;
 esac
@@ -122,8 +127,10 @@ start() { # a fresh good build of KERNEL in $w/src and $w/out
   local release; release=$(release_of "$1")
   rm -rf "$w/src" "$w/out"; cp -r "$w/good/src" "$w/good/out" "$w"
   [[ $1 == r3s.spk ]] || LC_ALL=C sed -i "s/$r3s/$release/" "$w/out/modules/kernel/"*.ko
-  printf -- "${release#7.3.0}" | sed 's/-ARCH$//' > "$w/src/localversion.10-pkgrel"
+  printf -- "${release#"${linux[$1]}"}" | sed 's/-ARCH$//' > "$w/src/localversion.10-pkgrel"
   echo "$release" > "$w/out/include/config/kernel.release"
+  # The 7.4.0 recipe requires the built-in Asahi driver, as the real build has it.
+  [[ $1 != r3v.spk ]] || sed -i 's/^CONFIG_DRM_ASAHI=m/CONFIG_DRM_ASAHI=y/' "$w/out/.config"
   image "$release"
   export GIT_TREE=${tree[$1]} GIT_BASE=${base[$1]} GIT_DIRTY=
 }
@@ -138,7 +145,7 @@ check() { # check-package.sh on $w/pkg
   K114S_BUILD_ROOT=$w PATH="$w/bin:$PATH" "$recipe/check-package.sh" "$w/test.pkg.tar" "$@" > "$w/log" 2>&1
 }
 
-for kernel in r3r.spk r3s.spk; do
+for kernel in r3r.spk r3s.spk r3v.spk; do
   start "$kernel"
   for slot in '' -main; do
     want=linux-k114s; [[ -z $slot ]] || want=linux-k114s-r3b
@@ -192,6 +199,13 @@ refuse_build 'uncommitted source changes' export 'GIT_DIRTY=diff --quiet HEAD'
 refuse_build 'another build number in the source' sed -i s/v272-31/v272-32/ localversion.10-pkgrel
 refuse_build 'the release name of another kernel' tee "$out/include/config/kernel.release" <<< "$(release_of r3r.spk)"
 cd "$w"
+start r3v.spk
+sed -i 's/^CONFIG_DRM_ASAHI=y/CONFIG_DRM_ASAHI=m/' "$out/.config"
+! pack r3v.spk || bad 'the PKGBUILD packs r3v.spk without the built-in Asahi driver'
+# Without K114S_OUT the check finds the 7.4.0 build's symbol list by the package version.
+start r3v.spk; pack r3v.spk || bad 'the PKGBUILD refuses a good r3v.spk build'
+mkdir -p "$w/build/r3v.spk"; cp "$w/out/Module.symvers" "$w/build/r3v.spk/"
+check || bad 'check-package.sh does not find the Linux 7.4.0 build directory'
 
 broken() { # LINE COMMAND...: change the good package tree, then expect LINE (a pattern) and a failed check
   local line=$1; shift

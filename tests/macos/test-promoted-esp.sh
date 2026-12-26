@@ -815,14 +815,14 @@ try: sys.exit(r.main(["k114s-repair"] + sys.argv[3:]))
 except r.Stop as stop: print("k114s-repair: STOPPED: %s" % stop); sys.exit(1)' "$B/tools" "$W/known.json" "$@"; }
 mkb13 after; out=$(BI status --esp-dir "$E" 2>&1); has "b13: built into the tool, it is known with no file on the ESP" "$out" "Stage 2 (boot-ctxr):   aura-b13-loader-other-trees(1)"
 # the tool built-in entries: the b13 and b15 loaders (3,932,160 bytes each), the pin loader and the aurora9 tail
-ok "the built-in loaders and U-Boot tails are the pin loader, b13, b15, b18, b21, b21-r69, b21.3, aurora9 and aurora12" "$(cd "$B/tools" && python3 -I -c 'import sys; sys.path.insert(0, "."); import k114s_repair as r
+ok "the built-in loaders and U-Boot tails are the pin loader, b13, b15, b18, b21, b21-r69, b21.3, b23.3, aurora9 and aurora12" "$(cd "$B/tools" && python3 -I -c 'import sys; sys.path.insert(0, "."); import k114s_repair as r
 print(" ".join("%s:%d:%s" % (n, z, d[:8]) for n, z, d in r.KNOWN_LOADERS), " ".join("%s:%s" % (n, d[:8]) for n, d in r.KNOWN_TRAILERS), r.KNOWN_LOADERS[1][2], r.KNOWN_TRAILERS[0][1])')" \
-  "pin:4063232:beceb683 aura-b13:3932160:4742dd6a aura-b15:3932160:788277b6 aura-b18:3850240:8bddf13b aura-b21:4161536:8a734aa9 aura-b21-r69:4161536:0c4704ad aura-b21.3:4079616:1529967e aurora9:6ee8bd9f aurora12:25817df4 4742dd6a11884e25c7817616a6a14ace98f82cf292904c58220545e77babe994 6ee8bd9f81e5d409973b6f5cab69d67aa2ff292e0f570e3d97dd69e722b667af"
+  "pin:4063232:beceb683 aura-b13:3932160:4742dd6a aura-b15:3932160:788277b6 aura-b18:3850240:8bddf13b aura-b21:4161536:8a734aa9 aura-b21-r69:4161536:0c4704ad aura-b21.3:4079616:1529967e aura-b23.3:4177920:2dcf7e23 aurora9:6ee8bd9f aurora12:25817df4 4742dd6a11884e25c7817616a6a14ace98f82cf292904c58220545e77babe994 6ee8bd9f81e5d409973b6f5cab69d67aa2ff292e0f570e3d97dd69e722b667af"
 ok "no built-in loader name collides with the manifest \"installed\" (promoted_payload tests for it)" "$(cd "$B/tools" && python3 -I -c 'import sys; sys.path.insert(0, "."); import k114s_repair as r; print(sorted(n for n, _, _ in r.KNOWN_LOADERS).count("installed"))')" 0
 # the tool's own constants
 ok "the tool's r3-gpu hashes are the promoted GPU Stage 2 and tree (docs/r3a-promotion.md P1), and it names the D9 file" "$(cd "$B/tools" && python3 -I -c 'import sys; sys.path.insert(0, "."); import k114s_repair as r
 print(r.PROMOTED_STAGE2["r3-gpu"][2][:8], r.PROMOTED_STAGE2["r3-gpu"][3][:8], r.KNOWN_LOADERS[0][1], r.KNOWN_LOADERS[0][2][:8], r.KNOWN_LOADERS[0][0], sorted(k[:8] for k in r.LOCAL_STAGE2))')" \
-  "9825a103 2c870ba9 4063232 beceb683 pin ['26e16231', '5164bb1e', '8c26139f', '90b35137', '9825a103', 'c30439d9', 'f7058caf']"
+  "9825a103 2c870ba9 4063232 beceb683 pin ['26e16231', '5164bb1e', '8c26139f', '90b35137', '95dab5ac', '9825a103', 'c30439d9', 'f7058caf']"
 
 # --- kernel V stopped between the new image and its record (issue #473) -----------------------------------------------
 # mkswap: the before layout with the original image back and a real r1 repair as apply leaves it, built by the tool from

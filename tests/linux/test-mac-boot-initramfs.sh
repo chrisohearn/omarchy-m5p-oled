@@ -39,7 +39,7 @@ Target = usr/lib/udev/rules.d/90-omarchy-mac-kbd-backlight.rules
 Target = etc/initcpio/install/*
 Target = usr/lib/initcpio/install/*
 Target = usr/lib/omarchy/initcpio/*'
-ok "the hook keeps the omarchy-mac-boot 20261213-1 trigger" "$(trigger "$h")" "$expected"
+ok "the hook keeps the omarchy-mac-boot 20261219-1 trigger" "$(trigger "$h")" "$expected"
 ok "the hook runs the K114s action after the transaction" "$(grep -c -x -E 'Exec = /usr/local/lib/omarchy-k114s/k114s-mac-boot-initramfs|When = PostTransaction' "$h")" 2
 original=/usr/share/libalpm/hooks/${h##*/}
 if [ -f "$original" ]; then

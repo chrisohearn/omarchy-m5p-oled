@@ -1,8 +1,8 @@
 #!/bin/bash
-# The macOS way back to the configured Stage 2 set (docs/stage2-b21.md): `rollback stage2` and `rollback configured` put back
+# The macOS way back to the configured Stage 2 set (docs/macos-repair.md): `rollback stage2` and `rollback configured` put back
 # k114s-repair/configured/{boot-ctxr.bin,k114s.dtb} when the pair is one the tool lists (CONFIGURED_SETS) and the Stage 2 is
 # exactly <listed loader> <that tree> <listed U-Boot tail>, and spend an armed aura-try first. With that folder present,
-# rollback stage2 never falls back to the pre-r1 backup. Without it, rollback stage2 keeps its old behaviour.
+# rollback stage2 never falls back to the pre-r1 backup. A whole spare takes priority over that backup too.
 # A synthetic bundle and ESP in the promoted layout (two K114s UKIs, no repair entry): no payload, no Apple files, no root.
 # The tool's real pins are checked for consistency only; the synthetic set is injected through a wrapper.
 #   usage: test-configured-rollback.sh
@@ -107,13 +107,22 @@ print(name, s2[:8], tree[:8], loader, tail, n[1], n[2][:8], r.LOCAL_STAGE2[s2].s
 ok "the signed aura b21.3 loader is listed, and status names its Stage 2" "$(cd "$B/tools" && python3 -I -c 'import sys; sys.path.insert(0, "."); import k114s_repair as r
 n = [x for x in r.KNOWN_LOADERS if x[0] == "aura-b21.3"][0]
 print(n[1], n[2][:8], r.LOCAL_STAGE2["8c26139f1d9e85ab38e2dadf04fcf1a0f698b38e3cc62d804683d11c2259b4cd"].split()[0])')" "4079616 1529967e stage-b-b21.3-20261218"
-ok "the Stage 2 and tree in use (pins/sources.json) are a set the tool restores, and its sizes add up" "$(python3 -I -c 'import json, sys
+ok "the b21.3 configured set (2026-12-18) is listed with its loader, tree and tail, and its sizes add up" "$(cd "$B/tools" && python3 -I -c 'import sys; sys.path.insert(0, "."); import k114s_repair as r
+name, s2, tree, loader, tail = r.CONFIGURED_SETS[2]
+l = [x for x in r.KNOWN_LOADERS if x[0] == loader][0]
+print(name, s2[:8], tree[:8], loader, tail, l[1] + 254801 + 400969, len(r.CONFIGURED_SETS))')" "stage-b-b21.3-20261218 8c26139f aa4590f3 aura-b21.3 aurora12 4735386 4"
+ok "the b23.3 configured set (2026-12-24) is listed with its loader, tree and tail, and its sizes add up" "$(cd "$B/tools" && python3 -I -c 'import sys; sys.path.insert(0, "."); import k114s_repair as r
+name, s2, tree, loader, tail = r.CONFIGURED_SETS[3]
+l = [x for x in r.KNOWN_LOADERS if x[0] == loader][0]
+print(name, s2[:8], tree[:8], loader, tail, l[1], l[2][:8], l[1] + 254801 + 400969, r.LOCAL_STAGE2[s2].split()[0])')" "stage-b-b23.3-20261224 95dab5ac aa4590f3 aura-b23.3 aurora12 4177920 2dcf7e23 4833690 stage-b-b23.3-20261224"
+ok "the Stage 2, tree and loader in use match the full hashes in pins/sources.json" "$(python3 -I -c 'import json, sys
 sys.path.insert(0, sys.argv[1]); import k114s_repair as r
-use = json.load(open(sys.argv[2]))["in_use"]; want = use["loader"]["stage2_sha256"], use["device_tree"]["sha256"]
-name, loader, tail = next(((n, l, t) for n, s2, tree, l, t in r.CONFIGURED_SETS if (s2, tree) == want), ("not listed", "", ""))
-size = {n: b for n, b, _ in r.KNOWN_LOADERS}.get(loader, 0)
-print(name, loader, tail, r.LOCAL_STAGE2.get(want[0], "").split()[:1] == [name], size + 254801 + 400969)' \
-  "$B/tools" "$H/../../pins/sources.json")" "stage-b-b21.3-20261218 aura-b21.3 aurora12 True 4735386"
+use = json.load(open(sys.argv[2]))["in_use"]
+loaders = {name: sha for name, size, sha in r.KNOWN_LOADERS}
+for name, stage2, tree, loader, tail in r.CONFIGURED_SETS:
+    if (stage2, tree, loaders[loader]) == (use["loader"]["stage2_sha256"], use["device_tree"]["sha256"], use["loader"]["override_sha256"]):
+        print(name, tail, r.LOCAL_STAGE2[stage2].split()[0])' \
+  "$B/tools" "$H/../../pins/sources.json")" "stage-b-b23.3-20261224 aurora12 stage-b-b23.3-20261224"
 
 # --- a failed promotion, aura-try armed: rollback stage2 restores the configured set, not pre-r1 ---------------------
 mkesp set

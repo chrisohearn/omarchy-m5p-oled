@@ -24,9 +24,10 @@ same 644 30-k114s-archive.conf /etc/systemd/system/omarchy-vendor-firmware.servi
 
 # holds.list exists only on the Mac, and without it apply-holds holds just the five packages this Mac boots. So these names,
 # the ones under "What is held, and why" in docs/edge-update-path.md, are asked for here. The list may hold more.
-required="alsa-card-profiles alsa-ucm-conf-aurora aura aurora-audio gst-plugin-pipewire libpipewire limine limine-mkinitcpio-hook
-  limine-snapper-sync linux-aurora omarchy-aurora-firmware omarchy-mac omarchy-mac-boot pipewire pipewire-alsa pipewire-audio
-  pipewire-jack pipewire-pulse speakerguardd-v2 uboot-aurora"
+required="alsa-card-profiles alsa-ucm-conf-aurora aura aurora-audio aurora-scripts aurora-sep aurora-speaker-upgrade avd-fw
+  gst-plugin-pipewire libpipewire limine limine-mkinitcpio-hook limine-snapper-sync linux-aurora linux-k114s linux-k114s-r3b
+  omarchy-aurora-firmware omarchy-mac omarchy-mac-boot pipewire pipewire-alsa pipewire-audio pipewire-jack pipewire-pulse
+  speakerguardd-v2 uboot-aurora"
 held=$(K114S_ROOT=$root bash "$repo/linux/apply-holds" --show 2>/dev/null | tr '\n' ' ')
 missing=
 for name in $required; do [[ " $held" == *" $name "* ]] || missing+=" $name"; done

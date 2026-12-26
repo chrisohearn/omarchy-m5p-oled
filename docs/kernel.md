@@ -1,7 +1,8 @@
 # The K114s kernels
 
-The Mac keeps two kernels installed at all times. **Main** is the one it boots. **Backup** is an older, proven one
-that can be booted once, or put back, when Main misbehaves. Both are built from
+The Mac keeps two kernels installed at all times. **Main** is the one it boots. **Backup** is the other one: it can be
+booted once, or put back, when Main misbehaves, and it is where a newer kernel soaks under real use before it may become
+Main. Both are built from
 [aurora-silicon/linux](https://github.com/aurora-silicon/linux) plus one patch from this repository.
 
 How to build one: [kernel-build.md](kernel-build.md). How to try one and make it Main:
@@ -9,8 +10,8 @@ How to build one: [kernel-build.md](kernel-build.md). How to try one and make it
 
 ## What is installed
 
-Read from the Mac on 2026-12-23 (agent-run): Main was running and no other boot was queued. The hashes below are the
-ones recorded when each kernel was built and installed.
+Read from the Mac on the evening of 2026-12-24 (agent-run): Main was running and the default, and no other boot was queued.
+The two kernel images were hashed again that evening; the other hashes are the ones recorded when each kernel was built.
 
 | | Main | Backup |
 | --- | --- | --- |
@@ -31,27 +32,97 @@ SHA-256 of the files:
 | Configuration | `81552b353035eff49725edae5990acf3f8c58b607cdcb33c11e12bcca27e9dcd` | `2d178cbcde5d83d285aadab7d2dbe12d283edcf5393cd963bf45f3d4374c388a` |
 | Packaged `t6050-k114s.dtb` | `b2f652d3c3759a5b5eeb30a8669762b01875a8a0b4830962d219b9f8f0b5b546` | `aa4590f3050d3590aeacedca2135201e0741f23549476d2fa831677e33e423a9` |
 
-The two package names are two slots, not two kinds of kernel. The same kernel can be packaged for either slot, so a
-kernel is tried in the Backup slot first and then packaged again for Main. The `r3b` in a package name is only the
-slot's old name. `.spk` means the speakers work, behind the speakerguardd v2 protection.
+Stage 2 carries the tree of the r3r.spk build (`aa4590f3…`), for both kernels. The two package names are two
+slots, not two kinds of kernel. The same kernel can be packaged for either slot, so a kernel is tried in the Backup
+slot first and then packaged again for Main. The `r3b` in a package name is only the slot's old name. `.spk` means the
+speakers work, behind the speakerguardd v2 protection.
 
-Way back: the newest rollback sets on the Mac are `owner-session-r3s-spk` (kernel), `stage2-b21.3-20261218`
-(Stage 2), `nightly-20261220-mesa` (packages) and `owner-session-macboot-adopt` (omarchy-mac-boot), all in
-`~/.local/state/k114s-recovery/`. These names come from the rollout records and were not looked up again.
+Way back: the newest recovery kits on the Mac, all in `~/.local/state/k114s-recovery/`:
+
+| Kit | For going back to |
+| --- | --- |
+| `stage2-b23.3-20261224` | Stage 2 with Aura b21.3 |
+| `limine-12.12.0-20261224` | the boot loader Limine 12.11.3 |
+| `omarchy-mac-boot-20261219` | `omarchy-mac-boot 20261213-1`, with both boot images |
+| `libfprint-swap-20261224` | `libfprint-aurora 1.94.100-1` and the older `aurora-sep` |
+| `edge-holds-20261224` | the older `limine-snapper-sync` and `omarchy-mac` |
+| `edge-cleanup-20261224` | the old hold list, the menu file, and patches `0006` and `0010` |
+| `owner-session-r3v-spk` | already used: it put r3r.spk back into Backup on 2026-12-24 |
+| `owner-session-r3s-spk`, `nightly-20261220-mesa` | the older Main kernel, the older Mesa |
+
+## The crash in newer kernels
+
+Every kernel built from upstream `main` after r3s has taken the Mac down in normal desktop use, after passing all its boot checks:
+
+| Kernel | Boot checks | Then |
+| --- | --- | --- |
+| r3t.spk | 41 of 41 | input froze, then the Mac reset |
+| r3u.spk | 43 of 43 | three resets in 15 minutes |
+| r3v.spk, Linux 7.4.0 | 45 of 45 on Aura b21.3, 38 of 38 on b23.3 | locked hard after 46 minutes of active load, 17:27 to 18:13 on the Mac's clock (CST) on 2026-12-24 |
+
+r3v showed the pattern of [linux #7199](https://github.com/aurora-silicon/linux/issues/7199). The owner forced a restart, and the
+Mac came back on Main by itself. Backup then went back to r3r.spk. That start was also the trial of Aura b23.3, but r3t and r3u
+crashed on b21.3, so the loader does not explain the pattern.
+
+**Best suspect, not proven: a kernel stack overflow in the graphics driver.**
+[linux #6268](https://github.com/aurora-silicon/linux/pull/6268) came into `main` between r3s and r3t. It lets the driver hand over up
+to four drawing jobs at a time, and that made one function, `drain()`, use more of the kernel's 32 KiB stack. Read with
+`llvm-objdump` from our own compiled kernels on 2026-12-25 (agent-run; no r3u build was kept):
+
+| Stack used by | r3s.spk, works | r3t.spk, fails | r3v.spk, fails | r3w.spk, not tried |
+| --- | ---: | ---: | ---: | ---: |
+| `drain()`, compiled into `rt_sub_thunk` | 800 B | 1,808 B | 1,808 B | 864 B |
+| `Vacated::drop()` | 1,760 B | 1,760 B | 1,760 B | 16 B |
+| `rearm_compute` | 9,616 B | not read | 9,632 B | 5,712 B |
+| The call chain that #7757 describes, of 32,768 B | 32,752 B | not read | 33,840 B | gone |
+| Deepest chain of direct calls found | 35,392 B | not read | 36,608 B | 27,616 B |
+
+The 1,008 bytes that `drain()` gained are exactly what the open [linux #7757](https://github.com/aurora-silicon/linux/pull/7757)
+describes: on an M5 Pro under heavy computing work, a chain of calls that holds both functions runs past the end of the stack. By our
+count that chain is 1,072 bytes too long in r3v, and in r3s it fits with 16 bytes to spare. The fix moves the big parts into
+functions of their own, which the deep chain does not hold all at once: `drain_batch` (1,056 B), `own_frame` (16 B) and
+`return_backing` (1,760 B).
+
+- **How sure the sums are.** The chains are read from the compiled driver, not measured while it runs. They count only direct calls
+  inside the driver, plus 704 bytes for the kernel worker, a figure taken from #7757. For r3w that leaves 5,152 bytes free. The
+  author of #7757 is more careful and gets 29,376 bytes; trust that one.
+- **What speaks against it.** On paper the deepest chain is too long in r3s as well, by 2,624 bytes, and r3s works. That chain is
+  only taken when there is memory to hand back, and nobody has seen it happen.
+- **What is missing** is a trace from this Mac: our crashes came under desktop load, and nothing recorded yet shows that they are
+  this overflow.
+
+**Next experiment, on Backup only: r3w.spk.** Linux 7.4.0 (`7fae326c912d`, as in r3v) with our boot flash patch and #7757
+(`0c4db902d7fd`), and nothing else changed. `MAX_LOAN_BATCH` stays at 4, so that the result says something about #7757 alone. **It was
+built offline on 2026-12-25. It is not installed and has never started on the Mac; the owner has not decided yet whether it soaks on
+Backup.** If it survives a real soak, the overflow is the likely cause; if it does not, look elsewhere.
+
+| r3w.spk | |
+| --- | --- |
+| Package | `linux-k114s 7.4.0.r3w.spk-1`, for the Backup slot only |
+| `uname -r` | `7.4.0-17.v272-35-k114s-r3w-spk-ARCH` |
+| Source tree after both patches | `7f5a12e726ed900cc8683570eb96a8eb619784df` |
+| SHA-256 of the package | `adb27482e4114e5cf61496549169dd8b5a3f406384579551bee33d8b141c8e54` (34,284,812 bytes) |
+| of the kernel image | `bd72a2e000702a5526ee57e6976264d4fcdd177bb788ee7e94b9c81e9e9d93c5` |
+| of the configuration, the same as r3v's | `fab02604eda60f651cf13085a0e692b440499780878d1820b54faa7efe417b09` |
+| of `t6050-k114s.dtb`, the same as r3v's | `dc3816ef39b6d25a555601a5351d7a4383943d118d4584151c5abf516cff6096` |
+
+It passed all 391 configuration checks and the package check against `linux-aurora` and `linux-k114s-r3b` (agent-run), and it starts
+in QEMU (emulator). Of the graphics driver's 824 tests that need no hardware, 803 pass as they are. The other 21,
+`g17-reload-tests`, do not link with this Mac's compiler settings, and neither do they on the unpatched r3v. With the compiler's stack
+protector switched off for that test only, all 21 pass.
 
 ## Hard lessons
 
-- **Passing the boot checks is not enough.** r3t.spk passed 41 automated checks and r3u.spk 43. Then each of them
-  reset the Mac in normal desktop use. Never make either one Main again. Every kernel newer than r3s needs
-  a soak on Backup under real use, and only the owner makes it Main. Reported as
-  [linux #7199](https://github.com/aurora-silicon/linux/issues/7199); which upstream change causes it is not known.
+- **Passing the boot checks is not enough.** r3t.spk, r3u.spk and r3v.spk passed them all and
+  [crashed in use](#the-crash-in-newer-kernels). Never install one of them again. Every kernel newer than r3s needs
+  a soak on Backup under real use, and only the owner makes it Main.
 - **If a kernel crashes, leave it first.** Start the other kernel, then roll back from there. Change no package and no
   boot file while the crashing kernel is running.
 - **The device tree in use comes from Stage 2, not from the kernel package.** A new kernel can need something the
   running tree does not have: r3k could not be tried until Stage 2 carried `apple,machine-kind`.
 - **Keep the boot flash closed.** Our one patch stops Linux from writing the chip
   that holds the boot settings (SPI NOR and NVRAM). Every kernel must carry it, and
-  `git patch-id --stable` must keep saying `f82b823f9bc3…` after a rebase. Never write that flash.
+  `git patch-id --stable` must keep saying `46760aa3fae0…` after a rebase. Never write that flash.
 - **The graphics driver is built in as `CONFIG_DRM_ASAHI=y`.** It calls itself `aurora` when running, but it is not
   the separate `DRM_AURORA` driver. Upstream fixes to `drm/aurora` do not reach these kernels.
 - **`make olddefconfig` can pick a bad default without a word.** It once set `CAPTURE_PRIVACY_DEFAULT_MODE=0`; the
@@ -63,14 +134,13 @@ Way back: the newest rollback sets on the Mac are `owner-session-r3s-spk` (kerne
 - **Do not set `display=` in `/etc/m1n1.conf`.** It would make the loader switch the panel's mode with code nobody has
   checked on this chip. It cannot set the brightness either.
 - **Aura b22 and these kernels do not go together.** Never use Aura b22 with a kernel that contains linux #6536, and
-  both installed kernels do. b23 and later carry the fix (aura #897) but need an attended one-boot trial with a
-  Touch ID check.
+  both installed kernels do. b23 and later carry the fix (aura #897). Stage 2 uses b23.3 since 2026-12-24.
 - **A failed trial boot does not recover by itself.** The loader's watchdog does not arm on this Mac, so a hang needs
   a long press on the power button. Try a new Stage 2, or a kernel from an open pull request, only with the owner there.
 
 ## History
 
-Every kernel this Mac has had, by the base commit in aurora-silicon/linux. The first ones also carried betizzel's
+Every kernel built for this Mac, by the base commit in aurora-silicon/linux. The first ones also carried betizzel's
 shared M5 patches. "Main" is the date it became the default.
 
 | Kernel | Base | Main | What it was |
@@ -99,5 +169,7 @@ shared M5 patches. "Main" is the date it became the default.
 | r3s.spk | `44e5d71a3b36` | 2026-12-19 | **Now Main** |
 | r3t.spk | `9e644d8c8d06` | 2026-12-20 | Rolled back the same day: input froze, then the Mac rebooted |
 | r3u.spk | `db05e9c6e162` | 2026-12-20 | Rolled back the same day: three hard resets in 15 minutes of desktop use |
+| r3v.spk | `7fae326c912d` | never | Linux 7.4.0. In Backup for some hours on 2026-12-24, then taken out: [locked hard](#the-crash-in-newer-kernels) |
+| r3w.spk | `7fae326c912d` | never | r3v plus the open #7757. Built on 2026-12-25, [never installed or started](#the-crash-in-newer-kernels) |
 
 The build and test diary of each kernel is in git history: `git show 9ca10dd:docs/r3s-kernel.md`, and so on.

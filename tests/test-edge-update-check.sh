@@ -30,7 +30,7 @@ check() { # check WANTED-EXIT WORDS PACKAGE NAME
 bin=$w/stock/usr/bin
 fresh
 check 0 '0005-factory-reset-off-on-k114s-until-qualified: applied' omarchy-dev 'stock files: every patch fits'
-check 0 '0010-factory-reset-menu-off-on-k114s-until-qualified: applied' omarchy-settings-dev 'stock settings files: every patch fits'
+check 0 '0008-k114s-greetd-colour: applied' omarchy-settings-dev 'stock settings files: every patch fits'
 sed -i '2i # a new comment near the top' "$bin/omarchy-boot-rebuild"
 check 0 '0009-default-boot-rebuild-only-k114s-images: applied' omarchy-dev 'Omarchy changed another part of a file'
 fresh; seq 200 > "$bin/omarchy-boot-rebuild"
@@ -43,7 +43,7 @@ fresh; echo >> "$w/installed/omarchy-patches/0009-default-boot-rebuild-only-k114
 check 1 'differs from the installed patch base' omarchy-dev 'the Mac has another version of a stock file'
 fresh; echo >> "$w/installed/omarchy-patches-apply"
 check 1 'differs from the installed patch applier' omarchy-dev 'the Mac has another version of the applier'
-fresh; echo 'if' >> "$bin/omarchy-update-boot-splash"
+fresh; echo 'if' >> "$bin/omarchy-boot-sync-initcpio"
 check 2 'syntax error' omarchy-dev 'a patched script that does not parse'
 echo "edge update check: $pass passed, $fail failed"
 (( fail == 0 ))

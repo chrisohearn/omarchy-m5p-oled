@@ -510,7 +510,7 @@ for case in "CUT=1" "CUT=2" "CUT=3" "ROT=k114s-repair/promotion/k114s_repair.py"
   ok "a normal run with a write error ($case) says so and leaves nothing half-written" "$rc $(grep -c 'stopped (.*Run this again' <<< "$out") $(left)" "1 1 0"
   RS --loader "$L" > /dev/null; ok "and running it again finishes, with the older tool as .prev" "$? $(tools)" "0 0 $(sha256sum < "$W/older-tool/k114s-repair/promotion/k114s_repair.py")"
 done
-# The tool is 22 clusters large, and for a moment there are two more of it. 95,178,752 bytes would leave 94,998,528.
+# The old tool and its replacement each need a whole number of clusters above the 95 MB minimum.
 mkset no-tool; { head -c -1 "$R/macos/tools/k114s_repair.py"; echo '#'; } | head -c "$(stat -c %s "$R/macos/tools/k114s_repair.py")" > "$E/k114s-repair/promotion/k114s_repair.py"; before=$(sum "$E")
 clusters=$(( (2 * (($(stat -c %s "$R/macos/tools/k114s_repair.py") + 4095) / 4096) + 23194) * 4096 ))
 for option in --check ""; do
@@ -554,8 +554,8 @@ build 9000 40000 5000 52000 9000 30000 200   # sizes of a few clusters each
 for share in 0 1 2; do part mac$share mac-space $share; done
 
 # The same with the real sizes (docs/k114s-boot.md): the free space never goes below the space guard's 95 MB.
-build 400969 4079616 254801 4161536 255700 3850240 250918
-ok "the real sizes" "$(stat -c %s "$E/m1n1/boot-ctxr.bin" "$W"/old*/boot-ctxr.bin | tr '\n' ' ')" "4735386 4818205 4502127 "
+build 400969 4177920 254801 4161536 255700 3850240 250918
+ok "the real sizes" "$(stat -c %s "$E/m1n1/boot-ctxr.bin" "$W"/old*/boot-ctxr.bin | tr '\n' ' ')" "4833690 4818205 4502127 "
 RS --loader "$L" > /dev/null; cp -r "$E" "$W/real"; before=$(sum "$E")
 for option in --check ""; do
   mkset real; out=$(FREE=12288000 RS --configured $option); ok "with 12 MB free nothing is written (${option:-no --check})" "$? $(grep -c 'free.*nothing written' <<< "$out") $(sum "$E")" "1 1 $before"

@@ -33,6 +33,7 @@ from the root snapshot taken at the installation. What stayed from that day:
 | `holds.list` and [`apply-holds`](../linux/apply-holds), in `/usr/local/lib/omarchy-k114s/` | writes `IgnorePkg`, `NoUpgrade` and `NoExtract` into `/etc/pacman.conf`. Omarchy's `pre-refresh-pacman` user hook runs it after the template is copied and before the upgrade starts. `holds.list` has one package name per line; `#` starts a comment. Both K114s kernels, `linux-aurora`, `aura` and `uboot-aurora` are held even if the list does not name them |
 | [`00-k114s-hold-guard.hook`](../linux/00-k114s-hold-guard.hook) | stops a transaction that would change or remove the packages it names. To allow one on purpose, create `/etc/omarchy-k114s/allow-coupled-update` and delete it afterwards |
 | [`00-k114s-aura-qualification.hook`](../linux/00-k114s-aura-qualification.hook) | stops every change of `aura` |
+| `99-k114s-aura-override-watch.hook`, only on the Mac | says after a change of `aura` that the b23.3 loader override still keeps the package out of Stage 2 |
 | [`01-k114s-esp-space.hook`](../linux/01-k114s-esp-space.hook) | stops every transaction when the EFI partition has less than 95,000,000 bytes free ([esp-space.md](esp-space.md)) |
 | `00-` and `02-k114s-vendor-firmware.hook` | keep the firmware copy off the EFI partition ([esp-space.md](esp-space.md)) |
 | `03-k114s-omarchy-patches.hook` | puts our fixes back into Omarchy's scripts ([omarchy-patches.md](omarchy-patches.md)) |
@@ -41,9 +42,9 @@ from the root snapshot taken at the installation. What stayed from that day:
 The hooks are in `/etc/pacman.d/hooks/`, which a channel refresh leaves alone. `k114s-edge-check`, also in
 `/usr/local/lib/omarchy-k114s/`, shows what the next update would change without changing anything.
 
-`bash tools/k114s-guards-check`, from a checkout, compares all of this with the repository, and asks for every hold in the
-table below. `holds.list` itself is only on the Mac: without it `apply-holds` still holds what the Mac boots, but no longer the
-speaker protection.
+`bash tools/k114s-guards-check`, from a checkout, compares the installed guard files with the ones in this repository and
+checks every hold in the table below. It does not check the Mac-only override warning. Without the Mac's `holds.list`,
+`apply-holds` still holds what the Mac boots, but no longer the speaker protection.
 
 ## What is held, and why
 
@@ -54,27 +55,52 @@ reasons; the list that counts is the one on the Mac (`apply-holds --show`). To e
 | Package | Why it is held |
 | --- | --- |
 | `linux-aurora` | not built for this Mac. The installed 7.3.0.aurora17.v272-4 also holds the modules of the old repair kernel |
-| `aura`, `uboot-aurora` | either one makes a new Stage 2, and that needs an attended trial. Aura b22 breaks Touch ID with these kernels; b23 and later carry the fix ([kernel.md](kernel.md#hard-lessons)) |
-| `omarchy-mac-boot` | `20261219-1` rebuilds the boot images of both kernels at once, adds 2 new and 6 repeated kernel options, and its hook 98 removes `x-systemd.growfs`. Try it on Backup first |
-| `limine` | hook 81 of `12.12.0-1` replaces the one boot loader both kernels use. The proof that a one-time boot request is really erased was made before the installed `12.11.3-1`. Needs the owner there, a new measurement (the self-test in [k114s-boot.md](k114s-boot.md#try-a-kernel-once)) and an external keyboard |
+| `aura`, `uboot-aurora` | either one makes a new Stage 2, and that needs an attended trial. Aura b22 breaks Touch ID with these kernels. Stage 2 already uses b23.3 through a [loader override](k114s-boot.md#stage-2); the package stays on b21.3 until Edge ships b23.x |
+| `omarchy-mac-boot` | a new version can rebuild the boot images of both kernels at once and change the kernel options. Try it on Backup first |
+| `limine` | its hook 81 replaces the one boot loader both kernels use. Each version needs the owner there, a trial start, and a new self-test ([k114s-boot.md](k114s-boot.md#limine)) |
 | `limine-mkinitcpio-hook` | a new version can overwrite a hook we changed and then build an image for the wrong kernel. See [Limine hook overrides](#limine-hook-overrides) |
 | `limine-snapper-sync` | its settings keep snapshot images off the EFI partition: the 85 % limit and `EXCLUDE_SNAPSHOT_TYPES="single, pre, post"`. Check both after an update |
 | `omarchy-mac` | our patch `0004` changes its files, and its notch hook must stay out (below) |
 | `omarchy-aurora-firmware` | Wi-Fi, camera and other firmware that the early boot loads |
 | `aurora-audio`, `alsa-ucm-conf-aurora` | belong together; upgrade both at once |
 | `alsa-card-profiles`, `gst-plugin-pipewire`, `libpipewire`, `pipewire`, `pipewire-alsa`, `pipewire-audio`, `pipewire-jack`, `pipewire-pulse` | the eight from Aurora, `1:1.6.11-2.5`. They carry the speaker protection graph (`pipewire-speaker-graph>=3`), which other builds lack |
-| `speakerguardd-v2` | the speaker protection itself |
+| `speakerguardd-v2`, `aurora-speaker-upgrade` | the speaker protection itself, and this model's tuning for it |
+| `aurora-sep`, `aurora-scripts` | our rebuild for Touch ID, and the loader's own scripts |
+| `avd-fw` | nothing wrong with it, but it puts files in `/usr/lib/firmware/`, and that makes `90-mkinitcpio-install.hook` rebuild both boot images |
+| `linux-k114s`, `linux-k114s-r3b` | our own kernels |
 
 Versions waiting behind a hold are in `held_back` in [pins/sources.json](../pins/sources.json). Archives that were examined,
 by SHA-256:
 
-- `omarchy-mac-boot 20261219-1`, not adopted: `3bea0f7560936f76eb4805b13f5cf0301827325aebdc8c29c152e2b16e370ddc`
-- `limine 12.12.0-1`, not adopted: `4d664724f3f465fe9cc38b778e716eb553822ebdedb87d5b82d56dd2a0e0a4d5`
+- `omarchy-mac-boot 20261219-1`, in use: `3bea0f7560936f76eb4805b13f5cf0301827325aebdc8c29c152e2b16e370ddc`
+- `limine 12.12.0-1`, in use: `4d664724f3f465fe9cc38b778e736eb553822ebdedb87d5b82d56dd2a0e0a4d5`
 - `limine-mkinitcpio-hook 1.41.0-3`, in use: `081ea6d539af0935f761dd75ee714bdc02d7b71be13bda6c09b9587f3fb7402a`
-- `limine-snapper-sync 1.33.2-1`, in use: `52d50d0e08a6b78b16b5602d574ba444f34c26316bc14ee73aa8fc253fa9505e`
+- `limine-snapper-sync 1.33.3-1`, in use: `3754c4d32b5f4a9657c95686e11a4c08bc21b0bd562462b8113a58e4816378db`
+- `omarchy-mac 0.2.14-5`, in use: `a6c1f1a79042e5276761b3e71a3537d43e6d93c143130e139afbb4de7c688e97`
+- `libfprint-git 1:1.94.100.r10.g6f9479c-7`, in use, not held: `e9f2d90886a5572d5cd0b502948af404e1faa72ec33df394894bc985bb793cd9`
 
-Not held: Mesa, Hyprland, its titlebars, `omarchy-dev` and `omarchy-settings-dev`. Do not take Mesa from `alarm-aurora`
+`linux-aurora 7.3.0.aurora22-1`, checked 2026-12-24, stays held: it includes `t6050-k114s.dtb`, but that tree still
+exposes the QSPI/SPI NOR flash and the `nvram` alias, and its kernel has `CAPTURE_PRIVACY_DEFAULT_MODE=0` and
+`APPLE_SOC_SLEEP=y`.
+
+Not held: Mesa, Hyprland, its titlebars, `omarchy-dev`, `omarchy-settings-dev`, `libfprint-git`, `libva-v4l2_request-avd` and
+`omarchy-steam-fex`. The names `hyprland-m5`, `m1n1-aurora`, `omarchy` and `omarchy-settings` left the list on 2026-12-24, because
+no such package is installed; the hold guard still stops an installation of `m1n1-aurora`. Do not take Mesa from `alarm-aurora`
 testing: its version number sorts above every Edge build, so Edge updates would never arrive again.
+
+### What still has to come from upstream
+
+The Mac uses the official Edge package wherever one works. These are the gaps, checked on GitHub on 2026-12-24:
+
+| Here now | Goes when |
+| --- | --- |
+| our kernels, and the hold on `linux-aurora` | Edge's kernel keeps the boot flash closed on this Mac and has our strict capture setting (details above), and [the crash in newer kernels](kernel.md#the-crash-in-newer-kernels) is solved |
+| `speakerguardd-v2` and eight Aurora `pipewire` packages | [omarchy-pkgs #2560](https://github.com/omacom/omarchy-pkgs/pull/2560) (open) brings them to Edge |
+| the Aura b23.3 loader override | Edge ships `aura` b23.x |
+| `plymouth 26.134.222-3.1`, our build | the crash fix, [plymouth !519](https://gitlab.freedesktop.org/plymouth/plymouth/-/merge_requests/519) (open), is in Arch's package ([plymouth-k114s.md](plymouth-k114s.md)) |
+| `aurora-sep`, our rebuild | `omarchy-mac` sets up Touch ID on this model. [omarchy-mac-pkgs #375](https://github.com/omacom/omarchy-mac-pkgs/pull/375) (open) adds the 16-inch M5 Pro only; the K114s needs the same step after it |
+| `omarchy-brightness-auto-k114s`, a local package | [omarchy-mac-pkgs #144](https://github.com/omacom/omarchy-mac-pkgs/pull/144) or [omarchy-pkgs #2808](https://github.com/omacom/omarchy-pkgs/pull/2808) (both open) brings automatic brightness |
+| Mesa `d3ab9bb2a08-3`, already Edge's own | nothing to undo; [omacom/mesa #101](https://github.com/omacom/mesa/pull/101) (open) is the next version |
 
 ## Letting a held package through
 
@@ -94,12 +120,27 @@ Two hooks in `/etc/pacman.d/hooks/` differ from what `limine-mkinitcpio-hook` sh
 - [`90-mkinitcpio-install.hook`](../linux/90-mkinitcpio-install.hook) replaces the package's own file. It must keep
   `limine-apple-gate --not-mac`, and `pacman-conf NoUpgrade` must list its path; `apply-holds` writes that line.
 - [`90-mkinitcpio-apple-install.hook`](../linux/90-mkinitcpio-apple-install.hook) hides the package's file of the same name
-  in `/usr/share/libalpm/hooks/`. It calls `/usr/local/lib/omarchy-k114s/k114s-uki-install`, a script that is only on the
-  Mac and must be executable.
+  in `/usr/share/libalpm/hooks/`. It calls [`k114s-uki-install`](../linux/k114s-uki-install), which must be executable
+  in `/usr/local/lib/omarchy-k114s/`.
 
 Nothing installs these two; copy them by hand with mode `0644`. Before a new version, save both. Afterwards compare both
 with this repository, and read the new `.pacnew` file for added `Target` lines: copy those over, and keep our `Exec` lines.
 To go back, restore both files together with the old package.
+
+## December 24, 2026 adoption
+
+The Mac moved to the official packages that work here (agent-run). The way back for each is in
+[kernel.md](kernel.md#what-is-installed).
+
+- `limine-snapper-sync 1.33.3-1` and `omarchy-mac 0.2.14-5`. The latter pulled in `opencl-aurora` at Mesa's `d3ab9bb2a08-3`
+  ([OpenCL](opencl-rusticl.md)).
+- `omarchy-mac-boot 20261219-1`: started on Backup r3r.spk first, then on Main r3s.spk. Its hook 98 took `x-systemd.growfs` out
+  of `/etc/fstab`, as it should.
+- `limine 12.12.0-1`: trial start, installation, self-test ([k114s-boot.md](k114s-boot.md#limine)).
+- Aura b23.3 as the configured Stage 2 ([k114s-boot.md](k114s-boot.md#stage-2)).
+- `libfprint-git` instead of our `libfprint-aurora 1.94.100-1` ([Touch ID](r3-touchid.md)).
+- `omarchy-dev` and `omarchy-settings-dev 4.6.0.r9622.g9354163-1`, with [seven patches](omarchy-patches.md) instead of nine.
+- Linux 7.4.0 was tried and taken out again ([kernel.md](kernel.md#the-crash-in-newer-kernels)).
 
 ## December 14, 2026 adoption
 
@@ -108,8 +149,8 @@ by itself.
 
 - **Notch hook.** `apply-holds` puts this one back: `pacman-conf NoExtract` must list
   `usr/share/libalpm/hooks/91-omarchy-mac-notch-initramfs.hook`. That hook of `omarchy-mac` would rebuild both boot images and
-  the boot loader for a setting these kernels do not have. An `apply-holds` from before December 23 does not write the line,
-  and a channel refresh then removes it. After a refresh, check that `pacman-conf IgnorePkg` still lists the holds as well.
+  the boot loader for a setting these kernels do not have. Older versions of `apply-holds` write only `IgnorePkg` and
+  `NoUpgrade`, so a channel refresh loses the `NoExtract` line. After a refresh, check all three with `bash tools/k114s-guards-check`.
 - **SSH after a restart.** Tailscale reports ready about six seconds before its address exists, so `sshd` could not listen
   on it. `/etc/systemd/system/sshd.service.d/20-omarchy-tailnet.conf` makes it wait:
 

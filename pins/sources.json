@@ -1,34 +1,39 @@
 {
   "about": "What this Mac runs, read from it on the date below, and where each part comes from. The daily update moves the packages under follows_edge, so expect newer versions there.",
-  "evaluated": "2026-12-23",
+  "evaluated": "2026-12-24",
   "in_use": {
     "kernel": {"slot": "Main", "package": "linux-k114s-r3b 7.3.0.r3s.spk-1", "repository": "https://github.com/aurora-silicon/linux", "commit": "44e5d71a3b36945aa0cfe2252f82f8f80db5a9ab", "plus": "patches/linux/0001-K114s-keep-the-boot-NOR-write-gates.patch", "release": "7.3.0-17.v272-31-k114s-r3s-spk-ARCH"},
     "backup_kernel": {"slot": "Backup", "package": "linux-k114s 7.3.0.r3r.spk-1", "repository": "https://github.com/aurora-silicon/linux", "commit": "83a914b881b8eeebb464d0ae30cf2f1c600230af", "plus": "patches/linux/0001-K114s-keep-the-boot-NOR-write-gates.patch", "release": "7.3.0-17.v272-30-k114s-r3r-spk-ARCH"},
     "device_tree": {"source": "t6050-k114s.dtb of the r3r.spk package, carried by Stage 2", "sha256": "aa4590f3050d3590aeacedca2135201e0741f23549476d2fa831677e33e423a9"},
-    "loader": {"repository": "https://github.com/aurora-silicon/aura", "package": "aura 1.0.0b21.3-1", "trailer": "uboot-aurora 2026.07.aurora12-1", "stage2_sha256": "8c26139f1d9e85ab38e2dadf04fcf1a0f698b38e3cc62d804683d11c2259b4cd"},
-    "limine": {"packages": ["limine 12.11.3-1", "limine-mkinitcpio-hook 1.41.0-3", "limine-snapper-sync 1.33.2-1"]},
-    "omarchy_mac": {"repository": "https://github.com/omacom/omarchy-mac-pkgs", "packages": ["omarchy-mac 0.2.14-4", "omarchy-mac-boot 20261213-1"]},
+    "loader": {"repository": "https://github.com/aurora-silicon/aura", "release": "v1.0.0b23.3", "override": "/usr/lib/asahi-boot/m1n1-ctxr.bin", "override_sha256": "2dcf7e23603b191df1cae6751ca274ac4116d008682b5d3b49229549e8041815", "trailer": "uboot-aurora 2026.07.aurora12-1", "stage2_sha256": "95dab5ac263f1dc4e796a04bcd65b84e484a67d47d1043b93dbcba532139ea09"},
+    "loader_package": {"package": "aura 1.0.0b21.3-1", "used_for": "m1n1/boot.bin only, which is not booted", "boot_bin_sha256": "3f034428b46021d865795a4cdb47ffb99a827194cb7da3e4711e52441c1e7593"},
+    "limine": {"packages": ["limine 12.12.0-1", "limine-mkinitcpio-hook 1.41.0-3", "limine-snapper-sync 1.33.3-1"], "bootaa64_sha256": "1b91a27b66deadf48f31b43596b8a925afdab69a6476fee3ed1797421275b3f5"},
+    "omarchy_mac": {"repository": "https://github.com/omacom/omarchy-mac-pkgs", "packages": ["omarchy-mac 0.2.14-5", "omarchy-mac-boot 20261219-1"]},
+    "touch_id": {"packages": ["libfprint-git 1:1.94.100.r10.g6f9479c-7", "aurora-sep 1.17.g8679514f4dff-2"], "aurora_sep": "our rebuild of 1.17.g8679514f4dff-1, only to depend on libfprint-git"},
     "speakers": {"repository": "https://github.com/aurora-silicon/speakerguardd", "packages": ["speakerguardd-v2 1.0.0alpha.2-27", "pipewire 1:1.6.11-2.5"]},
     "boot_screen": {"source": "packaging/plymouth-k114s", "package": "plymouth 26.134.222-3.1"},
     "follows_edge": {
-      "omarchy": {"repository": "https://github.com/omacom/omarchy", "commit": "85b8e363f620bb7e4df24e8439eadc67220dec42", "packages": ["omarchy-dev 4.6.0.r9564.g85b8e36-1", "omarchy-settings-dev 4.6.0.r9564.g85b8e36-1"]},
-      "desktop": {"packages": ["hyprland 0.57.2-27", "omarchy-hyprland-titlebars 0.7.4-16"]},
-      "mesa": {"repository": "https://github.com/omacom/mesa", "commit": "d3ab9bb2a0872ecc9e23b4d62e4fbdb0c8df574b", "packages": ["mesa-aurora 1:27.0.0_devel.20261220.243657.d3ab9bb2a08-3", "vulkan-aurora 1:27.0.0_devel.20261220.243657.d3ab9bb2a08-3", "mesa-aurora-fex-guest 1:27.0.0_devel.20261220.243657.d3ab9bb2a08-1"]}
+      "omarchy": {"repository": "https://github.com/omacom/omarchy", "commit": "9354163b8d65a49fcc605343da9830bf0646e592", "packages": ["omarchy-dev 4.6.0.r9622.g9354163-1", "omarchy-settings-dev 4.6.0.r9622.g9354163-1"]},
+      "desktop": {"packages": ["hyprland 0.57.2-28", "omarchy-hyprland-titlebars 0.7.4-17"]},
+      "mesa": {"repository": "https://github.com/omacom/mesa", "commit": "d3ab9bb2a0872ecc9e23b4d62e4fbdb0c8df574b", "packages": ["mesa-aurora 1:27.0.0_devel.20261220.243657.d3ab9bb2a08-3", "vulkan-aurora 1:27.0.0_devel.20261220.243657.d3ab9bb2a08-3", "opencl-aurora 1:27.0.0_devel.20261220.243657.d3ab9bb2a08-3", "mesa-aurora-fex-guest 1:27.0.0_devel.20261220.243657.d3ab9bb2a08-1"]}
     }
   },
   "held_back": {
-    "packages": ["limine 12.12.0-1", "limine-snapper-sync 1.33.3-1", "linux-aurora 7.3.0.aurora21-1", "omarchy-mac 0.2.14-5", "omarchy-mac-boot 20261219-1", "pipewire 1:1.6.12-1"],
+    "packages": ["linux-aurora 7.3.0.aurora22-1", "pipewire 1:1.6.12-1"],
     "record": "docs/edge-update-path.md"
   },
   "rolled_back": {
     "r3t.spk": "9e644d8c8d067413fb42a91ca4613e436794a53e",
     "r3u.spk": "db05e9c6e1623f62fe10b8dedca4c45515099759",
-    "reason": "Both reset under desktop load after passing boot checks. Do not re-promote either build. Test future kernels under active use on Backup before Main."
+    "r3v.spk": "7fae326c912dea1899f8b1e8750589d71531f748",
+    "reason": "r3t and r3u reset the Mac and r3v locked it hard, all under desktop load after passing the boot checks (aurora-silicon/linux#7199). Do not use these builds again. Test future kernels under active use on Backup before Main.",
+    "best_suspect": "kernel stack overflow in drm/asahi: aurora-silicon/linux#6268 made drain() use 1808 instead of 800 bytes of stack; not proven",
+    "next_backup_experiment": "r3w.spk: 7fae326c912d, our NOR patch and aurora-silicon/linux#7757 (0c4db902d7fd) alone; built offline, not installed, waits for the owner's decision"
   },
-  "tracked_heads_checked_at": "2026-12-20T21:19:20-07:00",
+  "tracked_heads_checked_at": "2026-12-24",
   "tracked_heads": {
-    "aurora-silicon/linux@main": "3f57b3928d9685a3d529f83b4be7b5bdf685d099",
-    "aurora-silicon/mesa@aurora-wip": "59875a98d8ef229866e9aecee56f9bf8d864c0c6",
+    "aurora-silicon/linux@main": "7fae326c912dea1899f8b1e8750589d71531f748",
+    "aurora-silicon/mesa@aurora-wip": "0ec3e7c943176c012aa81f9359dad7cdc5c97d35",
     "aurora-silicon/aura@main": "1a73c44b6373f1cb5047aa61408d0538fc2be4f3",
     "aurora-silicon/m1n1@main": "da96901c6984df93e2d92e25ae261e5c292f4646",
     "aurora-silicon/u-boot@main": "790e2e5720fbb38bd34488f6a1a9db5b04f54723",

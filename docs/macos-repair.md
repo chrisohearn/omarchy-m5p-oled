@@ -13,7 +13,7 @@ layout. Which command fits which failure: [When Linux does not start](k114s-boot
 | Command | What it does |
 | --- | --- |
 | `status` | changes nothing; shows what is on the partition |
-| `rollback stage2` | puts back the rescue set, the Stage 2 and device tree kept in `k114s-repair/configured/`, and cancels a Stage 2 trial that is still armed |
+| `rollback stage2` | restores the rescue set from `k114s-repair/configured/` or its spare, and cancels a Stage 2 trial that is still armed |
 | `default k114s`, `default k114s-r3b` | makes that kernel slot the default. `status` shows which one is the default now |
 | `rescue-set NAME FOLDER` | [takes a renewal of the rescue set back](#take-back). `FOLDER` is the one that holds your copy of `configured`, not `configured` itself |
 | `restore-repair --check`, then `restore-repair` | the last resort: puts an old fixed kernel image back. It has steps before and after, so read the boot page first |
@@ -69,14 +69,58 @@ cd / && sudo diskutil unmount <EFI volume>
 | repair folder in macOS | `k114s-repair`, `manifest.json`, and in `tools/` both `k114s_repair.py` and `k114s_esp_tool.py` | every command |
 | | `promotion/` | `restore-repair` and `stage2 r3-gpu` |
 | | `payload/` | the other `stage2` names |
-| | `before-renewal-DATE/` | nothing in the tool. Your own copy of the rescue folders, to [take a renewal back](#take-back) |
-| EFI partition | `k114s-repair/configured/` | `rollback stage2`. Without this folder it restores the Stage 2 from before November's repair |
+| | `before-renewal-DATE/` | your own copy of the rescue folders, used by `rescue-set` to [take a renewal back](#take-back) |
+| EFI partition | `k114s-repair/configured/` | `rollback stage2` uses this pair first. Only if the folder is absent and there is no usable spare can it fall back to the verified backup from before November's repair |
 | | `k114s-repair/configured.prev/` | the spare: the set before that one, for `rollback stage2` while `configured/` is not whole. There since the first renewal |
 | | the rest of `k114s-repair/` | `restore-repair` |
 
 If the macOS folder is lost, its first four files come from this repository: [`macos/k114s-repair`](../macos/k114s-repair), the
 two files in [`macos/tools/`](../macos/tools), and [`manifests/r2c.json`](../manifests/r2c.json) saved as `manifest.json`.
 `promotion/` and `payload/` hold boot images that are not public.
+
+## Updating macOS safely
+
+A macOS update replaces the system firmware (`iBoot1`), which Linux shares. Linux's own stub firmware (`iBoot2`) stays at `27.2`
+([the words](../GLOSSARY.md#starting)). These steps have not been run as a whole yet;
+[the update of 2026-12-25](#update-20261225) got part of the way. Never do them on the same day as a kernel test: a fault must
+have only one possible cause.
+
+1. **In Linux**, before anything else:
+   - match a real finger with `fprintd-verify`, `sudo` and the lock screen;
+   - start Backup once, then go back to Main, and pass [P9](k114s-boot.md#what-p9-checks);
+   - save the output of `nproc` and `sudo build/k114s-adt.py firmware-report`;
+   - copy a fresh image of the partition `iBootSystemContainer` to another machine. It is
+     [evidence, not an undo](r3-touchid.md#how-it-was-set-up).
+2. **In macOS, before the update**, restart and unlock with the FileVault password, then lock the screen and unlock it with Touch ID.
+   If either fails, stop: the update is not the cause, and must not hide it.
+3. Copy the current rescue tool into the repair folder and run `status` (step 2 of [Keep it current](#keep-it-current)).
+4. In System Settings > General > Software Update, switch Beta Updates off. Install only the stable release. Do not touch the `27.2`
+   stub, do not run the Linux installer again, and do not arm
+   [`aurora-sep-policy-change --expect`](r3-touchid.md#rules).
+5. Try the password and Touch ID in macOS again. Expect macOS to have made itself the startup disk: choose Omarchy again in
+   System Settings > General > Startup Disk, or in Startup Options with the power button held.
+6. **Back in Linux**, compare `nproc` and the firmware report with step 1, run the [firmware check](r3-firmware.md), and pass P9. Then
+   try the finger, the [camera](r3-camera.md#check-it) and both kernels. If Aura does not know the new `iBoot1`,
+   `/proc/device-tree/chosen/asahi,system-fw-version` says `unknown`. On a K114s that is only a label.
+7. Only when all of that is good, renew the rescue set in `k114s-repair/configured/` (step 3 of [Keep it current](#keep-it-current)).
+
+<a id="update-20261225"></a>**The update of 2026-12-25.** The owner updated macOS from the 27.3 beta (`iBoot1`
+`mBoot-20457.60.65.0.1`) to the stable 27.3.1 (`mBoot-20457.61.4`). Main r3s.spk then started and passed its checks (agent-run):
+
+- **Firmware:** `asahi,system-fw-version` says `unknown`, as expected. The stub (27.2, `mBoot-20457.41.3`), Stage 1 `1.0.0b13`,
+  Stage 2 `1.0.0b23.3` and Limine 12.12.0 did not change. The firmware check passed: 20 files, 13 identities, 0 failures.
+  Later that day `isp_2226_01XX.dat`, a camera file that had been missing all along, was added; the check now covers
+  [21 files](r3-firmware.md).
+- **Firmware report:** 3 of its 87 lines changed, all the same new image for the USB-C/Thunderbolt ports (`acio-phy-cpu1`, `2` and
+  `3`): `BFCC82AC-63C4-30FE-BD65-4D63ADEC2123` became `F4C31022-D2B9-3355-B0A3-F0571E36A39E`. The other 24 nodes are the same.
+- **The rest:** 18 processor cores, P9 (175 MB free on the EFI partition), 3024×1986 at 120 Hz, Vulkan (G17S), the speaker gate
+  (`v2=1`) and self-check, Bluetooth, the closed boot flash, Wi-Fi, Tailscale and the camera driver (`apple-isp`) were in order.
+  No unit had failed. Touch ID: [its own page](r3-touchid.md).
+- **Tried afterwards:** a charger in the right USB-C port gave 60 W (20 V, 3 A), and the [camera](r3-camera.md) delivered 1080p at 30
+  frames a second.
+
+**Not tried since that update:** a start of Backup r3r.spk, a finger on the sensor, the camera's green square seen by eye, a USB data
+or Thunderbolt device, and in macOS the copy of `k114s_repair.py` and the renewal of `configured/` (step 7).
 
 ## Keep it current
 

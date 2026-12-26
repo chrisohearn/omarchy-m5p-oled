@@ -256,9 +256,10 @@ ok "guards check: without holds.list the five packages apply-holds falls back to
   "$rc $(grep -c 'holds.list is missing or does not hold:.* speakerguardd-v2' <<< "$out")" "1 1"
 printf 'own-hold' > "$list"; follow   # no line end behind the last name
 ok "guards check: its command adds the names, and keeps the owner's" "$(guards_check; echo $?) $(grep -cx own-hold "$list")" "$all_right 1"
-for package in alsa-card-profiles gst-plugin-pipewire libpipewire pipewire pipewire-alsa pipewire-audio pipewire-jack pipewire-pulse speakerguardd-v2; do
+for package in alsa-card-profiles gst-plugin-pipewire libpipewire pipewire pipewire-alsa pipewire-audio pipewire-jack pipewire-pulse \
+    speakerguardd-v2 aurora-speaker-upgrade aurora-sep aurora-scripts avd-fw; do
   grep -vx "$package" "$BASE/list" > "$list"; installed_holds
-  ok "guards check: $package, part of the speaker protection, is not held" "$(guards_check | grep -c "does not hold: $package\$")" 1
+  ok "guards check: $package is not held" "$(guards_check | grep -c "does not hold: $package\$")" 1
 done
 cp "$BASE/list" "$list"
 ok "guards check: it asks for the packages the update page gives a reason for" \

@@ -21,8 +21,10 @@ needs: the new files, their hashes, the scripts that install and check them, and
 - An unattended run ends with Main unchanged and running, and at most a checked candidate in Backup. It never makes a
   kernel Main.
 - A kernel newer than r3s.spk becomes Main only with the owner there, after [the soak](#kernel-soak-and-promotion).
-  Passing the boot checks is not enough: r3u.spk passed all 43 and then reset the Mac three times in 15 minutes.
-- Never make r3t.spk or r3u.spk Main again.
+  Passing the boot checks is not enough: r3u.spk passed all 43 and then reset the Mac three times in 15 minutes, and
+  r3v.spk passed all 45 and then locked it after 46 minutes of work ([what is known](kernel.md#the-crash-in-newer-kernels)).
+- Never install r3t.spk, r3u.spk or r3v.spk again. The planned experiment for Backup is
+  [r3w.spk](kernel.md#the-crash-in-newer-kernels), with the open linux #7757. It is built. Do not install it before the owner has decided.
 - If a kernel crashes, start the other one first and roll back from there. Change no package or boot file while the
   crashing kernel runs.
 
@@ -36,13 +38,15 @@ needs: the new files, their hashes, the scripts that install and check them, and
 **The machine**
 - Never write the boot flash (SPI NOR or NVRAM), and never edit `limine.conf` by hand in a run.
 - Never use Aura b22 with a kernel that contains linux #6536; both installed kernels do. Aura b23 and later carry the
-  fix, but need an attended one-boot trial with a Touch ID check. `aura` stays held.
+  fix. Every new Aura needs an attended one-boot trial with a Touch ID check. `aura` stays held, and Stage 2 takes b23.3
+  from the [loader override](k114s-boot.md#stage-2).
 - Change an update guard or a hold only through a pull request the owner approved.
 - Restart only through the kit's gate script. It refuses while a `cew-*` user unit is active, checks again just before
   the restart, and keeps the way back. Start a delayed restart with `systemd-run --on-active=...`; a background shell
   can die with its session.
-- Start at 09:00 UTC, 02:00 at the Mac. Restart only while the session is idle (`loginctl` shows `IdleHint=yes`) or the
-  lid is closed. If the owner is working, build and prepare, and leave the restarts for another night.
+- Start at 09:00 UTC (02:00 B.C. time); adjust the task's local clock if the Mac's time zone is not B.C. time.
+  Restart only while the session is idle (`loginctl` shows `IdleHint=yes`) or the lid is closed. If the owner is working,
+  build and prepare, and leave the restarts for another night.
 
 **Privacy**
 - Never print the disk-unlock details (`cmdline:` in `limine.conf`), MAC addresses or serial numbers. Read the Bluetooth
@@ -78,7 +82,7 @@ follows upstream; 120 Hz does block.
    - `pacman -T plymouth-k114s` prints nothing. If it prints the name, an update replaced our build and brought back a
      crash at boot ([plymouth-k114s.md](plymouth-k114s.md));
    - `sudo -n /usr/local/lib/omarchy-k114s/omarchy-patches-apply` reports every patch in place;
-   - `/lib/firmware/apple/isp_2226_02XX.dat` exists. If not, the camera is dead until you make it again
+   - `/lib/firmware/apple/isp_2226_01XX.dat` exists. If not, the camera falls back to a less exact file until you make it again
      ([r3-camera.md](r3-camera.md)).
 
    The Mac also updates itself every day at 06:00 (`omarchy-daily-update.timer`), without `preflight`. If packages have
@@ -91,7 +95,7 @@ follows upstream; 120 Hz does block.
    new release name, and package it for the Backup slot. Open a pull request for the recipe and merge it when CI is green.
 4. **Mesa.** Use the signed packages from Omarchy Edge; they are not held. Build it yourself only when Edge lacks a fix
    the Mac needs, and then `meson test` must show 0 failures.
-5. **Stage 2.** Use the signed `aura` package. Build the test file with `build/make-stage2.sh`, after the same command has
+5. **Stage 2.** Use the signed `aura` package once Edge ships b23.x; until then the upstream release b23.3 stays. Build the test file with `build/make-stage2.sh`, after the same command has
    rebuilt today's file byte for byte. Add no local loader patches; none are needed any more.
 6. **Kit.** Copy the newest kit of the same kind (names in [kernel.md](kernel.md#what-is-installed)) beside it, not into
    a temporary folder that a restart empties. Update every hash, version and slot name. Keep what earlier failures
