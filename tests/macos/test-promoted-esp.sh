@@ -11,12 +11,26 @@ ok() { if [ "$2" = "$3" ]; then pass=$((pass+1)); echo "PASS $1"; else fail=$((f
 has() { if printf '%s' "$2" | grep -q -- "$3"; then pass=$((pass+1)); echo "PASS $1"; else fail=$((fail+1)); echo "FAIL $1: lacks [$3]: $(printf '%s' "$2" | tail -3)"; fi; }
 sum() { (cd "$1" && find . -type f -exec sha256sum {} + | sort -k2 | sha256sum | cut -c1-16); }
 B=$W/bundle; E=$W/esp
-mkesp() { # $1: before (repair entry still first, default the path) | after (promoted: no repair) | aurora (after, plus the hook's linux-aurora entry in front)
+# Build each layout once per run. Every case gets fresh copies, including the
+# bundle files that some cases deliberately damage. Aurora sizes are distinct.
+fixture() { # name builder [args...]
+  local seed=$W/seed-$1
+  shift
+  rm -rf "$B" "$E" "$W/consts.json" || exit 1
+  if [[ ! -d $seed ]]; then
+    "$@" || exit 1
+    mkdir "$seed" || exit 1
+    mv "$B" "$E" "$W/consts.json" "$seed/" || exit 1
+  fi
+  cp -a "$seed"/{bundle,esp,consts.json} "$W/" || exit 1
+}
+mkesp() { fixture "$1-${2:-0}" build_esp "$@"; }
+build_esp() { # $1: before (repair entry still first, default the path) | after (promoted: no repair) | aurora (after, plus the hook's linux-aurora entry in front)
   #         | window (the display window of docs/r3-display-plan.md 4.4: after, plus the r3b image and its entry behind r3a's)
   #         | display (the layout after docs/r3-display-d5-d9.md D9: window, plus default_entry the r3b entry, the display Stage 2
   #           (pin loader, brightness tree) configured, and the fallback Stage 2 and tree in promotion/ on the ESP and in the bundle)
-  rm -rf "$B" "$E"; mkdir -p "$B/tools" "$B/payload" "$E/EFI/Linux" "$E/m1n1" "$E/vendorfw" "$E/k114s-repair/backup-before-r1/m1n1"
-  cp "$H"/../../macos/tools/k114s_repair.py "$H"/../../macos/tools/k114s_esp_tool.py "$B/tools/"
+  mkdir -p "$B/tools" "$B/payload" "$E/EFI/Linux" "$E/m1n1" "$E/vendorfw" "$E/k114s-repair/backup-before-r1/m1n1" || return 1
+  cp "$H"/../../macos/tools/k114s_repair.py "$H"/../../macos/tools/k114s_esp_tool.py "$B/tools/" || return 1
   python3 -I - "$B" "$E" "$1" "${2:-0}" <<'PY'
 import hashlib, io, json, os, sys, tarfile, gzip, struct
 B, E, layout = sys.argv[1:4]; h = lambda b: hashlib.sha256(b).hexdigest()
@@ -827,8 +841,9 @@ print(r.PROMOTED_STAGE2["r3-gpu"][2][:8], r.PROMOTED_STAGE2["r3-gpu"][3][:8], r.
 # --- kernel V stopped between the new image and its record (issue #473) -----------------------------------------------
 # mkswap: the before layout with the original image back and a real r1 repair as apply leaves it, built by the tool from
 # a synthetic PE (.uname, .linux, .initrd) and synthetic kernels, modules and firmware in the bundle.
-mkswap() {
-  mkesp before; mkdir -p "$E/k114s-repair/r2c"
+mkswap() { fixture swap build_swap; }
+build_swap() {
+  mkesp before
   python3 -I - "$B" "$E" <<'PY'
 import hashlib, json, os, struct, sys
 B, E = sys.argv[1:3]; sys.path.insert(0, B + "/tools"); import k114s_repair as r
