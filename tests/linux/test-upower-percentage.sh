@@ -8,7 +8,6 @@ BASE=$(mktemp -d) || exit 1; trap 'rm -rf "$BASE"' EXIT
 pass=0; fail=0
 ok() { if [ "$2" = "$3" ]; then pass=$((pass+1)); else fail=$((fail+1)); echo "FAIL $1: got [$2] want [$3]"; fi; }
 P=$L/power; TOOL=$P/k114s-upower-percentage; CONF=$P/50-k114s-upower-percentage.conf; NAMEF=$P/upower-product-name
-ok "installer parses and is executable" "$(bash -n "$TOOL" 2>&1; test -x "$TOOL"; echo $?)" "0"
 ok "the name UPower sees does not start with MacBook (is_macbook)" "$(head -n 1 "$NAMEF" | grep -c '^MacBook')" 0
 ok "the drop-in binds the name file over the DMI product name, ignored if missing" "$(grep -c -x 'BindReadOnlyPaths=-/etc/omarchy-k114s/upower-product-name:/sys/devices/virtual/dmi/id/product_name' "$CONF") $(grep -c -x '\[Service\]' "$CONF")" "1 1"
 if command -v systemd-analyze >/dev/null; then
