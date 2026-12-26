@@ -5,6 +5,7 @@
 # up to seven others. Exit status 0 is a pass, and 77 means that this computer lacks something the test needs. A test that
 # needs an argument or a download has this in its first 15 lines, and is never started here:
 #     # run.sh: skip (REASON)
+# In CI, tests/run.sh --setup COMMAND [ARGS...] starts the two longest tests while COMMAND installs tools.
 # Only the output of failed tests is shown. TEST_TIMEOUT=SECONDS changes the limit for one test.
 set -u
 cd "$(dirname "$0")/.." || exit 1
@@ -23,6 +24,13 @@ one() { # one TEST: writes "STATUS SECONDS TEST" to a file of its own, and the t
 }
 export -f one
 
+setup=()
+if [[ ${1:-} == --setup ]]; then
+  shift
+  (( $# )) || { echo "tests/run.sh: --setup needs a command" >&2; exit 2; }
+  setup=("$@"); set --
+fi
+
 # The largest files take longest, so they start first.
 mapfile -t tests < <(find tests \( -name 'test-*.sh' -o -name 'test-*.py' -o -name 'test-*.mjs' -o -name 'test_*.py' \) -printf '%s %p\n' |
   sort -k1,1nr -k2 | cut -d' ' -f2- | grep -F -- "${1:-}")
@@ -33,7 +41,22 @@ for t in "${tests[@]}"; do
 done
 [ ${#run[@]} -gt 0 ] || { echo "tests/run.sh: no test matches '${1:-}'" >&2; exit 2; }
 
-printf '%s\0' "${run[@]}" | xargs -0 -n1 -P"$jobs" bash -c 'one "$1"' _
+# Feed one worker pool. These two tests use only stock tools. Everything else,
+# including newly discovered tests, joins the queue after successful setup.
+queue() {
+  if (( ! ${#setup[@]} )); then printf '%s\0' "${run[@]}"; return; fi
+  local t later=()
+  for t in "${run[@]}"; do
+    case $t in
+      tests/macos/test-promoted-esp.sh|tests/linux/test-omarchy-patches.sh) printf '%s\0' "$t" ;;
+      *) later+=("$t") ;;
+    esac
+  done
+  "${setup[@]}" >&2 || { echo "tests/run.sh: tool setup failed" >&2; return 1; }
+  if (( ${#later[@]} )); then printf '%s\0' "${later[@]}"; fi
+}
+set -o pipefail
+queue | xargs -r -0 -n1 -P"$jobs" bash -c 'one "$1"' _ || exit 1
 failed=0
 for t in "${run[@]}"; do
   read -r status _ < "$out/${t//\//_}.result" || status=none

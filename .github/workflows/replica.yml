@@ -21,9 +21,10 @@ jobs:
           persist-credentials: false
       - name: Refuse private text and binaries
         run: bash build/check-publishable.sh
-      - name: Install tools
+      - name: Install tools and run the tests
         run: |
-          sudo apt-get update
-          sudo apt-get install --no-install-recommends -y device-tree-compiler libarchive-tools lua5.4 zstd
-      - name: Run the tests
-        run: bash tests/run.sh
+          bash tests/run.sh --setup bash -e -c '
+            sudo apt-get update
+            sudo apt-get install --no-install-recommends -y device-tree-compiler libarchive-tools lua5.4 zstd
+            echo "Tools installed in ${SECONDS}s"
+          '
