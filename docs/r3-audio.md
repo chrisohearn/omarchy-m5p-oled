@@ -14,6 +14,7 @@ Read [the rules](#rules-for-the-loudspeakers) before you change anything here.
 | `aurora-speaker-upgrade` | Omarchy package | Fetched this model's own speaker tuning from Apple's macOS 27.2 image |
 | eight `pipewire` packages from Aurora | Omarchy package, held | Contain the filter the protection runs in (`pipewire-speaker-graph>=3`) |
 | kernel driver | upstream | Plays only while the protection renews its permission. Without it the loudspeakers stay at the lowest step |
+| `linux/audio/ucm2/` | this repo, installed by hand | Names the built-in microphone card. [Where the files go](edge-update-path.md) |
 | `linux/audio/wireplumber/82-k114-audio.conf` | this repo, installed | A second lock on the raw loudspeaker devices, and no pop in the headphones |
 | `linux/audio/systemd/99-k114s-speaker-guard.conf` | this repo | Lets the speaker services start only if the owner's marker file exists |
 
@@ -69,5 +70,9 @@ headphones and the headset microphone, and starting or stopping a sound should n
 
 ## The installer
 
-**Do not run `linux/audio/install-audio.sh` on this Mac.** It was written for a kernel without loudspeakers. Today it
-would stop WirePlumber at the next login, and all sound with it.
+    sudo bash linux/audio/install-audio.sh         # install, or repair after an update
+    bash linux/audio/install-audio.sh --check
+
+It puts the last two files of the table in place: the lock on all twelve services that can drive the loudspeakers, and
+the WirePlumber rules. It starts and stops nothing. Log out and in afterwards. Without the owner's marker file the lock
+keeps the loudspeakers off, and the installer says so.

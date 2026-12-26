@@ -122,7 +122,8 @@ ok "ambiguous insertion: refused before replacing the base" "$rc:$(grep -c 'both
 # Omarchy changes the very line the fix changes: a conflict. Nothing written, and a notification.
 r=$(mk); inst "$r" "$M" >/dev/null; orig "$r"; sed -i 's/^key=user$/key=account/' "$r/usr/bin/omarchy-a"; shipped "$r"; changed=$(sumof "$r")
 out=$(applyn "$r"); ok "merge conflict: reported, nothing written (the other file too)" "$(grep -c 'three-way merge from its base conflicts' <<<"$out"):$(sumof "$r")" "1:$changed"
-nok "merge conflict: one notification naming the patch" "$(wc -l < "$NOTES" | tr -d ' '):$(grep -c '0001-test: Omarchy changed the same lines' "$NOTES")" "1:1"
+nok "merge conflict: one notification naming the patch" "$(grep -c '^Omarchy update:' "$NOTES"):$(grep -c '0001-test: Omarchy changed the same lines' "$NOTES")" "1:1"
+nok "merge conflict: what it means stands on a line of its own" "$(grep -c "^Omarchy's own behaviour is back" "$NOTES")" 1
 # Without a base folder, a patch that no longer fits is also notified.
 r=$(mk); inst "$r" >/dev/null; orig "$r"; sed -i 's/^key=user$/key=account/' "$r/usr/bin/omarchy-a"
 out=$(applyn "$r"); nok "no base, does not fit: notified" "$(grep -c '0001-test: Omarchy changed those lines' "$NOTES")" 1
@@ -301,6 +302,10 @@ legacy() { local r; r=$(mk); inst "$r" >/dev/null; rm -f "$r"/usr/local/lib/omar
 r=$(legacy); out=$(inst "$r"); ok "first version: adopted on refresh" "$(grep -c 'recorded as applied here' <<<"$out"):$(markers "$r")" "1:0001-test.applied "
 out=$(inst "$r" "$SRC" --undo); ok "adopted: undo takes it out" "$(sumof "$r")" "$ORIG"
 r=$(legacy); out=$(inst "$r" "$SRC" --undo); ok "first version, straight to undo: taken out" "$(grep -c 'taken out' <<<"$out"):$(sumof "$r")" "1:$ORIG"
+# The same for a patch that went in by a merge: it is still ours, not "Omarchy ships this change itself now".
+r=$(nearby_root); before=$(sumof "$r"); inst "$r" "$M" >/dev/null; rm -f "$r"/usr/local/lib/omarchy-k114s/omarchy-patches/{*.applied,.records}
+out=$(inst "$r" "$M"); ok "records lost, merged patch: adopted" "$(grep -c 'recorded as applied here' <<<"$out"):$(grep -c 'ships this change' <<<"$out"):$(markers "$r")" "1:0:0001-test.applied "
+out=$(inst "$r" "$M" --undo); ok "records lost, merged patch: undo takes it out" "$?:$(sumof "$r")" "0:$before"
 # A refused install on a first-version install leaves it unmigrated, so it is adopted later.
 r=$(legacy); out=$(inst "$r" "$newf"); ok "refused refresh: first version left unmigrated" "$(markers "$r"):$(test -e "$r/usr/local/lib/omarchy-k114s/omarchy-patches/.records" && echo marked || echo unmarked)" ":unmarked"
 
@@ -317,7 +322,7 @@ out=$(applyn "$r"); rc=$?
 ok "truncated state: hook exits 0, writes nothing and says why" \
   "$rc:$(sumof "$r"):$(grep -c 'installed state .* is damaged' <<<"$out"):$(grep -c 'cannot read patch targets' <<<"$out")" "0:$FIXED:1:0"
 ok "truncated state: hook lists each empty file (patch, record, two base copies)" "$(grep -c "^  $r/$D/" <<<"$out")" 4
-nok "truncated state: one notification" "$(wc -l < "$NOTES" | tr -d ' ')" 1
+nok "truncated state: one notification" "$(grep -c '^Omarchy update:' "$NOTES")" 1
 out=$(inst "$r" "$M"); rc=$?
 ok "truncated state: refresh refused, nothing changed" \
   "$rc:$(sumof "$r"):$(grep -c 'is damaged' <<<"$out"):$(stat -c %s "$r/$D/0001-test.patch")" "1:$FIXED:1:0"

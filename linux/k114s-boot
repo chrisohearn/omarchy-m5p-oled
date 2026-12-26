@@ -15,28 +15,30 @@ cmd=${1:-status}
 [ "$cmd" = status ] || { echo "usage: k114s-boot [status]" >&2; exit 2; }
 if [ ! -r "$CONF" ] && [ "$(id -u)" != 0 ] && [ -z "${K114S_ESP:-}" ]; then exec sudo -n "$0" "$@"; fi
 [ -r "$CONF" ] || { echo "k114s-boot: cannot read $CONF" >&2; exit 1; }
+# limine.conf as Limine reads it: no carriage returns, no blanks at either end of a line
+conf=$(tr -d '\r' < "$CONF" | sed 's/^[[:blank:]]*//; s/[[:blank:]]*$//')
 entry_id() { printf '%s' "$1" | sed 's#/#.#g; s#[^A-Za-z0-9+_.@-]#-#g'; }
 efivar() { [ -r "$EFIVARS/$1-$BLI" ] && tail -c +5 "$EFIVARS/$1-$BLI" | iconv -f UTF-16LE -t UTF-8 2>/dev/null | tr -d '\0'; }
-opt() { grep -i -m1 "^$1:" "$CONF" | sed 's/^[^:]*:[ \t]*//; s/[ \t]*$//'; }
+# the value of a global option: the first line that starts with its name (any case) and a colon; fails when unset.
+# Limine reads no option below the first menu entry.
+options=$(sed '/^\//,$d' <<<"$conf")
+opt() { grep -i -m1 "^$1:" <<<"$options" | sed 's/^[^:]*:[[:blank:]]*//'; }
 
 # INDEX<TAB>PATH<TAB>KERNEL-VERSION in menu order. Hidden entries keep their paths but have a negative index;
 # KERNEL-VERSION is empty for entries that boot no kernel (directories, other loaders)
 entries=$(awk '
   function flush() { if (n) print idx "\t" p "\t" v; }
-  { line = $0; sub(/^[ \t]+/, "", line) }
-  line ~ /^\/+/ {
-    flush(); match(line, /^\/+/); d = RLENGTH; name = substr(line, d + 1)
+  /^\/+/ {
+    flush(); match($0, /^\/+/); d = RLENGTH; name = substr($0, d + 1)
     if (collapsed && d <= collapsed) collapsed = 0
     n++; idx = collapsed ? -n : ++visible
     if (!collapsed && name !~ /^\+/) collapsed = d
     sub(/^\+/, "", name); sub(/^[ \t]+/, "", name)
     nm[d] = name; p = nm[1]; for (i = 2; i <= d; i++) p = p "/" nm[i]; v = ""; next
   }
-  n && line ~ /^comment:[ \t]*Kernel version:/ { v = line; sub(/^comment:[ \t]*Kernel version:[ \t]*/, "", v); sub(/[ \t]+$/, "", v) }
-  END { flush() }' "$CONF")
-# default_entry as Limine reads it: the first line that starts with the option name (any case), the value after the
-# colon and blanks, verbatim (trailing blanks are part of it)
-def=$(awk 'tolower(substr($0, 1, 14)) == "default_entry:" { v = substr($0, 15); sub(/^[ \t]+/, "", v); print v; exit }' "$CONF")
+  n && /^comment:[ \t]*Kernel version:/ { v = $0; sub(/^comment:[ \t]*Kernel version:[ \t]*/, "", v) }
+  END { flush() }' <<<"$conf")
+def=$(opt default_entry); defset=$?
 row=
 if [ -n "$def" ]; then
   case $def in
@@ -74,17 +76,19 @@ while IFS=$'\t' read -r i p v; do
 done <<<"$entries"
 [ -n "$selpath" ] && [ "$selver" != "$run" ] && echo "  note: Limine booted $selpath (kernel $selver), but this kernel is $run"
 
-if [ -z "$def" ]; then echo "  WARNING: limine.conf has no default_entry"
+if [ $defset != 0 ]; then echo "  WARNING: limine.conf has no default_entry"
 elif [ -z "$main" ]; then echo "  WARNING: default_entry '$def' names no kernel entry"
 else case $def in *[!0-9]*) ;; *) echo "  note: default_entry is index $def, which is $main" ;; esac
 fi
+count=$(grep -ci '^default_entry:' <<<"$options")
+[ "$count" -le 1 ] || echo "  WARNING: limine.conf has $count default_entry lines. Limine uses the first; remove the others"
 case $(opt remember_last_entry | tr 'A-Z' 'a-z') in
-  yes|true|1) echo "  note: remember_last_entry is on: Limine may start the entry it booted last, not Main" ;;
+  yes) echo "  note: remember_last_entry is on: Limine may start the entry it booted last, not Main" ;;
 esac
-# no Main: Limine takes entry 1 when it boots a kernel, else it stops at the menu (the built-in keyboard does not work there)
+# Without a default_entry line Limine starts entry 1. With one that names nothing bootable it stops at the menu.
 if [ -n "$main" ]; then fb=Main; idle="Main (no test boot pending)"
-elif [ -n "$e1ver" ]; then fb="no Main: Limine boots entry 1 ($e1path)"; idle=$fb
-else fb="no Main: Limine would stop at the menu (the built-in keyboard does not work there) unless entry 1 is a kernel entry"; idle=$fb; fi
+elif [ $defset != 0 ] && [ -n "$e1ver" ]; then fb="no Main: Limine boots entry 1 ($e1path)"; idle=$fb
+else fb="no Main: Limine would stop at the menu (the built-in keyboard does not work there)"; idle=$fb; fi
 if [ -n "$shot" ]; then echo "  Next boot: the Test entry once ($shot), then $fb"
 elif [ -n "$undecoded" ]; then echo "  Next boot: a one-shot is present in U-Boot's variable file but undecoded (see k114s-boot-once status), then $fb"
 else echo "  Next boot: $idle"; fi

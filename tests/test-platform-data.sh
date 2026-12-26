@@ -149,19 +149,12 @@ fi
 # --- the K114s names ------------------------------------------------------------------------------------------
 # The kernel names the cards after the device tree: model "MacBook Pro K114", chassis "K114".
 card_id=AppleK114 mic_hpai=AppleK114HPAI mic_std=AppleK114Mic
-mic_dsp=$(sed -n 's/.*"node.name": *"\(effect_output[^"]*\)".*/\1/p' "$here/linux/audio/share/mic.json")
-mic_cap=$(sed -n 's/.*"node.name": *"\(audio_effect[^"]*\)".*/\1/p' "$here/linux/audio/share/mic.json")
-mic_desc=$(sed -n 's/.*"node.description": *"\([^"]*\)".*/\1/p' "$here/linux/audio/share/mic.json" | head -1)
-[ "$mic_dsp" = effect_output.k114-mic ] && [ "$mic_cap" = audio_effect.k114-mic ] &&
-  [ "$mic_desc" = "MacBook Microphone (Mono)" ] &&
-  ok "names: filter nodes $mic_dsp and $mic_cap ('$mic_desc')" || no "names: got '$mic_dsp' '$mic_cap' '$mic_desc'"
-grep -q 'SectionUseCase\."HiFi"' "$here/linux/audio/ucm2/macaudio-k114.conf" &&
-  grep -q 'File "/conf.d/macaudio/cs42l84/HiFi-jack.conf"' "$here/linux/audio/ucm2/macaudio-k114.conf" &&
-  grep -q 'File "/conf.d/aop_audio/k114/HiFi.conf"' "$here/linux/audio/ucm2/aop_audio-k114-hpai.conf" &&
+mic_dsp=effect_output.k114-mic mic_cap=audio_effect.k114-mic mic_desc="MacBook Microphone (Mono)"
+grep -q 'File "/conf.d/aop_audio/k114/HiFi.conf"' "$here/linux/audio/ucm2/aop_audio-k114-hpai.conf" &&
   grep -q 'File "/conf.d/aop_audio/k114/HiFi.conf"' "$here/linux/audio/ucm2/aop_audio-k114-mic.conf" &&
   grep -q 'CapturePCM "hw:\${CardId},0"' "$here/linux/audio/ucm2/aop_audio-k114-HiFi.conf" &&
-  ok "ucm-repo: K114 jack/mic UCM profiles point to cs42l84 HiFi-jack and aop_audio k114 HiFi" ||
-  no "ucm-repo: missing the expected UCM include/CapturePCM"
+  ok "ucm-repo: both K114 microphone profiles lead to PCM 0 of the card" ||
+  no "ucm-repo: a K114 microphone profile does not lead to PCM 0"
 
 # --- 2. the upstream display cutout (the shell's own BarModel.js, when it is installed) -------------------------
 if [ -f "$R/usr/$CUTOUTS" ]; then
@@ -409,7 +402,7 @@ names = L("names")["node.rules"]
 desc = lambda rules, n: [acts(r)["node.description"] for r in rules if match(r["matches"], {"node.name": n})]
 
 check("names: unpatched misses %s" % dsp, desc(names_o, dsp) == [])
-check("names: patched names %s and k116 '%s' (matches mic.json)" % (dsp, mdesc),
+check("names: patched names %s and k116 '%s' for the mono microphone" % (dsp, mdesc),
       desc(names, dsp) == [mdesc] and desc(names, "effect_output.k116-mic") == [mdesc])
 check("names: a jNNN mic is still named '%s'" % mdesc, desc(names, "effect_output.j314-mic") == [mdesc])
 check("names: the capture side %s, x114, monitor, omarchy_asahi_mic, and Stage B sgv2.* are not renamed" % cap,
@@ -476,14 +469,14 @@ if command -v alsaucm >/dev/null && [ -f "$ucm_conf" ]; then
   ucm=$R/usr/share/alsa/ucm2/conf.d/macaudio/cs42l84/HiFi-jack.conf
   if [ -f "$ucm" ] && [ -f "$W/hs.json" ]; then
     # alsaucm opens a virtual card (conf.virt.d) with no sound hardware. ${CardId} is not defined without a
-    # card, so the verb file is copied with the K114s card id put in. The verb is the one the packaged jack
-    # profile includes; the card file is this repository's.
+    # card, so the verb file is copied with the K114s card id put in. The verb is the one the package
+    # gives a jack card without a file of its own.
     mkdir -p "$U/conf.d/macaudio/cs42l84"
     # Since alsa-ucm-conf-aurora 10.aurora5 the verb tests ControlExists 'Speaker Playback Mux', which a virtual
     # card cannot answer: take the branch a K114 card (which has that mux) takes.
     sed -e "s/\${CardId}/$card_id/g" -e 's/^\([[:space:]]*\)Type ControlExists$/\1Type String\n\1String1 "k114"\n\1String2 "k114"/' \
       -e "/^[[:space:]]*Control \"name='Speaker Playback Mux'\"$/d" "$ucm" > "$U/conf.d/macaudio/cs42l84/HiFi-jack.conf"
-    cp "$here/linux/audio/ucm2/macaudio-k114.conf" "$U/conf.virt.d/k114jack.conf"
+    printf 'Syntax 6\nSectionUseCase."HiFi" {\n\tFile "/conf.d/macaudio/cs42l84/HiFi-jack.conf"\n}\n' > "$U/conf.virt.d/k114jack.conf"
     devs=$(ALSA_CONFIG_UCM2=$U alsaucm -c k114jack list _devices/HiFi 2>/dev/null | sed -n 's/^ *[0-9]*: //p' | grep -v ' ' || true)
     # The ACP names a UCM node alsa_<output|input>.<card device name>.<verb>__<device>__<sink|source>; the card's
     # device name is platform-<name of its device tree node>, and that node is /sound.

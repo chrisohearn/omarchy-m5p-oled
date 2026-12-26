@@ -193,7 +193,7 @@ cmd_install() {
   [ "$HERE" != "$LIB" ] || die "run install from the repository copy, not from $LIB"
   check_boot_backup_path
   mkdir -p "$LIB/lid-sleep" "$SYSD/system" "$SYSD/sleep.conf.d" "$SYSD/logind.conf.d" || die "cannot create the folders"
-  # the fail-closed locks first (the same files docs/r3-integration.md step C installs), then the opener, then the unmask
+  # the fail-closed locks first, then the opener, then the unmask
   install -m644 "$HERE/sleep-30-k114s-r3a-trial.conf" "$SYSD/sleep.conf.d/30-k114s-r3a-trial.conf" &&
   install -m644 "$HERE/logind-30-k114s-r3a-trial.conf" "$SYSD/logind.conf.d/30-k114s-r3a-trial.conf" &&
   install -m644 "$HERE/sleep-40-k114s-lid-sleep.conf" "$HERE/logind-40-k114s-lid-sleep.conf" "$LIB/lid-sleep/" &&

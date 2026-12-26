@@ -1,8 +1,8 @@
 #!/bin/bash
-# The macOS way back to the configured Stage 2 set (docs/stage2-b21.md): `rollback stage2` and `rollback configured` put back
+# The macOS way back to the configured Stage 2 set (docs/macos-repair.md): `rollback stage2` and `rollback configured` put back
 # k114s-repair/configured/{boot-ctxr.bin,k114s.dtb} when the pair is one the tool lists (CONFIGURED_SETS) and the Stage 2 is
 # exactly <listed loader> <that tree> <listed U-Boot tail>, and spend an armed aura-try first. With that folder present,
-# rollback stage2 never falls back to the pre-r1 backup. Without it, rollback stage2 keeps its old behaviour.
+# rollback stage2 never falls back to the pre-r1 backup. A whole spare takes priority over that backup too.
 # A synthetic bundle and ESP in the promoted layout (two K114s UKIs, no repair entry): no payload, no Apple files, no root.
 # The tool's real pins are checked for consistency only; the synthetic set is injected through a wrapper.
 #   usage: test-configured-rollback.sh
@@ -64,7 +64,7 @@ sets = [["test-set", h(configured), h(d_stageb), "test-b18", "test-tail12"]]
 if layout == "mismatch":   # a listed pair whose Stage 2 carries another tree than the listed one
     configured = b18 + d_r3p + tail12; sets = [["test-set", h(configured), h(d_stageb), "test-b18", "test-tail12"]]
 json.dump({"loaders": [["test-b18", len(b18), h(b18)], ["test-b21", len(b21), h(b21)]], "trailers": [["test-tail12", h(tail12)]],
-           "sets": sets, "configured": h(b18 + d_stageb + tail12), "stageb": h(d_stageb), "trial": h(trial),
+           "sets": sets, "b18": h(b18), "configured": h(b18 + d_stageb + tail12), "stageb": h(d_stageb), "trial": h(trial),
            "r3p": h(d_r3p), "trial1": h(trial1), "trial1_tree": h(d_trial1)}, open(C, "w"))
 # live: the trial file is the configured Stage 2 (a promotion that failed), its tree pinned, the image's boot.bin
 w(E + "/m1n1/boot-ctxr.bin", trial); w(E + "/k114s-repair/k114s.dtb", d_r3p); w(E + "/m1n1/boot.bin", b"image-combined")
@@ -115,6 +115,14 @@ ok "the b23.3 configured set (2026-12-24) is listed with its loader, tree and ta
 name, s2, tree, loader, tail = r.CONFIGURED_SETS[3]
 l = [x for x in r.KNOWN_LOADERS if x[0] == loader][0]
 print(name, s2[:8], tree[:8], loader, tail, l[1], l[2][:8], l[1] + 254801 + 400969, r.LOCAL_STAGE2[s2].split()[0])')" "stage-b-b23.3-20261224 95dab5ac aa4590f3 aura-b23.3 aurora12 4177920 2dcf7e23 4833690 stage-b-b23.3-20261224"
+ok "the Stage 2, tree and loader in use match the full hashes in pins/sources.json" "$(python3 -I -c 'import json, sys
+sys.path.insert(0, sys.argv[1]); import k114s_repair as r
+use = json.load(open(sys.argv[2]))["in_use"]
+loaders = {name: sha for name, size, sha in r.KNOWN_LOADERS}
+for name, stage2, tree, loader, tail in r.CONFIGURED_SETS:
+    if (stage2, tree, loaders[loader]) == (use["loader"]["stage2_sha256"], use["device_tree"]["sha256"], use["loader"]["override_sha256"]):
+        print(name, tail, r.LOCAL_STAGE2[stage2].split()[0])' \
+  "$B/tools" "$H/../../pins/sources.json")" "stage-b-b23.3-20261224 aurora12 stage-b-b23.3-20261224"
 
 # --- a failed promotion, aura-try armed: rollback stage2 restores the configured set, not pre-r1 ---------------------
 mkesp set
@@ -126,7 +134,8 @@ ok "rollback stage2 writes the configured Stage 2" "$(h "$E/m1n1/boot-ctxr.bin")
 ok "rollback stage2 writes the configured pinned tree" "$(h "$E/k114s-repair/k114s.dtb")" "$(k stageb)"
 ok "aura-try is spent and keeps its path line" "$(cat "$E/aura-try")" "$(printf 'spent\nm1n1/boot-ctxr-b21-trial.bin')"
 has "status reads the restored file as the configured set's loader" "$out" "test-b18-loader-other-trees(1)"
-has "it says what Linux must undo" "$out" "m1n1-ctxr.bin"
+has "it says which loader and tree Linux needs before a package may rebuild Stage 2" "$(tr '\n' ' ' <<< "$out")" \
+  "docs/macos-repair.md.*m1n1-ctxr.bin.*: test-b18, sha256 $(k b18 | cut -c1-8).*omarchy-k114s/k114s.dtb.*: sha256 $(k stageb | cut -c1-8)"
 ok "the trial file itself is left alone" "$(h "$E/m1n1/boot-ctxr-b21-trial.bin")" "$(k trial)"
 before=$(sum "$E"); out=$(R rollback configured)
 has "a second run finds everything in place" "$out" "already in place, nothing written"; ok "and writes nothing" "$(sum "$E")" "$before"
@@ -149,9 +158,30 @@ done
 mkesp damaged; has "damaged: the reason is the unlisted pair" "$(R rollback configured)" "a pair this tool does not list"
 mkesp mismatch; has "mismatch: a listed pair whose Stage 2 carries another tree is refused" "$(R rollback configured)" "is not the test-set set this tool knows"
 
+# --- a renewal of the set that was cut short: the copy of the set before it (configured.prev/) is the way back ----------
+prev() { mkesp set; cp -r "$E/k114s-repair/configured" "$E/k114s-repair/configured.prev"; (cd "$E/k114s-repair/configured" && eval "$1"); }
+for damage in "cp ../../m1n1/boot-ctxr-b21-trial.bin boot-ctxr.bin" "cp ../k114s.dtb k114s.dtb" "rm k114s.dtb" "rm boot-ctxr.bin" ": > k114s.dtb" "rm -r ../configured"; do
+  for c in "rollback stage2" "rollback configured"; do
+    prev "$damage"; out=$(R status)
+    has "'$damage': status names the copy, and the problem" "$out" "rescue set:            test-set, the PREVIOUS set, from k114s-repair/configured.prev/ (rollback stage2 restores it). PROBLEM: k114s-repair/configured/ "
+    out=$(R $c); ok "'$damage': '$c' restores the copy and spends aura-try" \
+      "$? $(h "$E/m1n1/boot-ctxr.bin") $(h "$E/k114s-repair/k114s.dtb") $(sed -n 1p "$E/aura-try")" "0 $(k configured) $(k stageb) spent"
+  done
+done
+prev "rm k114s.dtb"; rm -- "$E/m1n1/boot-ctxr.bin" "$E/m1n1/boot.bin" "$E/k114s-repair/backup-before-r1/backup.json"
+out=$(R rollback stage2); ok "the copy also identifies a partition without its Stage 2 and boot.bin" "$? $(h "$E/m1n1/boot-ctxr.bin")" "0 $(k configured)"
+prev "rm k114s.dtb"; echo x >> "$E/k114s-repair/configured.prev/k114s.dtb"; before=$(sum "$E")
+for c in "rollback stage2" "rollback configured"; do
+  out=$(R $c); ok "with neither pair whole '$c' stops and writes nothing" "$? $(grep -c 'STOPPED: .*configured/ is incomplete.*Nothing written' <<< "$out") $(sum "$E")" "1 1 $before"
+done
+prev ":"; echo x >> "$E/k114s-repair/configured.prev/k114s.dtb"; out=$(R status)
+has "a damaged copy does not matter while the set itself is whole" "$out" "rescue set:            test-set (rollback stage2 restores it)"
+
 # --- low space refuses before writing --------------------------------------------------------------------------------
 mkesp set; before=$(sum "$E"); out=$(TEST_FREE=1000 R rollback configured)
 has "low space stops" "$out" "Nothing written"; ok "low space writes nothing" "$(sum "$E")" "$before"
+out=$(TEST_FREE=1500000 R rollback configured); rc=$?
+ok "1.5 MB free is enough for these two small files" "$rc $(h "$E/m1n1/boot-ctxr.bin")" "0 $(k configured)"
 
 # --- without the folder: rollback configured stops, rollback stage2 keeps its old (pre-r1) behaviour ----------------
 mkesp none; before=$(sum "$E"); out=$(R rollback configured)
@@ -183,6 +213,93 @@ out=$(R rollback configured); rc=$?
 ok "offloaded tar: rollback configured succeeds" "$rc" 0
 lacks "offloaded tar: rollback configured prints no STOPPED" "$out" "STOPPED"
 ok "offloaded tar: rollback configured writes configured Stage 2" "$(h "$E/m1n1/boot-ctxr.bin")" "$(k configured)"
+
+# --- a rollback that worked says so, whatever else is wrong on the partition; status shows what is wrong -------------
+for damage in "rm vendorfw/firmware.cpio" "rm vendorfw/manifest.txt" "rm m1n1/boot.bin" "rm -r vendorfw" \
+    "printf x > vendorfw/firmware.tar" "printf '# \\377\\n' >> limine.conf"; do
+  mkesp set; (cd "$E" && eval "$damage")
+  gone=; [[ $damage != rm* ]] || gone=${damage##* }; [ "$gone" != vendorfw ] || gone=vendorfw/firmware.cpio
+  out=$(R rollback stage2); rc=$?
+  ok "'$damage': rollback stage2 restores the set and ends well" \
+    "$rc $(h "$E/m1n1/boot-ctxr.bin") $(grep -c -e STOPPED -e Traceback <<< "$out")" "0 $(k configured) 0"
+  has "'$damage': rollback stage2 says it worked" "$out" "Rolled back to the configured Stage 2 set test-set"
+  [ -z "$gone" ] || has "'$damage': and names the missing file" "$out" "PROBLEM: the ESP has no $gone"
+  out=$(R status); rc=$?
+  case $damage in
+    "rm m1n1/boot.bin" | "rm -r vendorfw")   # only the rollback accepts such a partition
+      ok "'$damage': status stops" "$rc $(grep -c 'not an Omarchy ESP' <<< "$out")" "1 1" ;;
+    *) ok "'$damage': status shows the state; a missing file makes it exit 1" \
+         "$rc $(grep -c 'Limine default entry:  Omarchy/linux-k114s-r3b -> linux-k114s-r3b' <<< "$out") $(grep -c Traceback <<< "$out")" "$([ -z "$gone" ]; echo $?) 1 0" ;;
+  esac
+done
+mkesp damaged; rm -- "$E/m1n1/boot.bin"; before=$(sum "$E"); out=$(R rollback stage2)
+ok "without boot.bin only a set that verifies is accepted; nothing written" "$(grep -c 'not an Omarchy ESP' <<< "$out") $(sum "$E")" "1 $before"
+mkesp set; rm -- "$E/m1n1/boot.bin"; before=$(sum "$E")
+for c in "stage2 trial1" "default k114s"; do
+  out=$(R $c); ok "without boot.bin '$c' still refuses and writes nothing" "$(grep -c 'not an Omarchy ESP' <<< "$out") $(sum "$E")" "1 $before"
+done
+
+# --- status says whether rollback stage2 would work ------------------------------------------------------------------
+for layout in set damaged unlisted mismatch none; do
+  mkesp $layout; out=$(R status)
+  case $layout in
+    set) want="rescue set:            test-set (rollback stage2 restores it)" ;;
+    damaged | unlisted) want="rescue set:            NOT USABLE: .*a pair this tool does not list" ;;
+    mismatch) want="rescue set:            NOT USABLE: .*is not the test-set set this tool knows" ;;
+    none) want="rescue set:            NONE: k114s-repair/configured/ is absent; rollback stage2 would restore the pre-r1 backup" ;;
+  esac
+  has "status names the rescue set ($layout)" "$out" "$want"
+done
+
+# --- both kernel slots can be made the default -----------------------------------------------------------------------
+def() { sed -n 's/^default_entry: //p' "$E/limine.conf"; }
+mkesp set; cp "$E/limine.conf" "$W/menu"
+out=$(R default k114s); ok "default k114s" "$? $(def)" "0 Omarchy/linux-k114s"
+out=$(R default k114s-r3b); ok "default k114s-r3b goes back" "$? $(def)" "0 Omarchy/linux-k114s-r3b"
+ok "and the menu is the one before" "$(cmp "$W/menu" "$E/limine.conf" && echo same)" same
+echo x >> "$E/EFI/Linux/omarchy_linux-k114s-r3b.efi"; R default k114s > /dev/null; before=$(sum "$E")
+out=$(R default k114s-r3b); ok "default k114s-r3b refuses an image that does not match its hash" "$(grep -c 'does not match its hash' <<< "$out") $(sum "$E")" "1 $before"
+mkesp set; printf '# \377\n' >> "$E/limine.conf"; before=$(sum "$E")
+out=$(R default k114s); ok "default does not rewrite a menu that is not valid text" "$(grep -c 'STOPPED: limine.conf is not valid UTF-8.*nothing written' <<< "$out") $(sum "$E")" "1 $before"
+
+# --- which partition: a broken external disk is skipped, a broken internal one stops the tool ------------------------
+mkesp set
+cat > "$W/disks.py" <<'PY'
+import os, plistlib, subprocess, sys
+sys.path.insert(0, sys.argv[1]); import k114s_repair as r
+parts = {d: (where, state) for d, where, state in (line.split() for line in sys.argv[3].splitlines())}
+def run(*command):
+    if command[0].endswith("sysctl"):
+        return b"K114s"
+    verb, device = command[1], command[-1]
+    if verb == "list":
+        return plistlib.dumps({"AllDisksAndPartitions": [{"Partitions": [{"Content": "EFI", "DeviceIdentifier": d} for d in parts]}]})
+    where, state = parts[device]
+    if verb == "info":
+        info = {} if where == "unknown" else {"Internal": where == "internal"}
+        return plistlib.dumps(dict(info, MountPoint="/Volumes/EFI") if state == "nounmount" else info)
+    if state == "no" + verb:
+        raise subprocess.CalledProcessError(1, command, stderr=("%s did not %s" % (device, verb)).encode())
+    if verb == "mount":
+        point = command[command.index("-mountPoint") + 1]; os.rmdir(point); os.symlink(sys.argv[2], point)
+    return b""
+r.run, r.os.geteuid = run, lambda: 0
+r.Esp._unmount = lambda self, device, point: os.unlink(point)
+try:
+    esp = r.Esp().open(False); print("chose", esp.device); esp.close()
+except (r.Stop, subprocess.CalledProcessError) as stop:
+    print("STOPPED:", stop)
+PY
+disks() { python3 -I "$W/disks.py" "$B/tools" "$E" "$(printf '%s\n' "$@")" 2>&1; } # each argument: DEVICE internal|external|unknown ok|nomount|nounmount
+for state in nomount nounmount; do
+  out=$(disks "disk0s4 internal ok" "disk4s1 external $state")
+  ok "an external disk that is $state is skipped, and the skip is shown" "$(grep -c 'skipped disk4s1' <<< "$out") $(tail -1 <<< "$out")" "1 chose disk0s4"
+  for where in internal unknown; do
+    out=$(disks "disk0s4 $where $state" "disk4s1 external ok")
+    has "a partition that is $state and $where stops the tool, though an external one fits" "$(tail -1 <<< "$out")" "STOPPED: could not mount disk0s4"
+  done
+done
+out=$(disks "disk0s4 internal ok" "disk4s1 external ok"); has "two Omarchy partitions still stop the tool" "$out" "expected exactly one Omarchy ESP, found 2"
 
 echo "macOS tool (configured Stage 2 rollback) tests: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

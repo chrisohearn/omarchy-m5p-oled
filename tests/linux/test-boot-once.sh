@@ -187,7 +187,7 @@ has "the shared menu numbers Main as 3" "$out" "^ *3  Omarchy\.linux-k114s "
 has "the shared menu numbers Backup as 4" "$out" "^ *4  Omarchy\.linux-k114s-r3b "
 
 mk d; sed -i 's/^default_entry: 1/default_entry: 2/' $W/d/esp/limine.conf; EXP="names a directory"; refuse "default_entry names the Omarchy directory" d arm Omarchy/linux-k114s
-mk d2; sed -i 's/^default_entry: 1/default_entry: 9/' $W/d2/esp/limine.conf; EXP="is past the last entry"; refuse "default_entry past the last entry" d2 arm Omarchy/linux-k114s
+mk d2; sed -i 's/^default_entry: 1/default_entry: 9/' $W/d2/esp/limine.conf; EXP="default_entry 9 names no entry: Limine would stop at the menu"; refuse "default_entry past the last entry" d2 arm Omarchy/linux-k114s
 mk e; echo x >> $W/e/esp/EFI/Linux/omarchy_linux-k114s.efi; EXP="does not match the hash"; refuse "UKI hash mismatch" e arm Omarchy/linux-k114s
 mk f; rm $W/f/esp/EFI/Linux/omarchy_linux-k114s.efi; EXP="is not on the ESP"; refuse "UKI missing" f arm Omarchy/linux-k114s
 mk g; EXP="no entry 'Omarchy/linux-nothing'"; refuse "unknown entry" g arm Omarchy/linux-nothing
@@ -207,6 +207,7 @@ out=$(run a arm); has "arm without a target" "$out" "arm needs an entry path"
 # remember_last_entry: yes is flagged
 mk r; sed -i '1i remember_last_entry: yes' $W/r/esp/limine.conf; out=$(run r check); has "check flags remember_last_entry: yes" "$out" "BAD   remember_last_entry is yes"
 mk r2; sed -i '1i Remember_Last_Entry:   YES' $W/r2/esp/limine.conf; out=$(run r2 check); has "check flags it case-insensitively" "$out" "BAD   remember_last_entry is yes"
+mk r3; sed -i '1i \\tremember_last_entry:\tyes \r' $W/r3/esp/limine.conf; out=$(run r3 check); has "check flags it with tabs around it" "$out" "BAD   remember_last_entry is yes"
 out=$(run a check); ok "check does not flag it when absent" "$(printf '%s' "$out" | grep -c remember_last_entry)" 0
 
 # the self-test gate: no marker, only entry 1 may be armed
@@ -279,7 +280,7 @@ ok "no self-test marker is written" "$(ls $W/nd/state | grep -c selftest-ok)" 0
 run nd clear >/dev/null; ok "clear leaves the marker" "$(ls $W/nd/state | grep -c boot-once-not-durable)" 1
 EXP="durability check failed"; refuse "real target still refused after clear" nd arm Omarchy/linux-k114s
 
-# --- after promotion (docs/r3a-promotion.md): the repair entry is gone, default_entry is the path Omarchy/linux-k114s ----------
+# --- after promotion: the repair entry is gone, default_entry is the path Omarchy/linux-k114s ----------
 mkp() {  # the promoted layout: the hook-built linux-aurora entry sorts first in the folder (BOOT_ORDER), the default is a path
   mk "$1"; d=$W/$1; rm "$d/esp/EFI/Linux/omarchy_linux-aurora-k114s.efi"; head -c 3000 /dev/urandom > "$d/esp/EFI/Linux/omarchy_linux-aurora.efi"
   ah=$(b2sum "$d/esp/EFI/Linux/omarchy_linux-aurora.efi" | cut -d' ' -f1); nh=$(b2sum "$d/esp/EFI/Linux/omarchy_linux-k114s.efi" | cut -d' ' -f1)
@@ -315,11 +316,15 @@ run p clear >/dev/null
 # the path keeps naming the same entry when the entry in front of it goes (the index does not)
 mkp p2; sed -i '/^  \/\/linux-aurora$/,/^  cmdline/d' $W/p2/esp/limine.conf; out=$(run p2 check)
 has "promoted: an entry removed in front: the path now resolves to entry 2" "$out" "ok    default_entry is Omarchy/linux-k114s (entry 2, id Omarchy.linux-k114s"
-# what Limine 12.9.6 would not boot, refused before anything is armed (each would stop at the menu, where the keyboard does not work)
+# what Limine would not boot, refused before anything is armed (each would stop at the menu, where the keyboard does not work)
 mkp q1; sed -i 's#^default_entry: .*#default_entry: 1#' $W/q1/esp/limine.conf; EXP="names a directory"; refuse "promoted: index 1 is now the Omarchy directory" q1 arm Omarchy/linux-aurora
 mkp q2; sed -i 's#^default_entry: .*#default_entry: Omarchy#' $W/q2/esp/limine.conf; EXP="names a directory (Omarchy)"; refuse "promoted: a path naming the directory" q2 arm Omarchy/linux-aurora
 mkp q3; sed -i 's#^default_entry: .*#default_entry: Omarchy/linux-nothing#' $W/q3/esp/limine.conf; EXP="names no entry"; refuse "promoted: a path naming nothing" q3 arm Omarchy/linux-aurora
-mkp q4; sed -i 's#^default_entry: .*#default_entry: Omarchy/linux-k114s #' $W/q4/esp/limine.conf; EXP="names no entry"; refuse "promoted: a trailing blank (Limine keeps it, so the path matches nothing)" q4 arm Omarchy/linux-aurora
+# Limine drops blanks around every line and carriage returns before it reads one, so neither may change an answer
+mkp q4; out=$(run q4 check); cp $W/q4/esp/limine.conf $W/q4/plain.conf; sed 's/^/ \t/; s/$/ \t\r/' $W/q4/plain.conf > $W/q4/esp/limine.conf
+ok "promoted: blanks around every line change nothing in check" "$(run q4 check)" "$out"
+has "promoted: entries shows an indented default_entry" "$(run q4 entries)" "^default_entry: Omarchy/linux-k114s$"
+has "promoted: the id of an entry with blanks after its name has none" "$(run q4 arm Omarchy/linux-aurora)" "(id Omarchy.linux-aurora) once"
 mkp q5; sed -i '1i default_entry: 2' $W/q5/esp/limine.conf; EXP="2 default_entry lines"; refuse "promoted: two default_entry lines" q5 arm Omarchy/linux-aurora
 mkp q6; sed -i 's#^default_entry: .*#default_entry: Omarchy/linux-k114s\#1#' $W/q6/esp/limine.conf; EXP="does not resolve"; refuse "promoted: a '#' suffix is not resolved by this tool" q6 arm Omarchy/linux-aurora
 mkp q7; sed -i '/^default_entry/d' $W/q7/esp/limine.conf; EXP="0 default_entry lines"; refuse "promoted: no default_entry line" q7 arm Omarchy/linux-aurora

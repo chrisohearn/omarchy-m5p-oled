@@ -14,7 +14,7 @@
 # is the entry id, UTF-16. So a kernel that hangs before the root filesystem leaves nothing behind, and the
 # next boot takes default_entry, which this tool never changes. default_entry may be an index or an entry path
 # such as  Omarchy/linux-k114s  (Limine 12.9.6 common/menu.c, find_entry_by_path); a path keeps naming the same
-# entry when entries are added or removed in front of it (docs/r3a-promotion.md). A boot-time erase of a non-volatile variable
+# entry when entries are added or removed in front of it. A boot-time erase of a non-volatile variable
 # reaches U-Boot's variable file at once (LimineLastBootedEntry is in it with the mtime of the boot).
 # Setting the variable from Linux needs the second step the J604 project measured: U-Boot keeps runtime writes
 # in RAM, so omarchy-mac-efi-vars' efi-vars-save is run right away instead of waiting for shutdown.
@@ -61,27 +61,31 @@ die() { echo "k114s-boot-once: $*" >&2; exit 1; }
 # Limine's entry id: the entry path with '/' as '.', any byte outside [A-Za-z0-9+_.@-] as '-'.
 entry_id() { printf '%s' "$1" | sed 's#/#.#g; s#[^A-Za-z0-9+_.@-]#-#g'; }
 
+# limine.conf as Limine's config.c reads it: no carriage returns, no blanks at either end of a line.
+conf() { tr -d '\r' < "$CONF" | sed 's/^[[:blank:]]*//; s/[[:blank:]]*$//'; }
+# The global options: Limine reads none below the first menu entry.
+options() { conf | sed '/^\//,$d'; }
+# The value of a global option: the first line that starts with its name (any case) and a colon. Nothing when unset.
+option() { options | awk -v k="$1:" 'tolower(substr($0, 1, length(k))) == k && !n++ { v = substr($0, length(k) + 1); sub(/^[ \t]+/, "", v); print v }'; }
+
 # One line per entry in menu order: INDEX<TAB>PATH<TAB>BOOT-PATH ("" for a directory). Depth is the number of
-# leading slashes; a '+' after them marks a directory as expanded and is not part of the name. The name is the rest
-# of the line after blanks, as Limine's config.c takes it (trailing blanks included, so a path or id built here is
-# the one Limine matches).
+# leading slashes; a '+' after them marks a directory as expanded and is not part of the name.
 # Numeric defaults count only visible entries. Give hidden descendants distinct negative indices so path defaults
 # and one-shot targets can still address them.
 list_entries() {
-  awk '
+  conf | awk '
     function flush() { if (n) print idx "\t" p "\t" bp; }
-    { line = $0; sub(/^[ \t]+/, "", line) }
-    line ~ /^\/+/ {
-      flush(); match(line, /^\/+/); d = RLENGTH; name = substr(line, d + 1)
+    /^\/+/ {
+      flush(); match($0, /^\/+/); d = RLENGTH; name = substr($0, d + 1)
       if (collapsed && d <= collapsed) collapsed = 0
       n++; idx = collapsed ? -n : ++visible
       if (!collapsed && name !~ /^\+/) collapsed = d
       sub(/^\+/, "", name); sub(/^[ \t]+/, "", name)
       nm[d] = name; p = nm[1]; for (i = 2; i <= d; i++) p = p "/" nm[i]; bp = ""; next
     }
-    n && line ~ /^path:/ { bp = substr(line, 6); sub(/^[ \t]+/, "", bp); sub(/[ \t]+$/, "", bp) }
+    n && /^path:/ { bp = substr($0, 6); sub(/^[ \t]+/, "", bp) }
     END { flush() }
-  ' "$CONF"
+  '
 }
 
 index_label() {
@@ -90,7 +94,7 @@ index_label() {
 
 cmd_entries() {
   [ -r "$CONF" ] || die "cannot read $CONF"
-  grep -E '^default_entry' "$CONF"
+  options | grep -i '^default_entry:'
   list_entries | while IFS="$(printf '\t')" read -r i p bp; do
     [ "$i" -gt 0 ] || i=-
     printf '%2s  %-44s  %s\n' "$i" "$(entry_id "$p")" "${bp:-(directory)}"
@@ -109,15 +113,12 @@ check_boot_file() {
   return 0
 }
 
-# default_entry as Limine reads it: the first line that starts with the option name (any case), the value after the
-# colon and blanks, verbatim. Prints nothing when there is no such line.
-default_value() { awk 'tolower(substr($0, 1, 14)) == "default_entry:" { v = substr($0, 15); sub(/^[ \t]+/, "", v); print v; exit }' "$CONF"; }
-default_count() { awk 'tolower(substr($0, 1, 14)) == "default_entry:" { n++ } END { print n + 0 }' "$CONF"; }
+default_count() { options | grep -ci '^default_entry:'; }
 # The list_entries row default_entry names (an index, or a path matched name by name), or nothing and a reason on
 # stderr. A row with an empty boot path is a directory: the caller refuses it.
 default_row() {
-  v=$(default_value)
-  [ "$(default_count)" = 1 ] || { echo "limine.conf has $(default_count) default_entry lines, not one (Limine would use 1, or the first)" >&2; return 1; }
+  v=$(option default_entry)
+  [ "$(default_count)" = 1 ] || { echo "limine.conf has $(default_count) default_entry lines above its first entry, not one (with none Limine tries entry 1, with more it uses the first)" >&2; return 1; }
   case $v in
     '') echo "default_entry is empty" >&2; return 1 ;;
     *[!0-9]*)
@@ -126,7 +127,7 @@ default_row() {
       [ -n "$r" ] || { echo "default_entry '$v' names no entry: Limine would stop at the menu" >&2; return 1; } ;;
     *)
       r=$(list_entries | awk -F'\t' -v t="$v" '$1 == t + 0 { print; exit }')
-      [ -n "$r" ] || { echo "default_entry $v is past the last entry: Limine would boot entry 1 or stop at the menu" >&2; return 1; } ;;
+      [ -n "$r" ] || { echo "default_entry $v names no entry: Limine would stop at the menu" >&2; return 1; } ;;
   esac
   printf '%s\n' "$r"
 }
@@ -134,7 +135,7 @@ default_row() {
 cmd_check() {
   rc=0; bad() { echo "BAD   $*"; rc=1; }
   [ -r "$CONF" ] || die "cannot read $CONF"
-  d=$(default_value)
+  d=$(option default_entry)
   if row=$(default_row 2>&1); then
     di=$(printf '%s' "$row" | cut -f1); dp=$(printf '%s' "$row" | cut -f2); fp=$(printf '%s' "$row" | cut -f3)
     if [ -z "$fp" ]; then bad "default_entry '$d' names a directory ($dp): Limine would stop at the menu"
@@ -154,7 +155,9 @@ cmd_check() {
     else bad "suspend.target is '$s', not masked in /etc, and there is no $LIDSLEEP to close it for a trial"; fi
   fi
   [ $rc = 0 ] && echo "ok    no trial could sleep (hibernate, hybrid-sleep, suspend-then-hibernate masked; suspend.target $s)"
-  grep -qiE '^[ \t]*remember_last_entry:[ \t]*yes' "$CONF" && bad "remember_last_entry is yes: Limine would boot the last booted entry ahead of default_entry, pinning later boots to a trial entry"
+  case $(option remember_last_entry) in
+    [Yy][Ee][Ss]) bad "remember_last_entry is yes: Limine would boot the last booted entry ahead of default_entry, pinning later boots to a trial entry" ;;
+  esac
   [ "$(sed -n 1p "$ESP/aura-try" 2>/dev/null)" = armed ] && echo "info  a Stage 2 trial is armed: $(sed -n 2p "$ESP/aura-try")" || echo "ok    no Stage 2 trial is armed"
   [ -s "$ETC/stage2-trial" ] && echo "info  a Stage 2 trial is configured to re-arm: $(sed -n 1p "$ETC/stage2-trial")" || echo "ok    no Stage 2 trial is configured to re-arm"
   return $rc
@@ -331,7 +334,7 @@ cmd_arm() {
   store_has "$id"; rc=$?
   [ $rc = 0 ] || { cmd_clear >/dev/null; die "U-Boot's variable file does not hold '$id' after the save (code $rc): not hang-safe; taken back"; }
   echo "armed: the next boot starts '$target' (id $id) once. Limine erases the request when it reads it."
-  echo "       U-Boot's variable file holds it now. default_entry stays $(default_value). A hang before the root filesystem leaves the default entry ($dp) as the next boot."
+  echo "       U-Boot's variable file holds it now. default_entry stays $(option default_entry). A hang before the root filesystem leaves the default entry ($dp) as the next boot."
 }
 
 case ${1:-} in

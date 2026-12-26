@@ -12,10 +12,9 @@ Hyprland reads it from `~/.config/hypr/monitors.lua`. `linux/display/k114s-dcp-c
     bash linux/display/k114s-dcp-colour --check
     bash linux/display/k114s-dcp-colour --undo
 
-The block turns colour management on and gives `eDP-1` the preset `dp3` with `bitdepth = 10`. It does nothing on a
-start without the real display driver, where `ASAHI_M5_BRINGUP` is not `1`. It would pick HDR on a kernel with the
-setting `fw27_panel_edr_max_nits`. Neither installed kernel has it, so the answer is always `dp3`. The owner's own
-lines below the block also switch HDR off (`supports_hdr = -1`).
+The block turns colour management on and gives `eDP-1` the preset `dp3` with 10 bits (`bitdepth = 10`) and no HDR
+(`supports_hdr = -1`). It does nothing on a start without the real display driver, where `ASAHI_M5_BRINGUP` is not `1`.
+Hand-written lines below the block win over it.
 
 The boot check compares the installed block with the repo's text byte for byte. After a change to `dcp-colour.lua`,
 run the first command again before the next restart.

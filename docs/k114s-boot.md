@@ -24,8 +24,9 @@ For example:
   the tool. [kernel.md](kernel.md) lists the two kernels installed now.
 - The menu keeps the package names because the repair tool and the checks look entries up by them, and
   `limine-snapper-sync` reserves words such as "Backup". The built-in keyboard does not work in that menu.
-- `default_entry` must appear once and be an entry path such as `Omarchy/linux-k114s-r3b`, with no blank after it. A number
-  would shift when an entry is added. A folder or an unknown name stops at the menu. An image that does not match the
+- `default_entry` must appear once, above the first entry (the first line that starts with `/`), and be an entry path such as
+  `Omarchy/linux-k114s-r3b`. Limine uses the first one, and reads none below that point. A number would shift when an entry is
+  added. A folder or an unknown name stops at the menu. An image that does not match the
   `#hash` in its `path:` line makes Limine wait for a key. Either way the only way on is to hold the power button.
 - `limine.conf` also holds the disk-unlock command line. Never print or share the whole file. Leave
   `ENABLE_ENROLL_LIMINE_CONFIG` off: with it on, Limine refuses a file edited by hand, and the ways back below need that.
@@ -106,11 +107,10 @@ To adopt it, change the loader and both copies of the tree together, then run `u
 tested file. Keep the old files on the Linux disk (the ones before today's are in
 `/var/lib/k114s-recovery/stage2-b23.3-20261224/promote-before/`) and update the hashes P9 expects.
 
-**Leave `k114s-repair/configured/` alone at first.** The macOS tool restores only pairs listed in its `CONFIGURED_SETS`. With
-any other pair in that folder, `rollback stage2` writes nothing and the way back is gone. So replace the pair only after a tool
-that lists the new one is in the macOS folder and has shown it there ([in this order](macos-repair.md#keep-it-current)).
-The repository's tool lists today's Stage 2, and so does its copy on the EFI partition (compared 2026-12-24); the copy in the
-macOS folder must be updated before the pair is replaced.
+**Leave `k114s-repair/configured/` alone at first.** The macOS tool restores only pairs listed in its `CONFIGURED_SETS`.
+The copy on the EFI partition listed today's Stage 2 when checked on 2026-12-24. The repair folder in macOS has its own
+copy, and older tools cannot use the spare in `configured.prev/`. Before renewing the pair, [update the tool and check
+its `status` in macOS](macos-repair.md#keep-it-current).
 
 ## Limine
 
@@ -146,10 +146,11 @@ that kernel again. If it hung after Limine, the next start is Main.
 `default_entry` names. For `linux-k114s`:
 
     sudo diskutil mount <EFI volume>
-    sudo sed -i '' 's#^\([[:blank:]]*//linux-k114s\)[[:blank:]]*$#\1-off#' /Volumes/EFI/limine.conf
-    grep -n 'default_entry\|//linux-k114s' /Volumes/EFI/limine.conf
+    sudo sed -i '' 's#^\([[:blank:]]*//linux-k114s\)[[:space:]]*$#\1-off#' /Volumes/EFI/limine.conf
+    grep -n -e default_entry -e //linux-k114s /Volumes/EFI/limine.conf
     sudo diskutil unmount <EFI volume>
 
+The list must show `//linux-k114s-off`; if it does not, the rename did not take.
 Limine drops a request it cannot match and starts Main. In Linux run `k114s-boot-once clear`, then undo the rename.
 
 ## What P9 checks
@@ -183,17 +184,18 @@ repair tool's folder ([macos-repair.md](macos-repair.md)) and look first, which 
 | Both kernels fail, for example after an update rebuilt both images | `restore-repair`, the last resort |
 
 **Stage 2.** `rollback stage2` marks a pending trial `spent`, then puts back the tree and Stage 2 from
-`k114s-repair/configured/`. If Main then fails, try Backup: r3r.spk has started on that pair, Main r3s.spk never has.
+`k114s-repair/configured/`. If a renewal left that pair incomplete, the updated tool uses the spare in `configured.prev/`.
+If Main fails on the December 15 pair, try Backup. Only Backup has a recorded start on that pair.
 
 If the tool ends with an error, the files may be restored all the same. `status` can stop with the same error, so compare them
-yourself with the last two rows of the [table](#stage-2). If both match, the rollback is done:
+yourself with the [table](#stage-2). Both hashes must match the pair the tool restored, either today's Stage 2 and its
+pinned tree or the older rescue pair in the last two rows.
 
     sudo diskutil mount <EFI volume>
     shasum -a 256 /Volumes/EFI/m1n1/boot-ctxr.bin /Volumes/EFI/k114s-repair/k114s.dtb
     sudo diskutil unmount <EFI volume>
 
-Without the tool, mount the partition, copy `configured/boot-ctxr.bin` over `m1n1/boot-ctxr.bin` and `configured/k114s.dtb` over
-`k114s-repair/k114s.dtb`, and compare each in the same way.
+Without the tool: [the same by hand](macos-repair.md#without-the-tool).
 
 <a id="back-to-todays-stage-2"></a>**Back to today's Stage 2.** Until this is done, change no kernel or loader package in Linux:
 the hook would join today's loader with the older tree, a pair nobody has tried. In Linux, copy
@@ -210,13 +212,20 @@ from the script, not tried).
 
 Then start Linux and run `rollback.sh --owner-approved` in the kit `limine-12.12.0-20261224`, so that the package matches again.
 
-**The other kernel.** `sudo ./k114s-repair default k114s` selects the `linux-k114s` slot, whichever role it has. For the
-`linux-k114s-r3b` slot, edit the file by hand:
+**The other kernel.** `sudo ./k114s-repair default k114s` selects the `linux-k114s` slot, whichever role it has, and
+`default k114s-r3b` the other one. If the tool in macOS is too old to know that name, edit the file by hand:
 
     sudo diskutil mount <EFI volume>
-    sudo sed -i '' 's#^default_entry: .*#default_entry: Omarchy/linux-k114s-r3b#' /Volumes/EFI/limine.conf
-    grep -n '^default_entry' /Volumes/EFI/limine.conf
-    sudo diskutil unmount <EFI volume>
+    sudo sed -i '' 's#^[[:blank:]]*default_entry:.*#default_entry: Omarchy/linux-k114s-r3b#' /Volumes/EFI/limine.conf
+    sudo awk '{ gsub(/\r/, "") } tolower($0) ~ /^[ \t]*(\/|default_entry:)/ { print; exit }' /Volumes/EFI/limine.conf
+
+The second command shows the one line Limine goes by. It must be exactly `default_entry: Omarchy/linux-k114s-r3b`. If it is
+anything else, the change did not take. Then put the line at the top of the file, where it always counts, and look again:
+
+    sudo sed -i '' '1s#^#default_entry: Omarchy/linux-k114s-r3b\
+    #' /Volumes/EFI/limine.conf
+
+Finish with `sudo diskutil unmount <EFI volume>`. These commands have not been tried in macOS.
 
 **The old repair kernel.** `restore-repair` puts back a fixed `linux-aurora` image as the first and default entry. That
 kernel has only ever run on old Stage 2 files, so write the last of those first. This has not been tried on today's layout:

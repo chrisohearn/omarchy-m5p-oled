@@ -29,7 +29,7 @@ notify_skipped() {
   (( ${#skipped[@]} )) || return 0
   local summary body bus uid user
   summary="Omarchy update: ${#skipped[@]} K114s fix(es) not applied"
-  body="$(printf '%s\n' "${skipped[@]}")Omarchy's own behaviour is back for these until the patch is refreshed (docs/omarchy-patches.md)."
+  body="$(printf '%s\n' "${skipped[@]}")"$'\n'"Omarchy's own behaviour is back for these until the patch is refreshed (docs/omarchy-patches.md)."
   if [[ -n $ROOT ]]; then
     # Only for a positive uid: an id that fails (no output) never counts as not root.
     [[ -n ${K114S_NOTIFY_CMD:-} && $(id -u 2>/dev/null) =~ ^[1-9][0-9]*$ ]] &&
