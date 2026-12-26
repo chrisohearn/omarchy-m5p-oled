@@ -20,8 +20,9 @@ chmod +x "$w/bin/"*
 
 failures=0
 check() { # WHAT EXPECTED-EXIT SERIAL-OUTPUT [SECONDS-TO-HANG]
-  local rc=0
-  PATH="$w/bin:$PATH" TMPDIR=$w K114S_BUILD_ROOT=$w K114S_QEMU_TIMEOUT=3 SERIAL=$3 HANG=${4:-0} \
+  local rc=0 limit=60
+  [[ -z ${4:-} ]] || limit=1   # only the hanging case may run out of time
+  PATH="$w/bin:$PATH" TMPDIR=$w K114S_BUILD_ROOT=$w K114S_QEMU_TIMEOUT=$limit SERIAL=$3 HANG=${4:-0} \
     "$repo/build/native/k114s-qemu-smoke" shell "$w/obj" > "$w/log" 2>&1 || rc=$?
   [[ $rc == "$2" ]] || { echo "FAIL $1: exit $rc, not $2"; sed 's/^/  | /' "$w/log"; failures=$((failures + 1)); }
 }
