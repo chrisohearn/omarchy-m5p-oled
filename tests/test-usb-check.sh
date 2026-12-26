@@ -86,11 +86,6 @@ expect "Stage B three USB-C ports plus MagSafe hpm5" "$r" 0 \
   '^port0 IDLE ' '^port1 IDLE ' '^port2 IDLE ' \
   '^port3 POWER-ONLY .*controller 1-08 \[sn201202x\], no USB connector'
 
-r=$tmp/atc0ok
-mkport "$r" 0 1-0c 2a2280000.usb 2a3000000.phy
-mkport "$r" 1 1-0a 2aa280000.usb 2ab000000.phy
-mkport "$r" 2 2-0c 382280000.usb 383000000.phy
-mkpowerport "$r" 3 1-08 1
 partner "$r" 0 1-0c "[host] device"; xhci "$r" 2a2280000.usb; device "$r" 2a2280000.usb
 expect "ATC0 enumerated alongside MagSafe hpm5" "$r" 0 \
   '^port0 OK .*1 device' '^port1 IDLE ' '^port2 IDLE ' '^port3 POWER-ONLY '

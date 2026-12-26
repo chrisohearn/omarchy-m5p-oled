@@ -226,7 +226,6 @@ ok "upstream merged, retired: forgotten" "$(installed "$r")" "0002-other.patch "
 share=$BASE/share; mkdir -p "$share"
 mkpatch "$share/0001-ours.patch" omarchy-y '1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n' '1\nTWO\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n'
 mkpatch "$share/0002-merged.patch" omarchy-y '1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n' '1\n2\n3\n4\n5\n6\n7\n8\n9\n10\nELEVEN\n12\n'
-y() { tr '\n' ' ' < "$1/usr/bin/omarchy-y"; }
 sharedroot() { local r; r=$(mk); printf '1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n' > "$r/usr/bin/omarchy-y"; shipped "$r"; inst "$r" "$share" >/dev/null
   printf '1\n2\n3\n4\n5\n6\n7\n8\n9\n10\nELEVEN\n12\n' > "$r/usr/bin/omarchy-y"; shipped "$r"; echo "$r"; }
 r=$(sharedroot); out=$(apply "$r")

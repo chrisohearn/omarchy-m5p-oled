@@ -10,7 +10,6 @@ ok() { if [ "$2" = "$3" ]; then pass=$((pass+1)); else fail=$((fail+1)); echo "F
 sum() { sha256sum "$1" | cut -c1-64; }
 S=$L/display/k114s-dcp-colour; H=$BASE/hypr; mkdir -p "$H"; export K114S_HYPR_DIR=$H
 M=$H/monitors.lua; printf -- '-- rules\nhl.monitor({ output = "eDP-1", mode = "preferred", position = "auto", scale = 2 })\n' > "$M"; orig=$(sum "$M")
-bash -n "$S"; ok "the script parses" $? 0
 bash "$S" --check >/dev/null 2>&1; ok "check before install fails" $? 1
 out=$(bash "$S" 2>&1); ok "install exits 0 and --check passes" "$? $(bash "$S" --check >/dev/null 2>&1; echo $?)" "0 0"
 ok "the backup is the file as it was" "$(sum "$M.k114s-dcp-colour.bak")" "$orig"

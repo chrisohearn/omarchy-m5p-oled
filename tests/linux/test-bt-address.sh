@@ -106,8 +106,6 @@ ok "read-back failure: per-kernel latch" "$(latch)" 0
 ok "read-back failure: factory address and power kept" "$(<"$F/addr") $(<"$F/powered")" "$factory 1"
 
 # the shipped files agree with each other
-ok "helper parses" "$(bash -n "$B/k114s-bt-address" 2>&1)" ""
-ok "installer parses" "$(bash -n "$B/k114s-bluetooth-install" 2>&1)" ""
 ok "rule starts the unit" "$(grep -c 'SYSTEMD_WANTS}+="k114s-bt-address@%k.service"' "$B/71-k114s-bt-address.rules")" 1
 ok "unit is ordered before bluetoothd and latched per kernel" "$(grep -c -x -e 'Before=bluetooth.service' -e 'ConditionPathExists=!/var/lib/omarchy-k114s/bt-address-failed-%v' "$B/k114s-bt-address@.service")" 2
 

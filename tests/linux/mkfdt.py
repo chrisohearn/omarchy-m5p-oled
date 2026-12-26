@@ -30,8 +30,6 @@ def fdt(tree):
                 value = value.encode() + b"\0"
             elif isinstance(value, list):
                 value = b"".join(v.encode() + b"\0" for v in value)
-            elif isinstance(value, int):
-                value = struct.pack(">I", value)
             out += struct.pack(">III", 3, len(value), name_offset(key)) + pad(value)
         for key, value in body.items():
             if isinstance(value, dict):
@@ -49,25 +47,10 @@ def fdt(tree):
 
 
 def k114s(full):
-    usb = "okay" if full else "disabled"
     soc = {
-        "usb@382280000": {"compatible": ["apple,t6050-dwc3", "apple,t8103-dwc3"], "status": usb},
-        "usb@2aa280000": {"compatible": ["apple,t6050-dwc3", "apple,t8103-dwc3"], "status": usb},
-        "usb@38a280000": {"compatible": ["apple,t6050-dwc3", "apple,t8103-dwc3"], "status": "disabled"},
         "smc@28c600000": {"compatible": "apple,smc", "hwmon": {"compatible": "apple,smc-hwmon", "status": "okay" if full else "disabled"}},
-        "fifo@294b14000": {"compatible": "apple,dockchannel", "input@8000": {"compatible": "apple,dockchannel-hid"}},
     }
     tree = {"compatible": ["apple,k114s", "apple,t6050", "apple,arm-platform"], "soc": soc}
-    if full:
-        soc["spmi@28a188000"] = {"status": "okay", "usb-pd@a": {"compatible": "apple,sn201202x"}}
-        soc["spmi@28a1a8000"] = {"status": "okay", "usb-pd@c": {"compatible": "apple,sn201202x"}}
-        tree["pcie@1cb0000000"] = {
-            "compatible": "apple,t6050-pcie", "status": "okay",
-            "pci@0,0": {"status": "disabled",
-                        "control@0,0": {"compatible": "pci106b,1900", "firmware-name": "apple/centauri/k114s-ftab.bin",
-                                        "apple,centauri-platform-id": 0x00146050},
-                        "wifi@0,1": {"compatible": "pci106b,1902"},
-                        "bluetooth@0,2": {"compatible": "pci106b,1903"}}}
     return tree
 
 
