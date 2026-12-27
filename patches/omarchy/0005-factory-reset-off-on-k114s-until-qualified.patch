@@ -18,9 +18,9 @@ Paths are relative to /usr.
 
 --- a/bin/omarchy-system-factory-reset
 +++ b/bin/omarchy-system-factory-reset
-@@ -40,6 +40,17 @@
- NEXT_NAME=@omarchy-reset-next
- LOG_FILE=/var/log/omarchy-system-factory-reset.log
+@@ -34,6 +34,17 @@
+ 
+ set -euo pipefail
  
 +# K114s local change: a factory reset is not qualified on this Mac, so it stops here, before
 +# sudo, before the top-level mount and before any question. Create the marker only after a
@@ -33,6 +33,6 @@ Paths are relative to /usr.
 +  exit 1
 +fi
 +
- # Never replace a newer checkout reset with a different installed implementation.
- if ! /usr/bin/cmp -s -- "${BASH_SOURCE[0]}" "$PACKAGED_PATH"; then
-   echo "Factory reset differs from the installed command. Install the matching Omarchy package before resetting." >&2
+ PROVISIONING_DIR=/var/lib/omarchy/provisioning
+ PACKAGED_PATH=/usr/bin/omarchy-system-factory-reset
+ # sudo drops OMARCHY_PATH from the environment, and omarchy-i18n, which
