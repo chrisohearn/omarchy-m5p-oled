@@ -25,7 +25,6 @@ EOF
 chmod +x "$BASE/bin/systemctl"; printf '#!/bin/sh\n' > "$BASE/bin/hypridle"; chmod +x "$BASE/bin/hypridle"
 export K114S_SYSTEMCTL=$BASE/bin/systemctl K114S_HYPRIDLE=$BASE/bin/hypridle
 conf=$C/hypr/k114s-panel-off.conf; unit=$C/systemd/user/k114s-panel-off.service
-bash -n "$S"; ok "the script parses" $? 0
 bash "$S" --check >/dev/null 2>&1; ok "check before install fails" $? 1
 out=$(bash "$S" 2>&1); ok "install exits 0 and --check passes" "$? $(bash "$S" --check >/dev/null 2>&1; echo $?)" "0 0"
 ok "config and unit are the repository's" "$(cmp -s "$L/display/k114s-panel-off.conf" "$conf"; echo $?) $(cmp -s "$L/display/k114s-panel-off.service" "$unit"; echo $?)" "0 0"

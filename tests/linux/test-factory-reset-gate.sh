@@ -19,7 +19,6 @@ mkdir -p "$t/usr/bin"; cp "$src" "$t/usr/bin/omarchy-system-factory-reset"
 # A machine that already has the patch: take it out first, so the forward patch is what is tested.
 grep -q 'K114s local change: a factory reset' "$t/usr/bin/omarchy-system-factory-reset" &&
   patch -p1 -d "$t/usr" -F0 -s -R < "$patch_file"
-patch -p1 -d "$t/usr" -F0 -s --dry-run < "$patch_file" >/dev/null 2>&1; ok "patch fits the installed script without fuzz" "$?" 0
 patch -p1 -d "$t/usr" -F0 -s < "$patch_file"; ok "patch applies" "$?" 0
 f=$t/usr/bin/omarchy-system-factory-reset
 bash -n "$f"; ok "patched script parses" "$?" 0
@@ -30,7 +29,6 @@ ok "gate sits before sudo, the mount and the questions" \
 
 printf 'apple,k114s\0apple,t6050\0apple,arm-platform\0' >"$t/k114s"
 printf 'apple,j714s\0apple,t6050\0' >"$t/other"
-printf 'apple,k114s-other\0' >"$t/lookalike"
 : >"$t/marker"
 run() { # dt marker -> output and status
   env -i PATH=/usr/bin:/bin K114S_DT_COMPATIBLE=$1 K114S_RESET_QUALIFIED=$2 bash "$f" </dev/null 2>&1; }

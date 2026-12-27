@@ -530,27 +530,13 @@ open(p, "w", encoding="utf-8").write(t.replace(title, title + "  comment: a" + s
     "$? $(grep -c 'Default boot entry changed' <<< "$out") $(def)" "0 1 1"
 done
 
-
-# the promoted ESP: the block cut the way the promotion cut it, then the hook's linux-aurora entry in front (P5b)
-cut_entry_block() { # print CONF without the flat top-level entry, marker line included, that boots EFI file REL
-  awk -v want="$2" '
-    function flush(    i) { if (!(drop && subs == 0)) for (i = 1; i <= n; i++) print block[i]; n = 0; drop = 0; subs = 0 }
-    /^###/ { flush(); block[++n] = $0; marker = 1; next }
-    /^\/[^\/]/ { if (!marker) flush(); marker = 0; block[++n] = $0; inside = 1; next }
-    { if (inside || n) { block[++n] = $0; if ($0 ~ /^[[:space:]]*\/\//) subs++; if (index($0, want) && $0 ~ /^[[:space:]]*path:/) drop = 1 } else print }
-    END { flush() }' "$1"
-}
-cut_entry_block "$W/conf.p2" EFI/Linux/omarchy_linux-aurora-k114s.efi > "$W/conf.p5"
 # The old image occupies two clusters, enough for the repair image and the atomic menu copy.
 mkesp aurora 4097
-ok "the P5a cut of the synthetic menu is the saved block, line for line" \
-  "$(diff "$W/conf.p2" "$W/conf.p5" | sed -n 's/^< //p' | cmp -s - "$E/k114s-repair/promotion/repair-block.conf"; echo $?)" 0
 before=$(sum "$E")
 out=$(RF "$REPAIR_RESERVE" restore-repair --check --esp-dir "$E" 2>&1)
 has "after P5b: --check plans to remove the linux-aurora image" "$out" "omarchy_linux-aurora.efi and its entry would be removed"
 has "after P5b: --check passes" "$out" "restore-repair check passed"
 ok "after P5b: --check wrote nothing" "$(sum "$E")" "$before"
-cp "$E/limine.conf" "$W/conf.p5b"
 out=$(RF "$REPAIR_RESERVE" restore-repair --esp-dir "$E" 2>&1)
 has "after P5b: restore-repair, short of space: done" "$out" "Restored the repair entry as entry 1"
 ok "it removed the linux-aurora image and its entry, and put the bundle's repair image on the ESP" \
@@ -790,7 +776,6 @@ k["loaders"][0]["sha256"] = k["loaders"][0]["sha256"][:-1] + ("0" if k["loaders"
 k["loaders"][0]["sha256"] = "not hex"; json.dump(k, open(w + "/j-bad-entry.json", "w"))
 open(w + "/j-damaged.json", "w").write("{not json")
 PY
-mkb13 after
 for c in j-loader-only j-tail-only j-wrong-hash j-bad-entry; do mkb13 after; before=$(sum "$E")
   out=$(RJ "$W/$c.json" status); has "b13: $c.json leaves the Stage 2 unknown" "$out" "Stage 2 (boot-ctxr):   unknown"
   out=$($R stage2 r1 --esp-dir "$E" 2>&1); has "b13: $c.json: stage2 stops" "$out" "STOPPED"

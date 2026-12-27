@@ -21,7 +21,6 @@ no() { echo "FAIL $1"; fail=$((fail+1)); }
 sk() { echo "skip $1"; skip=$((skip+1)); }
 is() { if [ "$2" = "$3" ]; then ok "$1"; else no "$1: got '$2', want '$3'"; fi; }
 
-PATCH0004="$here/patches/omarchy/0004-omarchy-mac-k-board-audio-names.patch"
 BASE_OM="$here/patches/omarchy/0004-omarchy-mac-k-board-audio-names.base"
 F=(share/omarchy-platform/audio.json bin/omarchy-audio-asahi-mic-map
    share/pipewire/pipewire.conf.d/asahi-device-names.conf share/wireplumber/wireplumber.conf.d/asahi-audio-no-suspend.conf

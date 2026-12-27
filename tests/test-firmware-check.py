@@ -10,7 +10,6 @@ No Apple data is used: this proves the reading and the comparisons, not anything
 """
 import hashlib
 import importlib.util
-import io
 import json
 import os
 import struct
