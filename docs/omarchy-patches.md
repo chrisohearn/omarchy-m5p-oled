@@ -4,7 +4,7 @@ This Mac needs a few changes to Omarchy's scripts that Omarchy does not have, or
 `patches/omarchy/`. An update replaces the files of the packages `omarchy-dev`, `omarchy-settings-dev` and `omarchy-mac`,
 and a pacman hook then puts the patches back. The hook can never stop an update.
 
-All seven are installed on the Mac (agent-run, 2026-12-27; 0005 refreshed for Edge r9832 and verified in place on r9833).
+All seven are installed on the Mac (agent-run, 2026-12-29; all seven verified in place on Edge r9834; preflight for Edge r9959 blocked on 0001 after omacom/omarchy #24937 moved Claude account state and usage collection from Python scripts to the compiled Go binary omarchy-agents-core without org-aware keying — awaiting owner decision).
 
 | Patch | What it does | Upstream |
 | --- | --- | --- |
