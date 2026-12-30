@@ -363,6 +363,33 @@ ok "retire: old patch forgotten" "$(installed "$r")" "0002-other.patch "
 ok "retire: new fix applied" "$(cat "$r/usr/bin/omarchy-c")" two
 out=$(inst "$r"); ok "switch back: first fix in, second out" "$(sumof "$r"):$(cat "$r/usr/bin/omarchy-c")" "$FIXED:one"
 
+# This repository's own set after one more patch, 0001, was retired from it (2026-12-29). A reinstall forgets
+# the old patch, its base and its record, and leaves the others in place. First while the retired fix is still in the
+# files, then after Omarchy rewrote those files so that it no longer fits.
+own=$(cd "$P" && ls *.patch | tr '\n' ' '); own_count=$(wc -w <<<"$own")
+before_set=$BASE/before-retirement; mkdir "$before_set"; cp -r "$P"/. "$M"/. "$before_set/"
+for state in applied rewritten; do
+  r=$(mk); for b in "$P"/*.base; do cp -r "$b/." "$r/usr/"; done; shipped "$r"
+  out=$(inst "$r" "$before_set"); rc=$?
+  ok "retire 0001 ($state): the larger set installs whole" "$rc:$(grep -c ': applied$' <<<"$out"):$(markers "$r" | wc -w)" \
+    "0:$((own_count + 1)):$((own_count + 1))"
+  want=$ORIG
+  if [[ $state == rewritten ]]; then
+    for f in omarchy-a omarchy-b; do printf '#!/bin/bash\nexec omarchy-core %s "$@"\n' "$f" > "$r/usr/bin/$f"; done
+    for b in "$P"/*.base; do cp -r "$b/." "$r/usr/"; done
+    shipped "$r"; want=$(sumof "$r"); out=$(apply "$r")
+    ok "retire 0001 ($state): it no longer fits, the others are put back" \
+      "$(grep -c '0001-test: does not fit' <<<"$out"):$(grep -c ': applied$' <<<"$out")" "1:$own_count"
+  fi
+  out=$(inst "$r" "$P"); rc=$?
+  ok "retire 0001 ($state): succeeds, Omarchy's own files are there" "$rc:$(sumof "$r")" "0:$want"
+  ok "retire 0001 ($state): patch, base and record gone, the others kept" \
+    "$(ls -d "$r"/usr/local/lib/omarchy-k114s/omarchy-patches/0001-* 2>/dev/null | wc -l):$(installed "$r"):$(markers "$r")" \
+    "0:$own:${own//.patch/.applied}"
+  out=$(apply "$r"); ok "retire 0001 ($state): the next update hook finds the others in place and does not name it" \
+    "$(grep -c ': in place$' <<<"$out"):$(grep -c 0001 <<<"$out")" "$own_count:0"
+done
+
 # Stacked patches on neighbouring lines of one file: 0001 b->B, 0002 c->C with B as context.
 stack=$BASE/stack; mkdir -p "$stack"
 mkpatch "$stack/0001-p.patch" omarchy-x 'a\nb\nc\nd\n' 'a\nB\nc\nd\n'

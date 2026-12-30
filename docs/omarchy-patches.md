@@ -4,17 +4,30 @@ This Mac needs a few changes to Omarchy's scripts that Omarchy does not have, or
 `patches/omarchy/`. An update replaces the files of the packages `omarchy-dev`, `omarchy-settings-dev` and `omarchy-mac`,
 and a pacman hook then puts the patches back. The hook can never stop an update.
 
-All seven are installed on the Mac (agent-run, 2026-12-29; all seven verified in place on Edge r9834; preflight for Edge r9959 blocked on 0001 after omacom/omarchy #24937 moved Claude account state and usage collection from Python scripts to the compiled Go binary omarchy-agents-core without org-aware keying — awaiting owner decision).
+There are six. All six are in place on the Mac on Edge r9960 (agent-run, 2026-12-29).
+
+> **Known limit since 2026-12-29: two Claude organizations under one login are not kept apart.** Omarchy tells Claude accounts
+> apart by user only, and nothing here corrects that now (`0001`, below). Until a signed Omarchy package has the fix in Go:
+>
+> - Both organizations share one limit cache file in the agents panel, so a limit shown for one can belong to the other.
+> - Do not sign in to a Claude account again from the panel, and do not transfer Claude accounts. Omarchy checks the user but
+>   not the organization, so one organization's login can take the other's place.
+> - A green `preflight` proves that our patches fit the new package. It says nothing about keeping the organizations apart.
 
 | Patch | What it does | Upstream |
 | --- | --- | --- |
-| `0001` Claude accounts | The agents panel tells accounts apart by user *and* organization, so one person can use a personal plan and a team plan side by side | [omarchy #18681](https://github.com/omacom/omarchy/pull/18681), open |
 | `0002` Agents panel | The owner's preference: every limit bar shows what is left, with a line for even pace, and Fable Weekly has its own row | none |
 | `0004` Sound names | `omarchy-mac` knows `J` boards only; this adds the `K` boards ([platform-data.md](platform-data.md)) | [omarchy-mac-pkgs #157](https://github.com/omacom/omarchy-mac-pkgs/pull/157), open |
 | `0005` Factory reset off | Stops Omarchy's factory reset before it changes anything ([why](platform-audit.md#factory-reset-69)) | none, for this Mac |
 | `0007` Early boot files | After a change to the files of the early boot, rebuilds the boot images of Main and Backup only, one at a time, and only with enough room | none, for this Mac |
 | `0008` Login screen | Keeps Hyprland's colour management off there; with it on, the panel was black | none, for this Mac |
 | `0009` Any other rebuild | The same for every plain `omarchy-boot-rebuild`, so also for a new boot screen and for Omarchy's migrations | none, for this Mac |
+
+`0001` was retired on 2026-12-29 (owner's decision). It made the agents panel tell Claude accounts apart by user *and*
+organization, by changing three Python scripts. [omarchy #24937](https://github.com/omacom/omarchy/pull/24937) replaced those
+with the compiled Go program `/usr/bin/omarchy-agents-core`, which a patch to installed files cannot change, and without the fix.
+We do not install a Go program of our own; the fix has to come from Omarchy.
+[omarchy #18681](https://github.com/omacom/omarchy/pull/18681), where `0001` came from, is open but written for the Python scripts.
 
 Two were retired on 2026-12-24. `0006` guarded the rebuild for a new boot screen; Omarchy's own command for that calls the plain
 `omarchy-boot-rebuild`, which `0009` covers. `0010` hid the menu row of the factory reset; one line in the owner's own menu file does
