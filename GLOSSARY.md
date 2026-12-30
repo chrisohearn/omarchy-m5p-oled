@@ -27,8 +27,8 @@ What the words in these pages mean on this Mac. Each entry links to the page wit
   whatever macOS runs.
 - **EFI partition**, also **ESP**: the small partition, `/boot/efi` in Linux, that holds all boot files.
 - **Stage 1**: the first Aura loader, not Apple's. It was installed once through Apple's boot policy and is never changed.
-- **Stage 2**: `m1n1/boot-ctxr.bin` on the EFI partition: the Aura loader, one device tree and U-Boot in one file. Both kernels share
-  it ([k114s-boot.md](docs/k114s-boot.md#stage-2)).
+- **Stage 2**: the file the Mac starts from now, `m1n1/boot-ctxr.bin` on the EFI partition: the Aura loader (today b23.3), one device
+  tree and U-Boot in one. Both kernels share it; it is not the **Rescue set** ([k114s-boot.md](docs/k114s-boot.md#stage-2)).
 - **Device tree**, also **tree** or **DTB**: the list of this Mac's hardware that the kernel gets from Stage 2. The one in the kernel
   package is not used.
 - **Pinned tree**: the copy of that device tree from which Stage 2 is rebuilt, kept in two places.
@@ -39,11 +39,18 @@ What the words in these pages mean on this Mac. Each entry links to the page wit
 - **`aura-try`**: the file on the EFI partition that asks for a Stage 2 trial. `armed` means the next start takes it, `spent` that it
   is used up.
 - **Promote**: make something the default after its trial passed. For a kernel, only the owner does that.
-- **Rescue set**: the Stage 2 and device tree in `k114s-repair/configured/` that `rollback stage2` puts back from macOS
-  ([macos-repair.md](docs/macos-repair.md)).
+- **Rescue set**: a separate, saved Stage 2 and device tree in `k114s-repair/configured/`; `rollback stage2` in macOS puts this pair
+  back, not a copy of today's **Stage 2**. The two can differ, and do now: it holds the pair of 2026-12-15 with Aura b21 until it is
+  [renewed in macOS](docs/macos-repair.md#one-sitting-rescue-set-renewal).
 
 ## Checks and guards
 
+- **Daily update**: the Mac's own unattended update at 8:00 a.m. B.C. time. It skips **Preflight**, and restarts the Mac only when an
+  update needs it, the Mac is idle and **P9** passes ([nightly-rollout.md](docs/nightly-rollout.md#steps)).
+- **Nightly run**: the AI agent's rollout at 2:00 a.m. B.C. time. It runs **Preflight** before it updates and looks for new upstream
+  code ([nightly-rollout.md](docs/nightly-rollout.md)).
+- **Preflight**: `tools/k114s-edge-update-check preflight`, the read-only check before an update that the new Omarchy packages are signed
+  and our patches still fit them.
 - **P9**: the read-only check to pass before every restart that follows an update. The script itself is only on the Mac
   ([what it checks](docs/k114s-boot.md#what-p9-checks)).
 - **Hold**: a package that ordinary updates leave alone, because the channel's version does not work here yet

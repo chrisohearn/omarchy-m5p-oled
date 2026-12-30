@@ -13,10 +13,15 @@
     "speakers": {"repository": "https://github.com/aurora-silicon/speakerguardd", "packages": ["speakerguardd-v2 1.0.0alpha.2-27", "pipewire 1:1.6.11-2.5"]},
     "boot_screen": {"source": "packaging/plymouth-k114s", "package": "plymouth 26.134.222-3.1"},
     "follows_edge": {
-      "omarchy": {"repository": "https://github.com/omacom/omarchy", "commit": "e39bb09e73a1b7a2eb7e9a7bcd5bd59112f3c10e", "packages": ["omarchy-dev 4.6.0.r9834.ge39bb09-1", "omarchy-settings-dev 4.6.0.r9834.ge39bb09-1"]},
-      "desktop": {"packages": ["hyprland 0.57.2-31", "omarchy-hyprland-titlebars 0.7.6-1"]},
+      "omarchy": {"repository": "https://github.com/omacom/omarchy", "commit": "77e114bdd15e75160c5987461eab2f4fc3720db5", "packages": ["omarchy-dev 4.6.0.r10042.g77e114b-1", "omarchy-settings-dev 4.6.0.r10042.g77e114b-1"], "local_changes": "the six patches in patches/omarchy are in place (0001 retired in #564), and the update guards of #563 are installed (#543, the wider earlier version, was closed)"},
+      "desktop": {"packages": ["hyprland 0.57.2-33", "omarchy-hyprland-titlebars 0.7.8-1"]},
       "mesa": {"repository": "https://github.com/omacom/mesa", "commit": "d3ab9bb2a0872ecc9e23b4d62e4fbdb0c8df574b", "packages": ["mesa-aurora 1:27.0.0_devel.20261220.243657.d3ab9bb2a08-3", "vulkan-aurora 1:27.0.0_devel.20261220.243657.d3ab9bb2a08-3", "opencl-aurora 1:27.0.0_devel.20261220.243657.d3ab9bb2a08-3", "mesa-aurora-fex-guest 1:27.0.0_devel.20261220.243657.d3ab9bb2a08-2"]}
     }
+  },
+  "boot_images": {
+    "rebuilt": "2026-12-29, both, one at a time by the guarded rebuild of Omarchy patch 0007, after the update to r10042",
+    "started_since": false,
+    "esp_free_bytes": 175013888
   },
   "held_back": {
     "packages": ["linux-aurora 7.3.0.aurora22-1", "pipewire 1:1.6.12-1", "limine-mkinitcpio-hook 1.41.2-1", "omarchy-mac 0.2.14-6"],
@@ -28,7 +33,7 @@
     "r3v.spk": "7fae326c912dea1899f8b1e8750589d71531f748",
     "reason": "r3t and r3u reset the Mac and r3v locked it hard, all under desktop load after passing the boot checks (aurora-silicon/linux#7199). Do not use these builds again. Test future kernels under active use on Backup before Main.",
     "best_suspect": "kernel stack overflow in drm/asahi: aurora-silicon/linux#6268 made drain() use 1808 instead of 800 bytes of stack; not proven",
-    "next_backup_experiment": "r3w.spk: 7fae326c912d, our NOR patch and aurora-silicon/linux#7757 (0c4db902d7fd) alone; built offline, not installed, waits for the owner's decision"
+    "next_backup_experiment": "r3w.spk: 7fae326c912d, our NOR patch and aurora-silicon/linux#7757 (0c4db902d7fd) alone; built offline, not installed, waits for the owner's decision. The soak kit r3w-spk-20261229 is ready on the Mac; renew the rescue set first (docs/macos-repair.md)"
   },
   "tracked_heads_checked_at": "2026-12-29",
   "tracked_heads": {

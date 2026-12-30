@@ -85,8 +85,10 @@ follows upstream; 120 Hz does block.
    - `/lib/firmware/apple/isp_2226_01XX.dat` exists. If not, the camera falls back to a less exact file until you make it again
      ([r3-camera.md](r3-camera.md)).
 
-   The Mac also updates itself every day at 06:00 (`omarchy-daily-update.timer`), without `preflight`. If packages have
-   changed since the last run, look at what that update did first.
+   The Mac also updates itself every day at 08:00 B.C. time (`omarchy-daily-update.timer`), without `preflight`. If packages have
+   changed since the last run, look at what that update did first. When such an update needs a restart and the Mac is idle,
+   `omarchy-scheduled-reboot` restarts it, but since 2026-12-29 only if P9 passes, before and after its five-minute notice
+   (`omarchy-settings` #639).
 2. **What is new upstream.** Compare with what runs now, which is in `in_use` in
    [pins/sources.json](../pins/sources.json): aurora-silicon `linux` (`main`), `mesa` (`aurora-wip`) and `aura` (`main`),
    and omacom `omarchy-mac-pkgs` and `omarchy-pkgs`. Look for changes to the T6050, K114/K116, M5, G17 or AGX3, or to

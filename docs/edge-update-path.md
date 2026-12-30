@@ -58,9 +58,9 @@ reasons; the list that counts is the one on the Mac (`apply-holds --show`). To e
 | `aura`, `uboot-aurora` | either one makes a new Stage 2, and that needs an attended trial. Aura b22 breaks Touch ID with these kernels. Stage 2 already uses b23.3 through a [loader override](k114s-boot.md#stage-2); the package stays on b21.3 until Edge ships b23.x |
 | `omarchy-mac-boot` | a new version can rebuild the boot images of both kernels at once and change the kernel options. Try it on Backup first |
 | `limine` | its hook 81 replaces the one boot loader both kernels use. Each version needs the owner there, a trial start, and a new self-test ([k114s-boot.md](k114s-boot.md#limine)) |
-| `limine-mkinitcpio-hook` | a new version can overwrite a hook we changed and then build an image for the wrong kernel. See [Limine hook overrides](#limine-hook-overrides) |
+| `limine-mkinitcpio-hook` | a new version can overwrite a hook we changed and then build an image for the wrong kernel. See [Limine hook overrides](#limine-hook-overrides). `1.41.2-1` ([omarchy-pkgs #6737](https://github.com/omacom/omarchy-pkgs/pull/6737)) was read through on 2026-12-29 and is fit to install (agent-run, not tried): our hooks and guards need no change. It rebuilds both boot images, so give it a day of its own |
 | `limine-snapper-sync` | its settings keep snapshot images off the EFI partition: the 85 % limit and `EXCLUDE_SNAPSHOT_TYPES="single, pre, post"`. Check both after an update |
-| `omarchy-mac` | our patch `0004` changes its files, and its notch hook must stay out (below) |
+| `omarchy-mac` | our patch `0004` changes its files, and its notch hook must stay out (below). `0.2.14-6` was skipped: it was built before [#176](https://github.com/omacom/omarchy-mac-pkgs/pull/176), Touch ID for all M5 MacBooks, was merged |
 | `omarchy-aurora-firmware` | Wi-Fi, camera and other firmware that the early boot loads |
 | `aurora-audio`, `alsa-ucm-conf-aurora` | belong together; upgrade both at once |
 | `alsa-card-profiles`, `gst-plugin-pipewire`, `libpipewire`, `pipewire`, `pipewire-alsa`, `pipewire-audio`, `pipewire-jack`, `pipewire-pulse` | the eight from Aurora, `1:1.6.11-2.5`. They carry the speaker protection graph (`pipewire-speaker-graph>=3`), which other builds lack |
@@ -75,6 +75,7 @@ by SHA-256:
 - `omarchy-mac-boot 20261219-1`, in use: `3bea0f7560936f76eb4805b13f5cf0301827325aebdc8c29c152e2b16e370ddc`
 - `limine 12.12.0-1`, in use: `4d664724f3f465fe9cc38b778e736eb553822ebdedb87d5b82d56dd2a0e0a4d5`
 - `limine-mkinitcpio-hook 1.41.0-3`, in use: `081ea6d539af0935f761dd75ee714bdc02d7b71be13bda6c09b9587f3fb7402a`
+- `limine-mkinitcpio-hook 1.41.2-1`, not installed: `0ee786db00d360088c924c9415e20dbf3a5e89e114940a1b329e6de4f442d561`
 - `limine-snapper-sync 1.33.3-1`, in use: `3754c4d32b5f4a9657c95686e11a4c08bc21b0bd562462b8113a58e4816378db`
 - `omarchy-mac 0.2.14-5`, in use: `a6c1f1a79042e5276761b3e71a3537d43e6d93c143130e139afbb4de7c688e97`
 - `libfprint-git 1:1.94.100.r10.g6f9479c-7`, in use, not held: `e9f2d90886a5572d5cd0b502948af404e1faa72ec33df394894bc985bb793cd9`
@@ -90,15 +91,15 @@ testing: its version number sorts above every Edge build, so Edge updates would 
 
 ### What still has to come from upstream
 
-The Mac uses the official Edge package wherever one works. These are the gaps, checked on GitHub on 2026-12-24:
+The Mac uses the official Edge package wherever one works. These are the gaps, checked on 2026-12-29:
 
 | Here now | Goes when |
 | --- | --- |
 | our kernels, and the hold on `linux-aurora` | Edge's kernel keeps the boot flash closed on this Mac and has our strict capture setting (details above), and [the crash in newer kernels](kernel.md#the-crash-in-newer-kernels) is solved |
-| `speakerguardd-v2` and eight Aurora `pipewire` packages | [omarchy-pkgs #2560](https://github.com/omacom/omarchy-pkgs/pull/2560) (open) brings them to Edge |
+| `speakerguardd-v2` and eight Aurora `pipewire` packages | Edge has a PipeWire with the protection graph too. [omarchy-pkgs #2560](https://github.com/omacom/omarchy-pkgs/pull/2560) (merged 2026-12-28) brought only `speakerguardd-v2 1.0.0alpha.2-1`, which an owner has to choose and which is made for ordinary PipeWire. Its release number is below our `-27`, so no update replaces ours |
 | the Aura b23.3 loader override | Edge ships `aura` b23.x |
 | `plymouth 26.134.222-3.1`, our build | the crash fix, [plymouth !519](https://gitlab.freedesktop.org/plymouth/plymouth/-/merge_requests/519) (open), is in Arch's package ([plymouth-k114s.md](plymouth-k114s.md)) |
-| `aurora-sep`, our rebuild | `omarchy-mac` sets up Touch ID on this model. [omarchy-mac-pkgs #375](https://github.com/omacom/omarchy-mac-pkgs/pull/375) (open) adds the 16-inch M5 Pro only; the K114s needs the same step after it |
+| `aurora-sep`, our rebuild | Edge ships an `omarchy-mac` newer than `0.2.14-6`, with [omarchy-mac-pkgs #176](https://github.com/omacom/omarchy-mac-pkgs/pull/176) (merged 2026-12-28), which sets up Touch ID on this model, and it passes here |
 | `omarchy-brightness-auto-k114s`, a local package | [omarchy-mac-pkgs #144](https://github.com/omacom/omarchy-mac-pkgs/pull/144) or [omarchy-pkgs #2808](https://github.com/omacom/omarchy-pkgs/pull/2808) (both open) brings automatic brightness |
 | Mesa `d3ab9bb2a08-3`, already Edge's own | nothing to undo; [omacom/mesa #101](https://github.com/omacom/mesa/pull/101) (open) is the next version |
 
