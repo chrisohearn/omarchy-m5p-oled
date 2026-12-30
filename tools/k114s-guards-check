@@ -1,0 +1,57 @@
+#!/bin/bash
+# Are the update guards installed on this Mac the ones in this checkout? Run it on the Mac, without sudo. It changes nothing
+# and prints the command that would put each difference right. (omarchy-patches-install looks after the 03 and 91 hooks.)
+set -u
+repo=$(cd "$(dirname "$0")/.." && pwd) || exit 2
+root=${K114S_ROOT:-}   # tests only
+lib=/usr/local/lib/omarchy-k114s
+notch=/usr/share/libalpm/hooks/91-omarchy-mac-notch-initramfs.hook
+bad=0
+report() { bad=1; printf '%s\n' "$@"; }
+same() { # same MODE FILE INSTALLED_PATH
+  cmp -s "$repo/linux/$2" "$root$3" && [[ $(stat -c %a "$root$3") == "$1" ]] ||
+    report "missing or different: $3" "  sudo install -D -m $1 $repo/linux/$2 $3"
+}
+for file in hold-guard apply-holds esp-space-guard vendor-firmware k114s-booted-esp k114s-edge-check k114s-uki-install; do
+  same 755 $file $lib/$file
+done
+same 755 update-boot-ctxr-k114s $lib/update-boot-ctxr
+for hook in 00-k114s-aura-qualification 00-k114s-hold-guard 00-k114s-vendor-firmware 01-k114s-esp-space 02-k114s-vendor-firmware \
+    90-mkinitcpio-apple-install 90-mkinitcpio-install; do
+  same 644 $hook.hook /etc/pacman.d/hooks/$hook.hook
+done
+same 644 30-k114s-archive.conf /etc/systemd/system/omarchy-vendor-firmware.service.d/30-k114s-archive.conf
+
+# holds.list exists only on the Mac, and without it apply-holds holds just the five packages this Mac boots. So these names,
+# the ones under "What is held, and why" in docs/edge-update-path.md, are asked for here. The list may hold more.
+required="alsa-card-profiles alsa-ucm-conf-aurora aura aurora-audio aurora-scripts aurora-sep aurora-speaker-upgrade avd-fw
+  gst-plugin-pipewire libpipewire limine limine-mkinitcpio-hook limine-snapper-sync linux-aurora linux-k114s linux-k114s-r3b
+  omarchy-aurora-firmware omarchy-mac omarchy-mac-boot pipewire pipewire-alsa pipewire-audio pipewire-jack pipewire-pulse
+  speakerguardd-v2 uboot-aurora"
+held=$(K114S_ROOT=$root bash "$repo/linux/apply-holds" --show 2>/dev/null | tr '\n' ' ')
+missing=
+for name in $required; do [[ " $held" == *" $name "* ]] || missing+=" $name"; done
+# The empty name first ends a last line that has no line end.
+[[ -z $missing ]] || report "$lib/holds.list is missing or does not hold:$missing" \
+  "  printf '%s\n' ''$missing | sudo tee -a $lib/holds.list && sudo $lib/apply-holds"
+# The lines apply-holds writes count only in the [options] section.
+options=$(awk '/^\[/ { on = /^\[options\]/ } on' "$root/etc/pacman.conf" 2>/dev/null)
+lost=()
+for line in "IgnorePkg = ${held% }" 'NoUpgrade = usr/local/lib/omarchy-j714s/update-boot-ctxr' \
+    'NoUpgrade = etc/pacman.d/hooks/90-mkinitcpio-install.hook' "NoExtract = ${notch#/}"; do
+  grep -Fxq -- "$line" <<< "$options" || lost+=("  not there: $line")
+done
+((${#lost[@]} == 0)) || report "the holds in /etc/pacman.conf are missing or old" "${lost[@]}" "  sudo $lib/apply-holds"
+# NoExtract keeps this hook of omarchy-mac out only when a package is unpacked. One that is already there still runs.
+[[ ! -e $root$notch && ! -L $root$notch ]] || report "omarchy-mac's own rebuild of the boot images is installed: $notch" "  sudo rm $notch"
+
+# Two small files made on the Mac itself: the image's Stage 2 hook hands over to ours, and a channel refresh puts the holds back.
+grep -qs "^exec $lib/update-boot-ctxr" "$root/usr/local/lib/omarchy-j714s/update-boot-ctxr" ||
+  report "/usr/local/lib/omarchy-j714s/update-boot-ctxr does not run $lib/update-boot-ctxr"
+grep -qs "^sudo $lib/apply-holds" "$root$HOME/.config/omarchy/hooks/pre-refresh-pacman.d/k114s-holds" ||
+  report "~/.config/omarchy/hooks/pre-refresh-pacman.d/k114s-holds does not run sudo $lib/apply-holds"
+for marker in allow-coupled-update allow-low-esp; do
+  [[ ! -e $root/etc/omarchy-k114s/$marker ]] || report "a guard is switched off" "  sudo rm /etc/omarchy-k114s/$marker"
+done
+((bad)) || echo "The installed update guards are the ones in this checkout, and the holds are in place."
+exit $bad
