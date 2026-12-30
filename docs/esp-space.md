@@ -11,7 +11,7 @@ boot image. The numbers below were read from the Mac on 2026-12-24: 348.1 MB use
 | `asahi/` | 90.2 | the firmware files the Asahi installer copied from macOS. `asahi-fwupdate` builds `vendorfw/` from them, and the Touch ID setup reads them | no |
 | `vendorfw/firmware.cpio` | 56.3 | Apple firmware that every boot loads early, before the Linux disk | no |
 | `m1n1/boot-ctxr.bin` | 4.8 | the Stage 2 the Mac boots ([k114s-boot.md](k114s-boot.md)) | no |
-| `m1n1/boot.bin` | 10.2 | what the loader packages write. The Mac does not boot it, but `update-boot-ctxr-k114s` takes the loader and U-Boot from it | no |
+| `m1n1/boot.bin` | 10.2 | what the loader packages write. The Mac does not boot it; `update-boot-ctxr-k114s` takes only U-Boot from it, and the loader from the [override](k114s-boot.md#stage-2) | no |
 | `m1n1/boot-ctxr-r3-gpu.bin` | 4.4 | the Stage 2 of the last-resort repair; P9 stops without it | no |
 | `k114s-repair/` | 17.1 | the way back from macOS ([macos-repair.md](macos-repair.md)): the pinned device tree `k114s.dtb` and the saved boot files | no |
 | `aurora/`, `EFI/BOOT/`, `EFI/limine/`, `limine.conf` | 6.4 | Stage 1, the macOS recovery app, the boot menu, and the [older Limine](k114s-boot.md#limine) as a way back | no |

@@ -30,9 +30,9 @@ from the root snapshot taken at the installation. What stayed from that day:
 
 | Guard | What it does |
 | --- | --- |
-| `holds.list` and [`apply-holds`](../linux/apply-holds), in `/usr/local/lib/omarchy-k114s/` | writes `IgnorePkg` and `NoUpgrade` into `/etc/pacman.conf`. Omarchy's `pre-refresh-pacman` user hook runs it after the template is copied and before the upgrade starts. In `holds.list`, write one plain package name per line, with nothing after it |
+| `holds.list` and [`apply-holds`](../linux/apply-holds), in `/usr/local/lib/omarchy-k114s/` | writes `IgnorePkg`, `NoUpgrade` and `NoExtract` into `/etc/pacman.conf`. Omarchy's `pre-refresh-pacman` user hook runs it after the template is copied and before the upgrade starts. `holds.list` has one package name per line; `#` starts a comment. Both K114s kernels, `linux-aurora`, `aura` and `uboot-aurora` are held even if the list does not name them |
 | [`00-k114s-hold-guard.hook`](../linux/00-k114s-hold-guard.hook) | stops a transaction that would change or remove the packages it names. To allow one on purpose, create `/etc/omarchy-k114s/allow-coupled-update` and delete it afterwards |
-| `00-k114s-aura-qualification.hook`, only on the Mac | stops every change of `aura` |
+| [`00-k114s-aura-qualification.hook`](../linux/00-k114s-aura-qualification.hook) | stops every change of `aura` |
 | `99-k114s-aura-override-watch.hook`, only on the Mac | says after a change of `aura` that the b23.3 loader override still keeps the package out of Stage 2 |
 | [`01-k114s-esp-space.hook`](../linux/01-k114s-esp-space.hook) | stops every transaction when the EFI partition has less than 95,000,000 bytes free ([esp-space.md](esp-space.md)) |
 | `00-` and `02-k114s-vendor-firmware.hook` | keep the firmware copy off the EFI partition ([esp-space.md](esp-space.md)) |
@@ -42,10 +42,15 @@ from the root snapshot taken at the installation. What stayed from that day:
 The hooks are in `/etc/pacman.d/hooks/`, which a channel refresh leaves alone. `k114s-edge-check`, also in
 `/usr/local/lib/omarchy-k114s/`, shows what the next update would change without changing anything.
 
+`bash tools/k114s-guards-check`, from a checkout, compares the installed guard files with the ones in this repository and
+checks every hold in the table below. It does not check the Mac-only override warning. Without the Mac's `holds.list`,
+`apply-holds` still holds what the Mac boots, but no longer the speaker protection.
+
 ## What is held, and why
 
 A hold ends when the channel's own version works on this Mac ([the owner's decision](../UPSTREAM.md)). This table gives the
-reasons; the list that counts is the one on the Mac (`apply-holds --show`).
+reasons; the list that counts is the one on the Mac (`apply-holds --show`). To end a hold, take it out of both, and out of
+[`k114s-guards-check`](../tools/k114s-guards-check).
 
 | Package | Why it is held |
 | --- | --- |
@@ -58,7 +63,7 @@ reasons; the list that counts is the one on the Mac (`apply-holds --show`).
 | `omarchy-mac` | our patch `0004` changes its files, and its notch hook must stay out (below) |
 | `omarchy-aurora-firmware` | Wi-Fi, camera and other firmware that the early boot loads |
 | `aurora-audio`, `alsa-ucm-conf-aurora` | belong together; upgrade both at once |
-| eight Aurora `pipewire` packages, `1:1.6.11-2.5` | carry the speaker protection graph (`pipewire-speaker-graph>=3`), which other builds lack |
+| `alsa-card-profiles`, `gst-plugin-pipewire`, `libpipewire`, `pipewire`, `pipewire-alsa`, `pipewire-audio`, `pipewire-jack`, `pipewire-pulse` | the eight from Aurora, `1:1.6.11-2.5`. They carry the speaker protection graph (`pipewire-speaker-graph>=3`), which other builds lack |
 | `speakerguardd-v2`, `aurora-speaker-upgrade` | the speaker protection itself, and this model's tuning for it |
 | `aurora-sep`, `aurora-scripts` | our rebuild for Touch ID, and the loader's own scripts |
 | `avd-fw` | nothing wrong with it, but it puts files in `/usr/lib/firmware/`, and that makes `90-mkinitcpio-install.hook` rebuild both boot images |
@@ -115,8 +120,8 @@ Two hooks in `/etc/pacman.d/hooks/` differ from what `limine-mkinitcpio-hook` sh
 - [`90-mkinitcpio-install.hook`](../linux/90-mkinitcpio-install.hook) replaces the package's own file. It must keep
   `limine-apple-gate --not-mac`, and `pacman-conf NoUpgrade` must list its path; `apply-holds` writes that line.
 - [`90-mkinitcpio-apple-install.hook`](../linux/90-mkinitcpio-apple-install.hook) hides the package's file of the same name
-  in `/usr/share/libalpm/hooks/`. It calls `/usr/local/lib/omarchy-k114s/k114s-uki-install`, a script that is only on the
-  Mac and must be executable.
+  in `/usr/share/libalpm/hooks/`. It calls [`k114s-uki-install`](../linux/k114s-uki-install), which must be executable
+  in `/usr/local/lib/omarchy-k114s/`.
 
 Nothing installs these two; copy them by hand with mode `0644`. Before a new version, save both. Afterwards compare both
 with this repository, and read the new `.pacnew` file for added `Target` lines: copy those over, and keep our `Exec` lines.
@@ -134,17 +139,18 @@ The Mac moved to the official packages that work here (agent-run). The way back 
 - `limine 12.12.0-1`: trial start, installation, self-test ([k114s-boot.md](k114s-boot.md#limine)).
 - Aura b23.3 as the configured Stage 2 ([k114s-boot.md](k114s-boot.md#stage-2)).
 - `libfprint-git` instead of our `libfprint-aurora 1.94.100-1` ([Touch ID](r3-touchid.md)).
-- `omarchy-dev` and `omarchy-settings-dev 4.6.0.r9622.g9354163-1`, with [seven patches](omarchy-patches.md) instead of nine.
+- `omarchy-dev` and `omarchy-settings-dev 4.6.0.r9622.g9354163-1`, with [our patches](omarchy-patches.md).
 - Linux 7.4.0 was tried and taken out again ([kernel.md](kernel.md#the-crash-in-newer-kernels)).
 
 ## December 14, 2026 adoption
 
-Settings made by hand on the Mac. An update, a channel refresh or a new install can lose them, and nothing puts them back.
+Settings made by hand on the Mac. An update, a channel refresh or a new install can lose them. Only the first is put back
+by itself.
 
-- **Notch hook.** `/etc/pacman.conf` needs this line under `[options]`, outside the block that `apply-holds` writes:
-  `NoExtract = usr/share/libalpm/hooks/91-omarchy-mac-notch-initramfs.hook`. That hook of `omarchy-mac` would rebuild both
-  boot images and the boot loader for a setting these kernels do not have. **A channel refresh removes the line**; add it
-  again and check with `pacman-conf NoExtract`. Check then as well that `pacman-conf IgnorePkg` still lists the holds.
+- **Notch hook.** `apply-holds` puts this one back: `pacman-conf NoExtract` must list
+  `usr/share/libalpm/hooks/91-omarchy-mac-notch-initramfs.hook`. That hook of `omarchy-mac` would rebuild both boot images and
+  the boot loader for a setting these kernels do not have. Older versions of `apply-holds` write only `IgnorePkg` and
+  `NoUpgrade`, so a channel refresh loses the `NoExtract` line. After a refresh, check all three with `bash tools/k114s-guards-check`.
 - **SSH after a restart.** Tailscale reports ready about six seconds before its address exists, so `sshd` could not listen
   on it. `/etc/systemd/system/sshd.service.d/20-omarchy-tailnet.conf` makes it wait:
 

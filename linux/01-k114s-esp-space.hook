@@ -1,5 +1,5 @@
 # K114s (omarchy-m5p-oled): no package changes while the EFI partition is nearly full.
-# Installed by linux-persist.sh into /etc/pacman.d/hooks/. See /usr/local/lib/omarchy-k114s/esp-space-guard.
+# Goes into /etc/pacman.d/hooks/. docs/esp-space.md says why the minimum is 95 MB.
 [Trigger]
 Type = Package
 Operation = Install
@@ -10,5 +10,5 @@ Target = *
 [Action]
 Description = K114s: checking free space on the EFI partition...
 When = PreTransaction
-Exec = /usr/local/lib/omarchy-k114s/esp-space-guard
+Exec = /usr/bin/env K114S_ESP_MIN_FREE=95000000 /usr/local/lib/omarchy-k114s/esp-space-guard
 AbortOnFail
