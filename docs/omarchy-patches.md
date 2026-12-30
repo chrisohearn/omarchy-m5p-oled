@@ -4,7 +4,7 @@ This Mac needs a few changes to Omarchy's scripts that Omarchy does not have, or
 `patches/omarchy/`. An update replaces the files of the packages `omarchy-dev`, `omarchy-settings-dev` and `omarchy-mac`,
 and a pacman hook then puts the patches back. The hook can never stop an update.
 
-There are six. All six are in place on the Mac on Edge r9960 (agent-run, 2026-12-29).
+There are six. All six are in place on the Mac on Edge r10042 (agent-run, 2026-12-29).
 
 > **Known limit since 2026-12-29: two Claude organizations under one login are not kept apart.** Omarchy tells Claude accounts
 > apart by user only, and nothing here corrects that now (`0001`, below). Until a signed Omarchy package has the fix in Go:
@@ -27,7 +27,7 @@ There are six. All six are in place on the Mac on Edge r9960 (agent-run, 2026-12
 organization, by changing three Python scripts. [omarchy #24937](https://github.com/omacom/omarchy/pull/24937) replaced those
 with the compiled Go program `/usr/bin/omarchy-agents-core`, which a patch to installed files cannot change, and without the fix.
 We do not install a Go program of our own; the fix has to come from Omarchy.
-[omarchy #18681](https://github.com/omacom/omarchy/pull/18681), where `0001` came from, is open but written for the Python scripts.
+[omarchy #18681](https://github.com/omacom/omarchy/pull/18681), where `0001` came from, is open but written for the Python scripts. The same fix in Go is ready to offer ([UPSTREAM.md](../UPSTREAM.md#open-items)).
 
 Two were retired on 2026-12-24. `0006` guarded the rebuild for a new boot screen; Omarchy's own command for that calls the plain
 `omarchy-boot-rebuild`, which `0009` covers. `0010` hid the menu row of the factory reset; one line in the owner's own menu file does
@@ -72,7 +72,7 @@ The installer refuses a patch that creates or deletes a file, or that changes a 
 | Omarchy ships part of this change itself now | nothing was written | refresh or retire the patch |
 | does not fit this Omarchy build | Omarchy changed the same lines; nothing was written, and its own version is back | refresh or retire the patch |
 
-The last two also show a notification on the desktop. The Mac updates itself every day at 06:00 without a check beforehand,
+The last two also show a notification on the desktop. The Mac updates itself every day at 08:00 B.C. time without a check beforehand,
 so that notification can be the first sign. `sudo /usr/local/lib/omarchy-k114s/omarchy-patches-apply` prints the messages
 again at any time.
 

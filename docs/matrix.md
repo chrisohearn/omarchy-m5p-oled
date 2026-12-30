@@ -22,7 +22,7 @@ are on the linked pages. Reviewed on 2026-12-24. Main then was kernel r3s.spk, B
 | Bluetooth: music and headset microphone | a long call; after sleep; during a big download | [Bluetooth](r3-bluetooth-audio.md) |
 | Touch ID | one finger press with the library installed on 2026-12-24; Touch ID in macOS since Linux uses it too | [Touch ID](r3-touchid.md) |
 | Battery, charging, charge limit, fans | battery life; fans under a long full load | [power](r3-power.md) |
-| Sleep, and what closing the lid does | waking on today's kernels; how fast the battery drains asleep | [sleep](r3-lid-sleep-battery.md) |
+| Sleep, and what closing the lid does | how fast the battery drains asleep; waking on Backup | [sleep](r3-lid-sleep-battery.md) |
 | Light sensor and motion sensors | the reading with a hand over the sensor | |
 | Daily updates on the Edge channel | | [updates](edge-update-path.md) |
 | Firmware files, compared with the recorded hashes | again after a macOS update | [firmware](r3-firmware.md) |

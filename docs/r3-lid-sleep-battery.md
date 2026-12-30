@@ -71,5 +71,8 @@ Save your work and connect power. Do the steps in order and stop at the first FA
 - 2026-11-24, owner, kernel r3d: all three `pm-test` levels and two real sleeps, woken by a key and by the lid.
 - 2026-12-10, agent-run, kernel r3l.spk: the same levels and one sleep ended by a timer. The panel at 120 Hz, Wi-Fi,
   Bluetooth and the speaker guard came back.
-- **Still open:** our records show no wake on any kernel after r3l.spk, and nobody has measured the drain (note the battery,
-  sleep for a few hours, note it again). A deeper sleep is worth looking at only if it is clearly above 2 % an hour.
+- 2026-12-29, kernel r3s.spk, an ordinary start: the owner closed the lid on battery from about 6:47 to 6:56 p.m. B.C. time. The log
+  shows `PM: suspend entry (s2idle)`, then `PM: suspend exit` about nine minutes later, when the lid opened. The desktop came back, and
+  the network was up again seven seconds after waking (agent-run, from the log).
+- **Still open:** nobody has measured the drain; nine minutes are too short for that (note the battery, sleep for a few hours, note it
+  again). A deeper sleep is worth looking at only if it is clearly above 2 % an hour.

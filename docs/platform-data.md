@@ -16,9 +16,9 @@ patch is installed ([omarchy-patches.md](omarchy-patches.md)).
 Only the first row matters today. The last two are for the microphone filter `effect_output.k114-mic`, which
 `speakerguardd-v2` has replaced with its own microphone, `sgv2.mic.k114` ([r3-audio.md](r3-audio.md)). They do no harm.
 
-Upstream asked for two changes before it takes the patch
-([omarchy-mac-pkgs #157](https://github.com/omacom/omarchy-mac-pkgs/pull/157)): leave the headphone rule out, or show that it
-is needed, because an open output costs power; and add tests. The branch also has to be brought up to date.
+Upstream's version of the patch ([omarchy-mac-pkgs #157](https://github.com/omacom/omarchy-mac-pkgs/pull/157)) has the last two rows
+but, at the reviewer's request, not the headphone rule. Once `omarchy-mac` ships it, all of `0004` can go, as long as
+`82-k114-audio.conf` stays: that file already keeps the headphone output open (compared in the files on 2026-12-29, not by ear).
 
 ## Check it
 

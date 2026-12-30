@@ -1,12 +1,17 @@
 # Camera
 
-The camera works at 1920x1080 and 30 frames a second, last seen on 2026-12-25 with r3s.spk after the update to macOS 27.3.1
-(agent-run). The kernel then opened `isp_2226_01XX.dat`, the right [tuning file](#the-tuning-file), and no other. Still open:
+The camera works at 1920x1080 and 30 frames a second, seen on 2026-12-25 with r3s.spk after the update to macOS 27.3.1 (agent-run).
+
+On 2026-12-29, after a normal restart and with the screen awake, `k114s-camera-check.sh --capture` passed (agent-run):
+`ok   the picture is lit (mean 118.1, variance 2121.4)`. Nobody looked at the picture; it was deleted unopened. That was the first use
+of the camera since the restart. The kernel log has one `setfile apple/isp_2226_01XX.dat` line, the right
+[tuning file](#the-tuning-file), and no `missing, falling back` complaint. The driver logs these lines only at the first use, so a
+later capture adds none.
+
+Still open:
 
 - the owner seeing the green square by eye;
-- a video call in both directions;
-- after the next normal restart, no `missing, falling back` line when the camera is first used. The driver prints that line only
-  once per start, and on 2026-12-25 it had done so before the file was installed.
+- a video call in both directions.
 
 **A small green square under the notch means that the camera is on.** It is the only sign. Whether this Mac has a real camera
 light is not known, and nothing in Linux switches one. The driver starts the camera only after the display has confirmed that the
