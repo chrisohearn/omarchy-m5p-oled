@@ -2,7 +2,7 @@
 
 | | Lid closed on battery | Lid closed on power | With an external display |
 | --- | --- | --- | --- |
-| Ordinary start | sleeps | locks and stays awake | stays awake |
+| Ordinary start | sleeps, unless a program blocks sleep | locks and stays awake | stays awake |
 | Trial start (a kernel or a Stage 2 [tried once](k114s-boot.md)) | locks | locks | stays awake |
 
 - **Sleep is light.** The programs stop and the processor idles, but memory, Wi-Fi and storage keep their power
@@ -11,9 +11,14 @@
   Mac never logged a wake. The battery was almost empty at the next start. Most likely it ran flat asleep, which means about
   2 % an hour or more. That is not proven: a hang while asleep would look the same. When you are away for more than a night,
   shut down or leave it on the charger.
-- **Agents do not keep it awake.** While a program such as T3 Code blocks sleep, the Suspend menu entry and
-  `systemctl suspend` are refused, but closing the lid on battery still sleeps, and the agents stop until it wakes. To change
-  that, put `LidSwitchIgnoreInhibited=no` under `[Login]` in `/etc/systemd/logind.conf.d/50-k114s-lid-honour-inhibit.conf`.
+- **Working agents keep it awake, and that drains the battery.** While any program blocks sleep, as T3 Code does when agents work,
+  closing the lid on battery does not put the Mac to sleep. The Suspend menu entry and `systemctl suspend` are refused too.
+  `systemd-inhibit --list` shows who blocks: `sleep` with mode `block`.
+  - This comes from `LidSwitchIgnoreInhibited=no` in `/etc/systemd/logind.conf.d/50-k114s-lid-honour-inhibit.conf`, on the Mac since
+    2026-12-29 and loaded without a restart. `k114s-lid-sleep check` and P9 pass with it (agent-run).
+  - **Not tested yet:** closing the lid on battery with agents working, and again with them idle.
+  - `k114s-lid-sleep undo` leaves this file alone. To take it out:
+    `sudo rm /etc/systemd/logind.conf.d/50-k114s-lid-honour-inhibit.conf && sudo systemctl kill -s HUP systemd-logind`
 - The Suspend menu entry sleeps on power too. The rules above are only for the lid. The moon key does nothing.
 
 ## How trial starts are kept awake
@@ -57,7 +62,7 @@ Save your work and connect power. Do the steps in order and stop at the first FA
 2. `sudo tests/hardware/k114s-sleep-check.sh pm-test freezer`, then `devices`, then `platform`. Each comes back after about five
    seconds and prints `RESULT: PASS`.
 3. `sudo tests/hardware/k114s-sleep-check.sh cycle`: wait 20 seconds, then press a key.
-4. On battery, close the lid for 30 seconds and open it. The lock screen appears, Wi-Fi and Bluetooth reconnect, and
+4. On battery, with no program blocking sleep, close the lid for 30 seconds and open it. The lock screen appears, Wi-Fi and Bluetooth reconnect, and
    `/sys/power/suspend_stats/success` is one higher.
 
 | What you see | What to do |

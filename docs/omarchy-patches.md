@@ -27,7 +27,8 @@ There are six. All six are in place on the Mac on Edge r10042 (agent-run, 2026-1
 organization, by changing three Python scripts. [omarchy #24937](https://github.com/omacom/omarchy/pull/24937) replaced those
 with the compiled Go program `/usr/bin/omarchy-agents-core`, which a patch to installed files cannot change, and without the fix.
 We do not install a Go program of our own; the fix has to come from Omarchy.
-[omarchy #18681](https://github.com/omacom/omarchy/pull/18681), where `0001` came from, is open but written for the Python scripts. The same fix in Go is ready to offer ([UPSTREAM.md](../UPSTREAM.md#open-items)).
+The same fix in Go is [omarchy #25790](https://github.com/omacom/omarchy/pull/25790), open since 2026-12-29 ([what it waits for](../UPSTREAM.md#open-items)).
+It supersedes [#18681](https://github.com/omacom/omarchy/pull/18681), where `0001` came from.
 
 Two were retired on 2026-12-24. `0006` guarded the rebuild for a new boot screen; Omarchy's own command for that calls the plain
 `omarchy-boot-rebuild`, which `0009` covers. `0010` hid the menu row of the factory reset; one line in the owner's own menu file does
