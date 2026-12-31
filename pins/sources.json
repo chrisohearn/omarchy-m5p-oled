@@ -7,25 +7,25 @@
     "device_tree": {"source": "t6050-k114s.dtb of the r3r.spk package, carried by Stage 2", "sha256": "aa4590f3050d3590aeacedca2135201e0741f23549476d2fa831677e33e423a9"},
     "loader": {"repository": "https://github.com/aurora-silicon/aura", "release": "v1.0.0b23.3", "override": "/usr/lib/asahi-boot/m1n1-ctxr.bin", "override_sha256": "2dcf7e23603b191df1cae6751ca274ac4116d008682b5d3b49229549e8041815", "trailer": "uboot-aurora 2026.07.aurora12-1", "stage2_sha256": "95dab5ac263f1dc4e796a04bcd65b84e484a67d47d1043b93dbcba532139ea09"},
     "loader_package": {"package": "aura 1.0.0b21.3-1", "used_for": "m1n1/boot.bin only, which is not booted", "boot_bin_sha256": "3f034428b46021d865795a4cdb47ffb99a827194cb7da3e4711e52441c1e7593"},
-    "limine": {"packages": ["limine 12.12.0-1", "limine-mkinitcpio-hook 1.41.0-3", "limine-snapper-sync 1.33.3-1"], "bootaa64_sha256": "1b91a27b66deadf48f31b43596b8a925afdab69a6476fee3ed1797421275b3f5"},
-    "omarchy_mac": {"repository": "https://github.com/omacom/omarchy-mac-pkgs", "packages": ["omarchy-mac 0.2.14-5", "omarchy-mac-boot 20261219-1"]},
+    "limine": {"packages": ["limine 12.12.0-1", "limine-mkinitcpio-hook 1.41.2-1", "limine-snapper-sync 1.33.3-1"], "bootaa64_sha256": "1b91a27b66deadf48f31b43596b8a925afdab69a6476fee3ed1797421275b3f5"},
+    "omarchy_mac": {"repository": "https://github.com/omacom/omarchy-mac-pkgs", "packages": ["omarchy-mac 0.2.14-5", "omarchy-mac-boot 20261231-1"]},
     "touch_id": {"packages": ["libfprint-git 1:1.94.100.r10.g6f9479c-7", "aurora-sep 1.17.g8679514f4dff-2"], "aurora_sep": "our rebuild of 1.17.g8679514f4dff-1, only to depend on libfprint-git"},
     "speakers": {"repository": "https://github.com/aurora-silicon/speakerguardd", "packages": ["speakerguardd-v2 1.0.0alpha.2-27", "pipewire 1:1.6.11-2.5"]},
     "boot_screen": {"source": "packaging/plymouth-k114s", "package": "plymouth 26.134.222-3.1"},
     "follows_edge": {
-      "omarchy": {"repository": "https://github.com/omacom/omarchy", "commit": "546b07df7bef77727d4bc9304d655d520f94e0fb", "packages": ["omarchy-dev 4.6.0.r10103.g546b07d-1", "omarchy-settings-dev 4.6.0.r10103.g546b07d-1"], "local_changes": "the six patches in patches/omarchy are in place (0001 retired in #564, 0007 refreshed in #567), and the update guards of #563 are installed (#543, the wider earlier version, was closed)"},
+      "omarchy": {"repository": "https://github.com/omacom/omarchy", "commit": "e95a03c9bd6ce960de55a81896b6c4135bd0aac7", "packages": ["omarchy-dev 4.6.0.r10104.ge95a03c-1", "omarchy-settings-dev 4.6.0.r10104.ge95a03c-1"], "local_changes": "the six patches in patches/omarchy are in place (0001 retired in #564, 0007 refreshed in #567), and the update guards of #563 are installed (#543, the wider earlier version, was closed)"},
       "desktop": {"packages": ["hyprland 0.57.2-35", "omarchy-hyprland-titlebars 0.7.8-3"]},
       "mesa": {"repository": "https://github.com/omacom/mesa", "commit": "d3ab9bb2a0872ecc9e23b4d62e4fbdb0c8df574b", "packages": ["mesa-aurora 1:27.0.0_devel.20261220.243657.d3ab9bb2a08-3", "vulkan-aurora 1:27.0.0_devel.20261220.243657.d3ab9bb2a08-3", "opencl-aurora 1:27.0.0_devel.20261220.243657.d3ab9bb2a08-3", "mesa-aurora-fex-guest 1:27.0.0_devel.20261220.243657.d3ab9bb2a08-2"]}
     }
   },
   "boot_images": {
-    "rebuilt": "2026-12-30, both, in the update to r10102; the update to r10103 built them again through Omarchy patch 0007 and left the files unchanged",
-    "started_since": true,
-    "started": "2026-12-30, first Backup r3r.spk, then Main r3s.spk, both cleanly (docs/k114s-boot.md)",
-    "esp_free_bytes": 174997504
+    "rebuilt": "2026-12-30, both, for omarchy-mac-boot 20261231-1",
+    "started_since": {"main": true, "backup": false},
+    "started": "2026-12-30, Main r3s.spk, cleanly. Backup r3r.spk started cleanly on the build before; its image was then built once more, with the same kernel, size and file list, and that file has not been started (docs/edge-update-path.md)",
+    "esp_free_bytes": 174952448
   },
   "held_back": {
-    "packages": ["linux-aurora 7.3.0.aurora23-1", "pipewire 1:1.6.12-1", "limine-mkinitcpio-hook 1.41.2-1", "omarchy-mac 0.2.14-6", "omarchy-mac-boot 20261231-1", "uboot-aurora 2026.07.aurora13-1"],
+    "packages": ["linux-aurora 7.3.0.aurora23-1", "pipewire 1:1.6.12-1", "omarchy-mac 0.2.14-6", "uboot-aurora 2026.07.aurora13-1"],
     "record": "docs/edge-update-path.md"
   },
   "rolled_back": {
@@ -44,7 +44,7 @@
     "aurora-silicon/m1n1@main": "9df5bccb56ae7dcd660a97113dda6622bc40d188",
     "aurora-silicon/u-boot@main": "6167e0bc4f287a6c6cf803edf06354fce932cd69",
     "aurora-silicon/speakerguardd@main": "8c47614e2d1003b0fc77fdee684fe46f0af4e18d",
-    "omacom/omarchy@quattro": "546b07df7bef77727d4bc9304d655d520f94e0fb",
+    "omacom/omarchy@quattro": "e95a03c9bd6ce960de55a81896b6c4135bd0aac7",
     "omacom/omarchy-mac-pkgs@main": "4ff86e7ccc8a5222bb8c06be1711d20c094d57e6",
     "omacom/omarchy-pkgs@master": "461a81584e2645db97e655633555fec86538db58",
     "betizzel/omarchy-m5@main": "89c4c0dff49820308ba5873664bc526e3d0357b3"

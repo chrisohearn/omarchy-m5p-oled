@@ -10,9 +10,12 @@ Since 2026-12-25 our file no longer sets them ([step 2](#how-it-was-set-up)), an
 followed [that day's macOS update](macos-repair.md#update-20261225), the status gave **23 passes, 0 warnings and 0 failures**. The
 kernel log had no `unknown parameter` line for `apple_sep` and no refusal by the xART guard, and `LOAD_CATACOMB` returned status 0
 for master, owner and user (agent-run). **That status cannot replace a real finger match**: it reports `matching` as `unverified`
-and still counts it as a pass. Still open:
+and still counts it as a pass.
 
-- **A real finger press with the new library.** Only the owner can do that: `fprintd-verify`, then `sudo` and the lock screen.
+On 2026-12-30, on Backup r3r.spk, the owner pressed a real finger with the new library: `fprintd-verify` said `verify-match`
+(owner-observed). Still open:
+
+- **`sudo` and the lock screen with the new library.** Only the owner can try them.
 - Touch ID and unlocking in macOS, which nobody has checked since 2026-11-16. Do that at the next macOS start.
 
 The kernel and its device tree know this Mac. Two packages do the rest:

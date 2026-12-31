@@ -1,7 +1,7 @@
 # What works on this Mac
 
 One row for each part of the Mac. "Works" means that it was seen working on this Mac, not on a similar one. The dates and the details
-are on the linked pages. Reviewed on 2026-12-24. Main then was kernel r3s.spk, Backup r3r.spk ([kernel.md](kernel.md)).
+are on the linked pages. Reviewed on 2026-12-30. Main then was kernel r3s.spk, Backup r3r.spk ([kernel.md](kernel.md)).
 
 ## Works
 
@@ -20,7 +20,7 @@ are on the linked pages. Reviewed on 2026-12-24. Main then was kernel r3s.spk, B
 | Camera | the green square seen by eye; a video call | [camera](r3-camera.md) |
 | Wi-Fi | a 6 GHz network | [Wi-Fi](wifi-n1.md) |
 | Bluetooth: music and headset microphone | a long call; after sleep; during a big download | [Bluetooth](r3-bluetooth-audio.md) |
-| Touch ID | one finger press with the library installed on 2026-12-24; Touch ID in macOS since Linux uses it too | [Touch ID](r3-touchid.md) |
+| Touch ID | `sudo` and the lock screen with the library installed on 2026-12-24; Touch ID in macOS since Linux uses it too | [Touch ID](r3-touchid.md) |
 | Battery, charging, charge limit, fans | battery life; fans under a long full load | [power](r3-power.md) |
 | Sleep, and what closing the lid does | how fast the battery drains asleep; waking on Backup | [sleep](r3-lid-sleep-battery.md) |
 | Light sensor and motion sensors | the reading with a hand over the sensor | |

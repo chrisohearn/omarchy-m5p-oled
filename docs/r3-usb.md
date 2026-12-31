@@ -4,6 +4,8 @@ All three USB-C ports are switched on, and their drivers are bound. Nobody has y
 them under Linux. Charging works in daily use; the left-back port was never looked at on its own. Still open:
 
 - a USB device in each port, in both plug directions;
+- a USB keyboard at the disk password. The port driver loads before that
+  [since 2026-12-30](edge-update-path.md#december-30-2026-adoption), but no keyboard has been tried;
 - charging through the left-back port;
 - a USB4 or Thunderbolt device.
 
