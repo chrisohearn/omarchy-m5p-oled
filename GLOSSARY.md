@@ -39,9 +39,9 @@ What the words in these pages mean on this Mac. Each entry links to the page wit
 - **`aura-try`**: the file on the EFI partition that asks for a Stage 2 trial. `armed` means the next start takes it, `spent` that it
   is used up.
 - **Promote**: make something the default after its trial passed. For a kernel, only the owner does that.
-- **Rescue set**: a separate, saved Stage 2 and device tree in `k114s-repair/configured/`; `rollback stage2` in macOS puts this pair
-  back, not a copy of today's **Stage 2**. The two can differ, and do now: it holds the pair of 2026-12-15 with Aura b21 until it is
-  [renewed in macOS](docs/macos-repair.md#one-sitting-rescue-set-renewal).
+- **Rescue set**: a separate, saved Stage 2 and device tree in `k114s-repair/configured/`, which `rollback stage2` in macOS puts back.
+  Since 2026-12-30 it holds the same pair as today's **Stage 2** (`stage-b-b23.3-20261224`), but the copy of `k114s_repair.py` in
+  macOS must be [updated](docs/macos-repair.md#one-sitting-rescue-set-renewal) before that command can use it.
 
 ## Checks and guards
 
