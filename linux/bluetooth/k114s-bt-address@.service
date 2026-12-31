@@ -6,4 +6,5 @@ ConditionPathExists=!/var/lib/omarchy-k114s/bt-address-failed-%v
 [Service]
 Type=oneshot
 TimeoutStartSec=30
+ExecCondition=/usr/bin/udevadm wait --timeout=5 /sys/class/bluetooth/%i
 ExecStart=/usr/local/lib/omarchy-k114s/k114s-bt-address %i
