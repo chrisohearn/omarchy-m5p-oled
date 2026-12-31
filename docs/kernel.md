@@ -41,13 +41,15 @@ Way back: the newest recovery kits on the Mac, all in `~/.local/state/k114s-reco
 
 | Kit | For going back to |
 | --- | --- |
+| `omarchy-mac-0.2.14-8-20261231` | `omarchy-mac 0.2.14-5`, signed package in `rollback/` |
+| `edge-update-r10131-20261231` | both boot images and `limine.conf` from before that update, in `before/`; restore all three together |
 | `omarchy-mac-boot-20261231` | `omarchy-mac-boot 20261219-1`, with both boot images |
 | `limine-hook-1.41.2-20261230` | `limine-mkinitcpio-hook 1.41.0-3`, with both boot images |
 | `stage2-b23.3-20261224` | Stage 2 with Aura b21.3 |
 | `limine-12.12.0-20261224` | the boot loader Limine 12.11.3 |
 | `omarchy-mac-boot-20261219` | `omarchy-mac-boot 20261213-1`, with both boot images |
 | `libfprint-swap-20261224` | `libfprint-aurora 1.94.100-1` and the older `aurora-sep` |
-| `edge-holds-20261224` | the older `limine-snapper-sync` and `omarchy-mac` |
+| `edge-holds-20261224` | `limine-snapper-sync 1.33.2-1` and `omarchy-mac 0.2.14-4` |
 | `edge-cleanup-20261224` | the old hold list, the menu file, and patches `0006` and `0010` |
 | `owner-session-r3v-spk` | already used: it put r3r.spk back into Backup on 2026-12-24 |
 | `owner-session-r3s-spk`, `nightly-20261220-mesa` | the older Main kernel, the older Mesa |
@@ -95,8 +97,8 @@ functions of their own, which the deep chain does not hold all at once: `drain_b
 
 **Next experiment, on Backup only: r3w.spk.** Linux 7.4.0 (`7fae326c912d`, as in r3v) with our boot flash patch and #7757
 (`0c4db902d7fd`), and nothing else changed. `MAX_LOAN_BATCH` stays at 4, so that the result says something about #7757 alone. **It was
-built offline on 2026-12-25. It is not installed and has never started on the Mac; the owner has not decided yet whether it soaks on
-Backup.** If it survives a real soak, the overflow is the likely cause; if it does not, look elsewhere.
+built offline on 2026-12-25. It is not installed and has never started on the Mac; on 2026-12-31 the owner chose to wait until #7757 is
+merged before it soaks on Backup.** If it survives a real soak, the overflow is the likely cause; if it does not, look elsewhere.
 
 | r3w.spk | |
 | --- | --- |

@@ -47,14 +47,15 @@ What the words in these pages mean on this Mac. Each entry links to the page wit
 
 - **Daily update**: the Mac's own unattended update at 8:00 a.m. B.C. time. It skips **Preflight**, and restarts the Mac only when an
   update needs it, the Mac is idle and **P9** passes ([nightly-rollout.md](docs/nightly-rollout.md#steps)).
-- **Nightly run**: the AI agent's rollout at 2:00 a.m. B.C. time. It runs **Preflight** before it updates and looks for new upstream
-  code ([nightly-rollout.md](docs/nightly-rollout.md)).
+- **Nightly run**: the AI agent's rollout at night. It runs **Preflight** before it updates and looks for new upstream code
+  ([steps and start time](docs/nightly-rollout.md)).
 - **Preflight**: `tools/k114s-edge-update-check preflight`, the read-only check before an update that the new Omarchy packages are signed
   and our patches still fit them.
 - **P9**: the read-only check to pass before every restart that follows an update. The script itself is only on the Mac
   ([what it checks](docs/k114s-boot.md#what-p9-checks)).
 - **Hold**: a package that ordinary updates leave alone, because the channel's version does not work here yet
-  ([the list](docs/edge-update-path.md#what-is-held-and-why)).
+  ([the list](docs/edge-update-path.md#what-is-held-and-why)). Adopting one reviewed version by name and ending the hold for good are
+  separate steps: after the first, the package stays held for its next version.
 - **Hold guard**: stops an update that would change certain held packages anyway.
 - **Space guard**: stops an update when the EFI partition is too full.
 - **Speaker protection**: the service `speakerguardd-v2`. It keeps the loudspeakers within safe limits, and the kernel keeps them at
