@@ -6,7 +6,10 @@ the microphone graph's nodes are effect_output.k114-mic and audio_effect.k114-mi
   - omarchy-asahi-mic.lua (WirePlumber, omarchy-mac 0.2.14-4+) hosts the stereo loopback over that DSP source;
   - asahi-device-names.conf names it "MacBook Microphone (Mono)";
   - asahi-audio-no-suspend.conf keeps the jack sink (hw:AppleK114,0) open: no pop on every stream start.
-The mapper's ARRAY regex already matches Apple[JK]...(Mic|HPAI|AOP) upstream since omarchy-mac 0.2.14-4.
+Made for omarchy-mac 0.2.14-8. The mapper's ARRAY regex matches AppleJ only there; 0.2.14-5 still had Apple[JK].
+This patch leaves it alone, because widening it changes nothing on this Mac: the mapper takes a card only when a rule in
+/usr/share/wireplumber names it, and our rule for hw:AppleK114Mic is in /etc/wireplumber. Upstream's version of this
+patch, omarchy-mac-pkgs #157 (at 7a6faeb), already has Apple[JK].
 See docs/platform-data.md.
 
 --- a/share/omarchy-platform/audio.json
@@ -36,7 +39,7 @@ See docs/platform-data.md.
 +DSP = re.compile(r'effect_output\.[jk][0-9]+-mic')
  # asahi-audio's mono DSP output: AUX0, or MONO since asahi-audio ab1b469.
  DSP_PORTS = ('capture_AUX0', 'capture_MONO')
- # The microphone array's ALSA card, present even when its DSP graph is not,
+ # The microphone array's ALSA card (AppleJ<chassis>Mic on linux-aurora 7.3.0-12+
 --- a/share/pipewire/pipewire.conf.d/asahi-device-names.conf
 +++ b/share/pipewire/pipewire.conf.d/asahi-device-names.conf
 @@ -31,7 +31,7 @@
@@ -50,7 +53,7 @@ See docs/platform-data.md.
        update-props = {
 --- a/share/wireplumber/wireplumber.conf.d/asahi-audio-no-suspend.conf
 +++ b/share/wireplumber/wireplumber.conf.d/asahi-audio-no-suspend.conf
-@@ -22,7 +22,7 @@
+@@ -28,7 +28,7 @@
  monitor.alsa.rules = [
    {
      matches = [
