@@ -105,9 +105,10 @@ have only one possible cause.
   frames a second. After the restart of 2026-12-29 it took a picture with the screen awake, and the kernel opened `isp_2226_01XX.dat`
   without falling back to another file (agent-run).
 
-**Not tried since that update:** a start of Backup r3r.spk, a finger on the sensor, the camera's green square seen by eye, a USB data
-or Thunderbolt device, and in macOS the copy of `k114s_repair.py` and the renewal of `configured/` (step 7;
-[in one sitting](#one-sitting-rescue-set-renewal)).
+Backup r3r.spk, a real finger and the return to Main passed on 2026-12-30 ([results](k114s-boot.md#stage-2)).
+
+**Not tried since that update:** the camera's green square seen by eye, a USB data or Thunderbolt device, and in macOS the
+[copy of `k114s_repair.py`](#one-sitting-rescue-set-renewal).
 
 ## Keep it current
 
@@ -127,45 +128,18 @@ Nothing updates the tool in macOS by itself. After a change to it, or a new Stag
 
 3. Only then renew the rescue set, by copying a proven `m1n1/boot-ctxr.bin` and `k114s-repair/k114s.dtb` into
    `k114s-repair/configured/`. The order matters: `rollback stage2` restores only pairs listed in the tool's `CONFIGURED_SETS`.
-   An older tool that meets a newer pair stops, and then there is no way back until step 2 is done.
+   An older tool that meets a newer pair stops and writes nothing; until step 2 is done, only the [commands by
+   hand](#without-the-tool) are left.
 
 ### One-sitting rescue-set renewal
 
-Due now, and not done yet: `configured/` still holds the pair of 2026-12-15 (`stage-b-b21-20261215`), while the Mac runs
-`stage-b-b23.3-20261224`. The owner has to be there. **Do it before `r3w.spk` replaces `r3r.spk` in Backup:** r3r.spk is the only
-installed kernel that has started on the old pair, so without it `rollback stage2` could restore a Stage 2 that no installed kernel
-is known to start on. The full hashes are in the [Stage 2 table](k114s-boot.md#stage-2).
+Done from Linux on 2026-12-30, with the owner's approval, after Backup, a real finger and Main had passed: `configured/` holds
+`stage-b-b23.3-20261224`. The checks and hashes are [on the boot page](k114s-boot.md#stage-2).
 
-1. **In Linux**, pass [P9](k114s-boot.md#what-p9-checks) and [start Backup r3r.spk once](k114s-boot.md#try-a-kernel-once). There, press a
-   real finger: `fprintd-verify` must say `verify-match`. Go back to Main. If any of it fails, stop here.
-2. Still in Linux, `sudo python3 -B -I tools/k114s-repair-tool-install --check` must say `up to date` twice, as it did on 2026-12-29
-   (agent-run). If not, run it without `--check`.
-3. **In macOS**, in the repair folder, save the old pair first, then copy the new tool:
-
-   ```sh
-   sudo diskutil mount <EFI volume>
-   mkdir configured-20261215
-   cp /Volumes/EFI/k114s-repair/configured/boot-ctxr.bin /Volumes/EFI/k114s-repair/configured/k114s.dtb configured-20261215/
-   shasum -a 256 configured-20261215/*        # c30439d9… and 4a481d02…
-   sudo cp /Volumes/EFI/k114s-repair/promotion/k114s_repair.py tools/k114s_repair.py
-   sudo diskutil unmount <EFI volume>
-   sudo ./k114s-repair status                 # Stage 2 (boot-ctxr) must show a name, not unknown
-   ```
-
-4. Only if the hashes and `status` are right, renew the pair:
-
-   ```sh
-   sudo diskutil mount <EFI volume>
-   cd /Volumes/EFI
-   shasum -a 256 m1n1/boot-ctxr.bin k114s-repair/k114s.dtb        # 95dab5ac… and aa4590f3…, or stop
-   sudo cp m1n1/boot-ctxr.bin k114s-repair/configured/boot-ctxr.bin
-   sudo cp k114s-repair/k114s.dtb k114s-repair/configured/k114s.dtb
-   shasum -a 256 k114s-repair/configured/*                        # the same two hashes
-   cd - && sudo diskutil unmount <EFI volume>
-   ```
-
-   If the last hashes differ, copy the two files from `configured-20261215/` back into `k114s-repair/configured/` and check them again.
-5. Start Omarchy, pass P9, and update the "macOS way back" rows of the Stage 2 table and the [glossary](../GLOSSARY.md#starting).
+**One step is left, in macOS:** the repair folder still has the older `k114s_repair.py`. Do step 2 above at the next visit to macOS,
+and in any case before `rollback stage2`; `Stage 2 (boot-ctxr)` in `status` must then show a name, not `unknown`. If the copy does
+not work, use the [commands by hand](#without-the-tool). Neither they nor `rollback configured` have been run from macOS with this
+pair yet.
 
 The tool knows a Stage 2 by the exact sha256 of its loader and of its U-Boot. A new Stage 2 therefore needs a line in
 `CONFIGURED_SETS`, and a new loader or U-Boot also one in `KNOWN_LOADERS` or `KNOWN_TRAILERS`, all in

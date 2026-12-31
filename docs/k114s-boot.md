@@ -42,19 +42,26 @@ In use since 2026-12-24, after [one-boot trials](#aura-b233-trials):
 | **`m1n1/boot-ctxr.bin`**, the three joined | 4,833,690 | `95dab5ac263f1dc4e796a04bcd65b84e484a67d47d1043b93dbcba532139ea09` |
 | packaged loader, not booted: `/usr/lib/asahi-boot/m1n1.bin` of `aura 1.0.0b21.3-1` | 4,079,616 | `1529967e6bfac605af0b3019b510806557f5e8c2631a119b19a744adc9b6fe15` |
 | `m1n1/boot.bin`, not booted: starts with the packaged loader; U-Boot is copied from it | 10,190,064 | `3f034428b46021d865795a4cdb47ffb99a827194cb7da3e4711e52441c1e7593` |
-| macOS way back, `k114s-repair/configured/boot-ctxr.bin` | 4,818,205 | `c30439d97fb2acc1ea1617d14ff45df2a21bd8db60f0bcd4bea92cf9a75af8eb` |
-| its tree, `k114s-repair/configured/k114s.dtb` | 255,700 | `4a481d025d6abd1845137711a90e07c3d97fce89afc4bea5cfaf90c61ece7745` |
+| macOS way back, `k114s-repair/configured/boot-ctxr.bin` | 4,833,690 | `95dab5ac263f1dc4e796a04bcd65b84e484a67d47d1043b93dbcba532139ea09` |
+| its tree, `k114s-repair/configured/k114s.dtb` | 254,801 | `aa4590f3050d3590aeacedca2135201e0741f23549476d2fa831677e33e423a9` |
 
 Linux reports the running loader (`1.0.0b23.3`) in `/proc/device-tree/chosen/asahi,m1n1-stage2-version`. On 2026-12-24 that
-folder had no `aurora,trial`, so this was an ordinary start, and it had `aurora,sep-handoff`. Main r3s.spk has started on this
-Stage 2 several times. **Backup r3r.spk started on it once, on 2026-12-25** (agent-run; no trial, no failed units), and the Mac
-then went back to Main. P9, 120 Hz, Vulkan, Bluetooth, Wi-Fi, the camera driver and the closed boot flash were in order, and
-`aurora-sep status` gave 22 passes and 0 failures; no finger was pressed. The speaker gate was on. The first speaker
-self-check, about 75 seconds after the start, was refused because of audio dropouts while Bluetooth audio played; the next four,
-in silence, passed.
+folder had no `aurora,trial`, so this was an ordinary start, and it had `aurora,sep-handoff`. Both kernels started cleanly on this
+Stage 2 on 2026-12-30, with the boot images rebuilt for Omarchy r10102 and r10103 and the system firmware of macOS 27.3.1
+(`mBoot-20457.61.4`):
 
-The macOS way back is an older pair, with a self-built Aura b21, proven on 2026-12-15. Backup r3r.spk passed two starts on it
-on 2026-12-18; Main r3s.spk has no recorded start on it.
+- **Backup r3r.spk** passed the full check (agent-run): P9, 120 Hz, Vulkan (G17S), the speaker gate (`v2=1`) and its self-check at
+  the first try, `aurora-sep status` with 23 passes, 0 warnings and 0 failures, Wi-Fi, Tailscale, the camera driver and the closed
+  boot flash. No unit had failed, and the kernel log had no `Oops`, `BUG` or `WARNING`. Then the owner pressed a real finger:
+  `fprintd-verify` said `verify-match` (owner-observed), and the kernel log shows the match.
+- **Main r3s.spk**, started next, passed the full check too (agent-run), with the same speaker and Touch ID status results and
+  with Bluetooth on under its Linux address.
+
+After those two starts, and with the owner's approval, the macOS way back was renewed from Linux. It is now
+`stage-b-b23.3-20261224`, the same two files as today's Stage 2 and tree. P9 passed, and the repository's repair tool recognises the
+pair (agent-run). It repairs a damaged or replaced Stage 2, not a fault in b23.3 itself; the older Aura b21 pair is saved only on
+the Linux disk. The tool's copy in macOS is older and [must be updated first](macos-repair.md#one-sitting-rescue-set-renewal), and
+no rollback to this pair has been run from macOS yet.
 
 **What rewrites it.** A pacman hook runs `update-boot-ctxr` (source: `linux/update-boot-ctxr-k114s`) whenever a package
 changes a kernel's device trees or `/usr/lib/asahi-boot/`. It joins the installed loader, the pinned tree and the U-Boot
@@ -109,8 +116,8 @@ tested file. Keep the old files on the Linux disk (the ones before today's are i
 **Leave `k114s-repair/configured/` alone at first.** The macOS tool restores only pairs listed in its `CONFIGURED_SETS`. With
 any other pair in that folder, `rollback stage2` writes nothing and the way back is gone. So replace the pair only after a tool
 that lists the new one is in the macOS folder and has shown it there ([in this order](macos-repair.md#keep-it-current)).
-The repository's tool lists today's Stage 2, and so does its copy on the EFI partition (compared 2026-12-24); the copy in the
-macOS folder must be updated before the pair is replaced.
+The renewal of 2026-12-30 did not wait for that. The repository's tool and its copy on the EFI partition list the new pair
+(compared 2026-12-30), but the copy in the macOS folder [still has to be updated](macos-repair.md#one-sitting-rescue-set-renewal).
 
 ## Limine
 
@@ -177,13 +184,13 @@ repair tool's folder ([macos-repair.md](macos-repair.md)) and look first, which 
 
 | What you see | What to do in macOS |
 | --- | --- |
-| It stops before any kernel text, or Stage 2 was just changed | `sudo ./k114s-repair rollback stage2` |
+| It stops before any kernel text, or Stage 2 was just changed | [copy the current tool first](macos-repair.md#one-sitting-rescue-set-renewal), then `sudo ./k114s-repair rollback stage2` |
 | No boot menu any more, after a change of `limine` | [the old Limine](#the-old-limine) |
 | Main fails, Backup was fine | Make Backup the default |
 | Both kernels fail, for example after an update rebuilt both images | `restore-repair`, the last resort |
 
 **Stage 2.** `rollback stage2` marks a pending trial `spent`, then puts back the tree and Stage 2 from
-`k114s-repair/configured/`. If Main then fails, try Backup: r3r.spk has started on that pair, Main r3s.spk never has.
+`k114s-repair/configured/`. Both installed kernels have started on that pair; if Main fails, try Backup.
 
 If the tool ends with an error, the files may be restored all the same. `status` can stop with the same error, so compare them
 yourself with the last two rows of the [table](#stage-2). If both match, the rollback is done:
@@ -195,11 +202,12 @@ yourself with the last two rows of the [table](#stage-2). If both match, the rol
 Without the tool, mount the partition, copy `configured/boot-ctxr.bin` over `m1n1/boot-ctxr.bin` and `configured/k114s.dtb` over
 `k114s-repair/k114s.dtb`, and compare each in the same way.
 
-<a id="back-to-todays-stage-2"></a>**Back to today's Stage 2.** Until this is done, change no kernel or loader package in Linux:
-the hook would join today's loader with the older tree, a pair nobody has tried. In Linux, copy
-`/usr/local/lib/omarchy-k114s/k114s.dtb` over `/boot/efi/k114s-repair/k114s.dtb` and run
-`sudo /usr/local/lib/omarchy-k114s/update-boot-ctxr`. With the table's loader and tree that gives `95dab5ac` again (worked out
-from the script, not tried).
+<a id="back-to-todays-stage-2"></a>**Back to today's Stage 2.** `rollback stage2` now restores today's pair, so nothing more is needed
+after it. At its end the tool advises removing the loader override: do not, because today's Stage 2 is built from it. After
+`stage2 r3-gpu`, change no kernel or loader package in Linux until this is done: the hook would join today's loader with the
+older tree, a pair nobody has tried. In Linux, copy `/usr/local/lib/omarchy-k114s/k114s.dtb` over
+`/boot/efi/k114s-repair/k114s.dtb` and run `sudo /usr/local/lib/omarchy-k114s/update-boot-ctxr`. With the table's loader and tree
+that gives `95dab5ac` again (worked out from the script, not tried).
 
 <a id="the-old-limine"></a>**The old Limine.** Not tried from macOS yet:
 

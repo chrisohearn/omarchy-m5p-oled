@@ -20,8 +20,9 @@
   },
   "boot_images": {
     "rebuilt": "2026-12-30, both, in the update to r10102; the update to r10103 built them again through Omarchy patch 0007 and left the files unchanged",
-    "started_since": false,
-    "esp_free_bytes": 175013888
+    "started_since": true,
+    "started": "2026-12-30, first Backup r3r.spk, then Main r3s.spk, both cleanly (docs/k114s-boot.md)",
+    "esp_free_bytes": 174997504
   },
   "held_back": {
     "packages": ["linux-aurora 7.3.0.aurora23-1", "pipewire 1:1.6.12-1", "limine-mkinitcpio-hook 1.41.2-1", "omarchy-mac 0.2.14-6", "omarchy-mac-boot 20261231-1", "uboot-aurora 2026.07.aurora13-1"],
@@ -33,7 +34,7 @@
     "r3v.spk": "7fae326c912dea1899f8b1e8750589d71531f748",
     "reason": "r3t and r3u reset the Mac and r3v locked it hard, all under desktop load after passing the boot checks (aurora-silicon/linux#7199). Do not use these builds again. Test future kernels under active use on Backup before Main.",
     "best_suspect": "kernel stack overflow in drm/asahi: aurora-silicon/linux#6268 made drain() use 1808 instead of 800 bytes of stack; not proven",
-    "next_backup_experiment": "r3w.spk: 7fae326c912d, our NOR patch and aurora-silicon/linux#7757 (0c4db902d7fd) alone; built offline, not installed, waits for the owner's decision. The soak kit r3w-spk-20261229 is ready on the Mac; renew the rescue set first (docs/macos-repair.md)"
+    "next_backup_experiment": "r3w.spk: 7fae326c912d, our NOR patch and aurora-silicon/linux#7757 (0c4db902d7fd) alone; built offline, not installed, waits for the owner's decision. The soak kit r3w-spk-20261229 is ready on the Mac; the rescue set in configured/ already holds the b23.3 pair, and only the one-line copy of the repair tool in macOS waits for the next visit there (docs/macos-repair.md)"
   },
   "tracked_heads_checked_at": "2026-12-30",
   "tracked_heads": {
