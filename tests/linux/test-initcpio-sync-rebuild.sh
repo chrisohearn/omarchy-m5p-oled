@@ -46,7 +46,8 @@ S
 cat > "$t/stub/omarchy-boot-backend" <<'S'
 #!/bin/bash
 [[ $# -eq 1 && $1 == --managed ]] || exit 1
-printf '%s\n' "$BACKEND"
+[[ $BACKEND != broken ]] || { echo 'boot state is unreadable' >&2; exit 1; }
+[[ -z $BACKEND ]] || printf '%s\n' "$BACKEND"
 S
 cat > "$t/stub/omarchy-boot-rebuild" <<'S'
 #!/bin/bash
@@ -64,16 +65,20 @@ ok() {
   fi
 }
 
+# run MACHINE [mac-boot|bare|--record]; without a second argument, the pacman hook.
 run() {
   local -a command=(bash "$f" --pacman-hook)
-  if [[ ${2:-} == mac-boot ]]; then
-    command=(bash "$here/../../linux/k114s-mac-boot-initramfs")
-  fi
+  case ${2:-} in
+    mac-boot) command=(bash "$here/../../linux/k114s-mac-boot-initramfs") ;;
+    bare) command=(bash "$f") ;;
+    --record) command=(bash "$f" --record) ;;
+  esac
   : > "$t/log"
   env -i PATH="$t/stub:/usr/bin:/bin" OMARCHY_INITCPIO_ROOT="$root" \
-    K114S_DT_COMPATIBLE="$t/$1" LOG="$t/log" BACKEND="${BACKEND:-limine}" \
+    K114S_DT_COMPATIBLE="$t/$1" LOG="$t/log" BACKEND="${BACKEND-limine}" \
     FAIL_KERNEL="${FAIL_KERNEL:-no-failure}" OWNERSHIP="${OWNERSHIP:-complete}" \
     K114S_INITCPIO_SYNC="$f" OMARCHY_INITCPIO_STATE="$state" \
+    OMARCHY_BOOT_MODULES="${MODULES:-$root/usr/lib/modules}" \
     "${command[@]}" >"$t/out" 2>"$t/err"
 }
 log() { paste -sd, "$t/log"; }
@@ -115,19 +120,59 @@ ok "K114s: healthy retry rebuilds both kernels and records the changed hash" \
 printf 'HOOKS+=(omarchy-changed-again)\n' > "$root/etc/mkinitcpio.conf.d/test.conf"
 FAIL_KERNEL=linux-k114s-r3b run k114s; rc=$?
 ok "K114s: failure after an input change keeps the previous hash" "$rc:$(saved_hash):$(log)" "1:$expected:$calls"
-for backend in none systemd-boot $'limine\nsystemd-boot'; do
-  BACKEND=$backend run k114s; rc=$?
-  ok "K114s: refuses ${backend//$'\n'/ } and keeps the previous hash" \
-    "$rc:$(saved_hash):$(log):$(grep -c 'not Limine alone' "$t/err")" "1:$expected::1"
+for backend in '' none broken systemd-boot $'limine\nsystemd-boot'; do
+  for mode in pacman-hook bare; do
+    BACKEND=$backend run k114s "$mode"; rc=$?
+    ok "K114s $mode: refuses a backend that is '${backend//$'\n'/ }' and keeps the previous hash" \
+      "$rc:$(saved_hash):$(log):$(grep -c 'not Limine alone' "$t/err")" "1:$expected::1"
+    # Omarchy's updater looks for this line, which only the pacman hook prints.
+    [[ $mode == pacman-hook ]] && want=1 || want=0
+    ok "K114s $mode: a refusal prints the pacman hook failure line $want times" \
+      "$(grep -c '^omarchy-boot-sync-initcpio: pacman hook failed$' "$t/err")" "$want"
+  done
 done
+mkdir "$t/no-kernels"
+MODULES=$t/no-kernels run k114s; rc=$?
+ok "K114s: no installed kernels is refused, not skipped, and keeps the previous hash" \
+  "$rc:$(saved_hash):$(log):$(grep -c 'complete kernel package inventory' "$t/err")" "1:$expected::1"
 chmod -x "$guard"
 run k114s; rc=$?
 ok "K114s: disabled guard prevents rebuild and preserves the previous hash" \
   "$rc:$(saved_hash):$(log):$(grep -c 'guard is missing or disabled' "$t/err")" "1:$expected::1"
 
+for backend in '' none; do
+  BACKEND=$backend run other; rc=$?
+  ok "other Mac: backend '$backend' exits quietly and keeps the previous hash" \
+    "$rc:$(saved_hash):$(log):$(cat "$t/err")" "0:$expected::"
+done
+MODULES=$t/no-kernels run other; rc=$?
+ok "other Mac: no installed kernels exits quietly and keeps the previous hash" \
+  "$rc:$(saved_hash):$(log):$(cat "$t/err")" "0:$expected::"
+BACKEND=broken run other; rc=$?
+ok "other Mac: a failing backend fails the hook, as Omarchy ships it" \
+  "$rc:$(saved_hash):$(log):$(grep -c 'pacman hook failed' "$t/err")" "1:$expected::1"
 run other; rc=$?
 expected=$(input_hash other) || exit 1
 ok "other Mac: stock bare rebuild and hash update" "$rc:$(log):$(saved_hash)" "0:unset:0::$expected"
+
+# --record is Omarchy's own on every machine: it saves the hash and never rebuilds.
+for machine in k114s other; do
+  printf 'before\n' > "$state"
+  for backend in '' none; do
+    BACKEND=$backend run "$machine" --record; rc=$?
+    ok "$machine --record: backend '$backend' exits quietly and writes nothing" \
+      "$rc:$(saved_hash):$(log):$(cat "$t/err")" "0:before::"
+  done
+  MODULES=$t/no-kernels run "$machine" --record; rc=$?
+  ok "$machine --record: no installed kernels exits quietly and writes nothing" \
+    "$rc:$(saved_hash):$(log):$(cat "$t/err")" "0:before::"
+  BACKEND=broken run "$machine" --record; rc=$?
+  ok "$machine --record: a failing backend is an error and writes nothing" \
+    "$rc:$(saved_hash):$(log):$(grep -c 'pacman hook failed' "$t/err")" "1:before::0"
+  run "$machine" --record; rc=$?
+  ok "$machine --record: saves this machine's hash without a rebuild" \
+    "$rc:$(saved_hash):$(log)" "0:$(input_hash "$machine"):"
+done
 
 chmod +x "$guard"
 run k114s
@@ -154,7 +199,8 @@ ok "settings hook also skips after the mac-boot hook records the inputs" "$rc:$(
 for input in etc/mkinitcpio.conf.d/00-omarchy-hooks.conf etc/mkinitcpio.conf.d/omarchy_compression.conf \
   etc/mkinitcpio.conf.d/92-omarchy-mac-cpufreq.conf \
   etc/initcpio/install/custom usr/lib/initcpio/install/custom \
-  usr/lib/omarchy/initcpio/support/.defaults usr/lib/udev/rules.d/90-omarchy-mac-kbd-backlight.rules; do
+  usr/lib/omarchy/initcpio/support/.defaults usr/lib/udev/rules.d/90-omarchy-mac-kbd-backlight.rules \
+  usr/share/omarchy/default/splash/splash.lua usr/share/omarchy/default/splash/ui/panel.lua; do
   mkdir -p "$(dirname "$root/$input")"
   printf 'new input\n' > "$root/$input"
   run k114s mac-boot; rc=$?

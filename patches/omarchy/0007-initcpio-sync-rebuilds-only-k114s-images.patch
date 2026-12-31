@@ -11,16 +11,18 @@ K114s pre-build hook, and rebuild the installed linux-k114s kernels one at a
 time. Pass the space guard's minimum plus the boot theme's size to the hook,
 which checks under Limine's lock. Require a complete package ownership query
 before rebuilding and save the hash only after every rebuild succeeds. Both
-K114s hooks hash the same installed inputs. Other machines keep the
-upstream behavior.
+K114s hooks hash the same installed inputs. A rebuild does not end quietly when
+the boot backend is empty, none or unreadable; it refuses with an error.
+--record keeps upstream's check. Other machines keep the upstream behavior.
 
-Based on omarchy-dev 4.0.0.r8421.ga43cedd-1. Paths are relative to /usr.
+Based on omarchy-dev 4.6.0.r10102.gbc5dba3-1. Paths are relative to /usr.
 
 diff --git a/bin/omarchy-boot-sync-initcpio b/bin/omarchy-boot-sync-initcpio
-index 270f8c5..714f794 100644
+index a0f6c3b..d97d799 100644
 --- a/bin/omarchy-boot-sync-initcpio
 +++ b/bin/omarchy-boot-sync-initcpio
-@@ -20,4 +20,8 @@
+@@ -20,6 +20,10 @@ ROOT=${ROOT%/}
+ MODULES=${OMARCHY_BOOT_MODULES:-$ROOT/usr/lib/modules}
  STATE=${OMARCHY_INITCPIO_STATE:-$ROOT/var/lib/omarchy/initcpio.sha256}
  BACKEND_CMD=${OMARCHY_INITCPIO_BACKEND_CMD:-omarchy-boot-backend}
 +k114s=false
@@ -29,7 +31,9 @@ index 270f8c5..714f794 100644
 +fi
  REBUILD_CMD=${OMARCHY_INITCPIO_REBUILD_CMD:-omarchy-boot-rebuild}
  
-@@ -34,5 +38,21 @@
+ # Hash the sorted set of Omarchy initcpio hooks, boot splash files and
+@@ -35,7 +39,23 @@ compute_hash() {
+   shopt_nullglob=$(shopt -p nullglob || true)
    shopt -s nullglob
  
 +  local -a mac_boot_paths=()
@@ -51,14 +55,17 @@ index 270f8c5..714f794 100644
 +    "${mac_boot_paths[@]}" \
      "$ROOT/etc/initcpio/hooks/omarchy-"* \
      "$ROOT/etc/initcpio/install/omarchy-"* \
-@@ -65,5 +85,5 @@
+     "$ROOT/usr/lib/initcpio/hooks/omarchy-"* \
+@@ -68,7 +88,7 @@ compute_hash() {
+           digest=$(sha256sum <"$path")
          fi
          printf '%s  %s\n' "${digest%% *}" "$rel"
 -      done < <(printf '%s\0' "${paths[@]}" | LC_ALL=C sort -z)
 +      done < <(printf '%s\0' "${paths[@]}" | LC_ALL=C sort -zu)
      fi
    } | sha256sum | awk '{print $1}'
-@@ -87,6 +107,44 @@ has_installed_kernels() {
+ }
+@@ -81,6 +101,44 @@ has_installed_kernels() {
    return 1
  }
  
@@ -103,14 +110,20 @@ index 270f8c5..714f794 100644
  write_state() {
    local hash=$1 dir tmp
    dir=$(dirname "$STATE")
-@@ -109,5 +167,5 @@
-   ;;
- --pacman-hook | "")
--  if ! has_managed_backend || ! has_installed_kernels; then
-+  if ! "$k114s" && { ! has_managed_backend || ! has_installed_kernels; }; then
-     exit 0
+@@ -101,5 +159,8 @@ case ${1:-} in
    fi
-@@ -124,5 +182,9 @@
+-  backends=$("$BACKEND_CMD" --managed)
+-  if [[ -z $backends || $backends == "none" ]] || ! has_installed_kernels; then
+-    exit 0
++  # K114s local change: a rebuild goes on without this check; rebuild_k114s refuses all but Limine alone.
++  if ! "$k114s" || [[ ${1:-} == "--record" ]]; then
++    backends=$("$BACKEND_CMD" --managed)
++    if [[ -z $backends || $backends == "none" ]] || ! has_installed_kernels; then
++      exit 0
++    fi
+   fi
+@@ -120,7 +181,11 @@ case ${1:-} in
+   fi
  
    echo "Omarchy initramfs inputs changed; rebuilding boot images..."
 -  "$REBUILD_CMD"
@@ -121,3 +134,4 @@ index 270f8c5..714f794 100644
 +  fi
    write_state "$current_hash"
    ;;
+ *)
