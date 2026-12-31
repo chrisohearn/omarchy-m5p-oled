@@ -41,6 +41,8 @@ Way back: the newest recovery kits on the Mac, all in `~/.local/state/k114s-reco
 
 | Kit | For going back to |
 | --- | --- |
+| `omarchy-mac-boot-20261231` | `omarchy-mac-boot 20261219-1`, with both boot images |
+| `limine-hook-1.41.2-20261230` | `limine-mkinitcpio-hook 1.41.0-3`, with both boot images |
 | `stage2-b23.3-20261224` | Stage 2 with Aura b21.3 |
 | `limine-12.12.0-20261224` | the boot loader Limine 12.11.3 |
 | `omarchy-mac-boot-20261219` | `omarchy-mac-boot 20261213-1`, with both boot images |

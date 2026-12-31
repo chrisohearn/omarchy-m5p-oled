@@ -56,9 +56,9 @@ reasons; the list that counts is the one on the Mac (`apply-holds --show`). To e
 | --- | --- |
 | `linux-aurora` | not built for this Mac. The installed 7.3.0.aurora17.v272-4 also holds the modules of the old repair kernel |
 | `aura`, `uboot-aurora` | either one makes a new Stage 2, and that needs an attended trial. Aura b22 breaks Touch ID with these kernels. Stage 2 already uses b23.3 through a [loader override](k114s-boot.md#stage-2); the package stays on b21.3 until Edge ships b23.x |
-| `omarchy-mac-boot` | a new version can rebuild the boot images of both kernels at once and change the kernel options. Try it on Backup first. `20261231-1` was read through on 2026-12-30 and is fit for a separate start of its own later (agent-run, not tried on the Mac). It loads `dwc3-apple`, the USB-C port driver, early ([#368](https://github.com/omacom/omarchy-mac-pkgs/pull/368)) and adds no `Target` line to hook 91. Its Stage 2 change ([#383](https://github.com/omacom/omarchy-mac-pkgs/pull/383)) does nothing here while `M1N1_UPDATE_DISABLED=1` stays in `/etc/default/update-m1n1`, so delete the `.pacnew` of that file. Held until the rescue sitting and a normal restart on Main are done |
+| `omarchy-mac-boot` | a new version can rebuild the boot images of both kernels at once and change the kernel options. Try it on Backup first, as on [December 30](#december-30-2026-adoption). `M1N1_UPDATE_DISABLED=1` in `/etc/default/update-m1n1` keeps its Stage 2 step ([#383](https://github.com/omacom/omarchy-mac-pkgs/pull/383)) off, so keep our file and delete its `.pacnew` |
 | `limine` | its hook 81 replaces the one boot loader both kernels use. Each version needs the owner there, a trial start, and a new self-test ([k114s-boot.md](k114s-boot.md#limine)) |
-| `limine-mkinitcpio-hook` | a new version can overwrite a hook we changed and then build an image for the wrong kernel. See [Limine hook overrides](#limine-hook-overrides). `1.41.2-1` ([omarchy-pkgs #6737](https://github.com/omacom/omarchy-pkgs/pull/6737)) was read through on 2026-12-29 and is fit to install (agent-run, not tried): our hooks and guards need no change. It rebuilds both boot images, so give it a day of its own |
+| `limine-mkinitcpio-hook` | a new version can overwrite a hook we changed and then build an image for the wrong kernel. See [Limine hook overrides](#limine-hook-overrides). It also rebuilds both boot images, so install it alone and restart before the next change |
 | `limine-snapper-sync` | its settings keep snapshot images off the EFI partition: the 85 % limit and `EXCLUDE_SNAPSHOT_TYPES="single, pre, post"`. Check both after an update |
 | `omarchy-mac` | our patch `0004` changes its files, and its notch hook must stay out (below). `0.2.14-6` was skipped: it was built before [#176](https://github.com/omacom/omarchy-mac-pkgs/pull/176), Touch ID for all M5 MacBooks, was merged |
 | `omarchy-aurora-firmware` | Wi-Fi, camera and other firmware that the early boot loads |
@@ -72,11 +72,11 @@ reasons; the list that counts is the one on the Mac (`apply-holds --show`). To e
 Versions waiting behind a hold are in `held_back` in [pins/sources.json](../pins/sources.json). Archives that were examined,
 by SHA-256:
 
-- `omarchy-mac-boot 20261219-1`, in use: `3bea0f7560936f76eb4805b13f5cf0301827325aebdc8c29c152e2b16e370ddc`
-- `omarchy-mac-boot 20261231-1`, not installed: `febc778a35eb0f1b9d9e16834d2cba2aecad872723d6b32fac3fb665269b25bc`
+- `omarchy-mac-boot 20261219-1`, the way back: `3bea0f7560936f76eb4805b13f5cf0301827325aebdc8c29c152e2b16e370ddc`
+- `omarchy-mac-boot 20261231-1`, in use: `febc778a35eb0f1b9d9e16834d2cba2aecad872723d6b32fac3fb665269b25bc`
 - `limine 12.12.0-1`, in use: `4d664724f3f465fe9cc38b778e736eb553822ebdedb87d5b82d56dd2a0e0a4d5`
-- `limine-mkinitcpio-hook 1.41.0-3`, in use: `081ea6d539af0935f761dd75ee714bdc02d7b71be13bda6c09b9587f3fb7402a`
-- `limine-mkinitcpio-hook 1.41.2-1`, not installed: `0ee786db00d360088c924c9415e20dbf3a5e89e114940a1b329e6de4f442d561`
+- `limine-mkinitcpio-hook 1.41.0-3`, the way back: `081ea6d539af0935f761dd75ee714bdc02d7b71be13bda6c09b9587f3fb7402a`
+- `limine-mkinitcpio-hook 1.41.2-1`, in use: `0ee786db00d360088c924c9415e20dbf3a5e89e114940a1b329e6de4f442d561`
 - `limine-snapper-sync 1.33.3-1`, in use: `3754c4d32b5f4a9657c95686e11a4c08bc21b0bd562462b8113a58e4816378db`
 - `omarchy-mac 0.2.14-5`, in use: `a6c1f1a79042e5276761b3e71a3537d43e6d93c143130e139afbb4de7c688e97`
 - `libfprint-git 1:1.94.100.r10.g6f9479c-7`, in use, not held: `e9f2d90886a5572d5cd0b502948af404e1faa72ec33df394894bc985bb793cd9`
@@ -128,6 +128,38 @@ Two hooks in `/etc/pacman.d/hooks/` differ from what `limine-mkinitcpio-hook` sh
 Nothing installs these two; copy them by hand with mode `0644`. Before a new version, save both. Afterwards compare both
 with this repository, and read the new `.pacnew` file for added `Target` lines: copy those over, and keep our `Exec` lines.
 To go back, restore both files together with the old package.
+
+## December 30, 2026 adoption
+
+Two held boot packages, one after the other, each with its own restart (agent-run). Both stay on the hold list for their next
+version. The ways back are in [kernel.md](kernel.md#what-is-installed).
+
+- **`limine-mkinitcpio-hook 1.41.2-1`**, alone. Our hooks and guards needed no change. Both boot images came out identical to the old
+  ones, and Main r3s.spk started cleanly. So its staged copy, which writes a changed image and compares it after reading
+  it back ([omarchy-pkgs #6737](https://github.com/omacom/omarchy-pkgs/pull/6737)), first ran with the next package, on both images and
+  without a fault.
+- **`omarchy-mac-boot 20261231-1`**. It loads `dwc3-apple`, the USB-C port driver, before the disk is unlocked
+  ([#368](https://github.com/omacom/omarchy-mac-pkgs/pull/368)).
+  1. During the installation, stand-ins for hooks 90 and 91 rebuilt only Backup's image. The real hooks then went back. Stage 2,
+     `m1n1/boot.bin` and the macOS way back did not change.
+  2. Backup r3r.spk started on that image and passed every check.
+  3. `sudo omarchy-boot-sync-initcpio --pacman-hook` rebuilt both images and recorded the new state of the early boot files. The
+     only new file in them is `dwc3-apple.ko`; `appledrm` and `dcp_fabric_core` stayed out.
+  4. Main r3s.spk started on its new image and passed: P9, the guards, all six Omarchy patches, the speaker gate and self-check, the
+     Touch ID status (no finger was pressed), Bluetooth, the keyboard light, notifications, Wi-Fi and Tailscale. No unit had
+     failed, and the kernel log had no `Oops`, `BUG`, `WARNING` or `Call Trace`.
+
+| Seconds after the start | `dwc3-apple` loaded | Disk unlock began | Display driver ready |
+| --- | ---: | ---: | ---: |
+| Backup r3r.spk | 1.07 | 2.48 | 5.37 |
+| Main r3s.spk | 1.06 | 2.53 | 5.94 |
+
+Not shown by this:
+
+- **USB-C with something plugged in.** `tests/k114s-usb-check.sh` passed on both kernels, but with every port empty. What is still to
+  try is on the [USB-C page](r3-usb.md).
+- **A start of Backup's present image.** Step 3 built it a second time. It has the same kernel, size and file list as the one that
+  passed, but other bytes, and has not been started.
 
 ## December 24, 2026 adoption
 
