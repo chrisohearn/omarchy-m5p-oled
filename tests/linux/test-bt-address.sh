@@ -106,8 +106,22 @@ ok "read-back failure: per-kernel latch" "$(latch)" 0
 ok "read-back failure: factory address and power kept" "$(<"$F/addr") $(<"$F/powered")" "$factory 1"
 
 # the shipped files agree with each other
-ok "rule starts the unit" "$(grep -c 'SYSTEMD_WANTS}+="k114s-bt-address@%k.service"' "$B/71-k114s-bt-address.rules")" 1
-ok "unit is ordered before bluetoothd and latched per kernel" "$(grep -c -x -e 'Before=bluetooth.service' -e 'ConditionPathExists=!/var/lib/omarchy-k114s/bt-address-failed-%v' "$B/k114s-bt-address@.service")" 2
+rule=$B/71-k114s-bt-address.rules
+unit=$B/k114s-bt-address@.service
+conf=$B/20-k114s-noplugin.conf
+ok "rule starts the unit" "$(grep -Fc 'ENV{SYSTEMD_WANTS}+="k114s-bt-address@%k.service"' "$rule")" 1
+ok "rule matches only the host controller" "$(grep '^ACTION=="add"' "$rule" | grep -Fc 'ENV{DEVTYPE}=="host"')" 1
+if command -v udevadm >/dev/null; then
+  udevadm verify "$rule" >/dev/null
+  ok "udevadm verifies the rule" "$?" 0
+fi
+ok "unit runs before bluetoothd" "$(grep -Fxc 'Before=bluetooth.service' "$unit")" 1
+ok "unit is latched per kernel" "$(grep -Fxc 'ConditionPathExists=!/var/lib/omarchy-k114s/bt-address-failed-%v' "$unit")" 1
+ok "unit waits for the controller" "$(grep -Fxc 'ExecCondition=/usr/bin/udevadm wait --timeout=5 /sys/class/bluetooth/%i' "$unit")" 1
+ok "drop-in keeps the installer marker" "$(head -n 1 "$conf" | grep -c '^# K114s')" 1
+ok "bluetoothd pulls in the address unit" "$(grep -Fxc 'Wants=k114s-bt-address@hci0.service' "$conf")" 1
+ok "bluetoothd waits for the address unit" "$(grep -Fxc 'After=k114s-bt-address@hci0.service' "$conf")" 1
+ok "bluetoothd skips HFP and BAP" "$(grep -Fxc 'ExecStart=/usr/lib/bluetooth/bluetoothd --noplugin=hfp,bap' "$conf")" 1
 
 # install, refresh and undo on a throwaway root
 R=$BASE/root; printf 'apple,k114s\0' > "$BASE/compatible"

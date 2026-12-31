@@ -15,17 +15,19 @@ device tree and stored nowhere.
 
 After the first change, pair your devices again.
 
-A udev rule starts `k114s-bt-address@hci0.service` before Bluetooth starts. It sets the address and reads it back. If
-that fails, the factory address stays, and the file `/var/lib/omarchy-k114s/bt-address-failed-<kernel release>` stops
-further tries on that kernel. Delete the file to try again.
+`20-k114s-noplugin.conf` pulls in `k114s-bt-address@hci0.service` before `bluetoothd` starts. Even if D-Bus starts
+Bluetooth early, the service uses `udevadm wait` to give `hci0` up to 5 seconds to appear. The udev rule starts the
+service only for the host controller (`ENV{DEVTYPE}=="host"`), so connecting a device won't start another copy.
+
+The service sets the address and reads it back. If that fails, the factory address stays, and the file
+`/var/lib/omarchy-k114s/bt-address-failed-<kernel release>` stops further tries on that kernel. Delete the file to try again.
 
 The helper switches the controller on and off once before it sets the address. That is needed: for two seconds
 after start the kernel keeps the controller up while it reports it as off. An address sent in that time is lost, and the
 controller stays hidden until a restart.
 
-The installer also adds `20-k114s-noplugin.conf`, which starts Bluetooth without two of its plugins. One (`hfp`) takes
-the channel WirePlumber needs for the headset microphone. The other (`bap`, LE Audio) needs a feature this kernel does
-not have.
+The same drop-in disables two Bluetooth plugins. One (`hfp`) takes the channel WirePlumber needs for the headset
+microphone. The other (`bap`, LE Audio) needs a feature this kernel does not have.
 
 ## Which microphone to use with AirPods
 
