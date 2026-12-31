@@ -24,7 +24,8 @@ needs: the new files, their hashes, the scripts that install and check them, and
   Passing the boot checks is not enough: r3u.spk passed all 43 and then reset the Mac three times in 15 minutes, and
   r3v.spk passed all 45 and then locked it after 46 minutes of work ([what is known](kernel.md#the-crash-in-newer-kernels)).
 - Never install r3t.spk, r3u.spk or r3v.spk again. The planned experiment for Backup is
-  [r3w.spk](kernel.md#the-crash-in-newer-kernels), with the open linux #7757. It is built. Do not install it before the owner has decided.
+  [r3w.spk](kernel.md#the-crash-in-newer-kernels), with the open linux #7757. It is built. Do not install it before
+  #7757 is merged (owner's decision, 2026-12-31).
 - If a kernel crashes, start the other one first and roll back from there. Change no package or boot file while the
   crashing kernel runs.
 
@@ -44,7 +45,7 @@ needs: the new files, their hashes, the scripts that install and check them, and
 - Restart only through the kit's gate script. It refuses while a `cew-*` user unit is active, checks again just before
   the restart, and keeps the way back. Start a delayed restart with `systemd-run --on-active=...`; a background shell
   can die with its session.
-- Start at 09:00 UTC (02:00 B.C. time); adjust the task's local clock if the Mac's time zone is not B.C. time.
+- Start at 10:00 UTC (3:00 a.m. B.C. time); adjust the task's local clock if the Mac's time zone is not B.C. time.
   Restart only while the session is idle (`loginctl` shows `IdleHint=yes`) or the lid is closed. If the owner is working,
   build and prepare, and leave the restarts for another night.
 

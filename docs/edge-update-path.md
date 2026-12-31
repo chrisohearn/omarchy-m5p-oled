@@ -55,12 +55,12 @@ reasons; the list that counts is the one on the Mac (`apply-holds --show`). To e
 | Package | Why it is held |
 | --- | --- |
 | `linux-aurora` | not built for this Mac. The installed 7.3.0.aurora17.v272-4 also holds the modules of the old repair kernel |
-| `aura`, `uboot-aurora` | either one makes a new Stage 2, and that needs an attended trial. Aura b22 breaks Touch ID with these kernels. Stage 2 already uses b23.3 through a [loader override](k114s-boot.md#stage-2); the package stays on b21.3 until Edge ships b23.x |
+| `aura`, `uboot-aurora` | either one makes a new Stage 2, and that needs an attended trial. Aura b22 breaks Touch ID with these kernels. Stage 2 already uses b23.3 through a [loader override](k114s-boot.md#stage-2); the package stays on b21.3 until Edge ships b23.x. `uboot-aurora 2026.07.aurora13-1` (checked 2026-12-31) brings 148 commits, among them changes to the T6050 start, the caches and the choice of the EFI partition that nobody has tried here. It waits for an attended [`aura-try` trial](k114s-boot.md#try-a-stage-2-once) |
 | `omarchy-mac-boot` | a new version can rebuild the boot images of both kernels at once and change the kernel options. Try it on Backup first, as on [December 30](#december-30-2026-adoption). `M1N1_UPDATE_DISABLED=1` in `/etc/default/update-m1n1` keeps its Stage 2 step ([#383](https://github.com/omacom/omarchy-mac-pkgs/pull/383)) off, so keep our file and delete its `.pacnew` |
 | `limine` | its hook 81 replaces the one boot loader both kernels use. Each version needs the owner there, a trial start, and a new self-test ([k114s-boot.md](k114s-boot.md#limine)) |
 | `limine-mkinitcpio-hook` | a new version can overwrite a hook we changed and then build an image for the wrong kernel. See [Limine hook overrides](#limine-hook-overrides). It also rebuilds both boot images, so install it alone and restart before the next change |
 | `limine-snapper-sync` | its settings keep snapshot images off the EFI partition: the 85 % limit and `EXCLUDE_SNAPSHOT_TYPES="single, pre, post"`. Check both after an update |
-| `omarchy-mac` | our patch `0004` changes its files, and its notch hook must stay out (below). `0.2.14-6` was skipped: it was built before [#176](https://github.com/omacom/omarchy-mac-pkgs/pull/176), Touch ID for all M5 MacBooks, was merged. Edge now ships `0.2.14-8`, pinned to `4ff86e7c` through [omarchy-pkgs #7282](https://github.com/omacom/omarchy-pkgs/pull/7282) and [#7299](https://github.com/omacom/omarchy-pkgs/pull/7299). It brings #176 (M5 Touch ID) and needs `speakerguardd-v2>=1.0.0alpha.2-2` and `aurora-speaker-upgrade>=0.1-2`. It stays held until it is reviewed and adopted with the owner's approval |
+| `omarchy-mac` | our patch `0004` changes its files, its notch hook must stay out (below), and its own Touch ID setup must stay off beside `aurora-sep` ([rules](r3-touchid.md#rules)). `0.2.14-8` is in use, [adopted 2026-12-31](#december-31-2026-adoption). The hold ends when `0004` and `aurora-sep` are both gone; until then each version is read first and installed by name |
 | `omarchy-aurora-firmware` | Wi-Fi, camera and other firmware that the early boot loads |
 | `aurora-audio`, `alsa-ucm-conf-aurora` | belong together; upgrade both at once |
 | `alsa-card-profiles`, `gst-plugin-pipewire`, `libpipewire`, `pipewire`, `pipewire-alsa`, `pipewire-audio`, `pipewire-jack`, `pipewire-pulse` | the eight from Aurora, `1:1.6.11-2.5`. They carry the speaker protection graph (`pipewire-speaker-graph>=3`), which other builds lack |
@@ -78,12 +78,13 @@ by SHA-256:
 - `limine-mkinitcpio-hook 1.41.0-3`, the way back: `081ea6d539af0935f761dd75ee714bdc02d7b71be13bda6c09b9587f3fb7402a`
 - `limine-mkinitcpio-hook 1.41.2-1`, in use: `0ee786db00d360088c924c9415e20dbf3a5e89e114940a1b329e6de4f442d561`
 - `limine-snapper-sync 1.33.3-1`, in use: `3754c4d32b5f4a9657c95686e11a4c08bc21b0bd562462b8113a58e4816378db`
-- `omarchy-mac 0.2.14-5`, in use: `a6c1f1a79042e5276761b3e71a3537d43e6d93c143130e139afbb4de7c688e97`
+- `omarchy-mac 0.2.14-5`, the way back: `a6c1f1a79042e5276761b3e71a3537d43e6d93c143130e139afbb4de7c688e97`
+- `omarchy-mac 0.2.14-8`, in use: `92c0558e63d121aef3f29ed6539308e1a00e0e4ee77e4b9cb9be9126145b10d5`
 - `libfprint-git 1:1.94.100.r10.g6f9479c-7`, in use, not held: `e9f2d90886a5572d5cd0b502948af404e1faa72ec33df394894bc985bb793cd9`
 
-`linux-aurora 7.3.0.aurora22-1`, checked 2026-12-24, stays held: it includes `t6050-k114s.dtb`, but that tree still
+`linux-aurora 7.3.0.aurora24-1`, checked 2026-12-31, stays held: it includes `t6050-k114s.dtb`, but that tree still
 exposes the QSPI/SPI NOR flash and the `nvram` alias, and its kernel has `CAPTURE_PRIVACY_DEFAULT_MODE=0` and
-`APPLE_SOC_SLEEP=y`.
+`APPLE_SOC_SLEEP=y`. It also lacks [linux #7757](kernel.md#the-crash-in-newer-kernels).
 
 Not held: Mesa, Hyprland, its titlebars, `omarchy-dev`, `omarchy-settings-dev`, `libfprint-git`, `libva-v4l2_request-avd` and
 `omarchy-steam-fex`. The names `hyprland-m5`, `m1n1-aurora`, `omarchy` and `omarchy-settings` left the list on 2026-12-24, because
@@ -100,7 +101,7 @@ The Mac uses the official Edge package wherever one works. These are the gaps, c
 | `speakerguardd-v2` and eight Aurora `pipewire` packages | Edge has a PipeWire with the protection graph too. [omarchy-pkgs #2560](https://github.com/omacom/omarchy-pkgs/pull/2560) (merged 2026-12-28) brought only `speakerguardd-v2 1.0.0alpha.2-1`, which an owner has to choose and which is made for ordinary PipeWire. [omarchy-pkgs #7299](https://github.com/omacom/omarchy-pkgs/pull/7299) (merged 2026-12-31) moved Edge to `speakerguardd-v2 1.0.0alpha.2-2` and `aurora-speaker-upgrade 0.1-2`. Both are still below our `-27` and `-17`, so no update replaces ours |
 | the Aura b23.3 loader override | Edge ships `aura` b23.x |
 | `plymouth 26.134.222-3.1`, our build | the crash fix, [plymouth !519](https://gitlab.freedesktop.org/plymouth/plymouth/-/merge_requests/519) (open), is in Arch's package ([plymouth-k114s.md](plymouth-k114s.md)) |
-| `aurora-sep`, our rebuild | Edge ships an `omarchy-mac` newer than `0.2.14-6`, with [omarchy-mac-pkgs #176](https://github.com/omacom/omarchy-mac-pkgs/pull/176) (merged 2026-12-28), which sets up Touch ID on this model, and it passes here. Edge now ships `omarchy-mac 0.2.14-8` with #176, held until it is reviewed and tested here |
+| `aurora-sep`, our rebuild | the Touch ID setup of [omarchy-mac-pkgs #176](https://github.com/omacom/omarchy-mac-pkgs/pull/176) can take over. It is installed with `omarchy-mac 0.2.14-8`, but switched off. Still missing: a hardware report for it from a K114s, and either something in place of `aurora-sep-policy-change` or an official kernel here |
 | `omarchy-brightness-auto-k114s`, a local package | [omarchy-mac-pkgs #144](https://github.com/omacom/omarchy-mac-pkgs/pull/144) or [omarchy-pkgs #2808](https://github.com/omacom/omarchy-pkgs/pull/2808) (both open) brings automatic brightness |
 | Mesa `d3ab9bb2a08-3`, already Edge's own | nothing to undo; [omacom/mesa #101](https://github.com/omacom/mesa/pull/101) (open) is the next version |
 
@@ -129,6 +130,27 @@ Nothing installs these two; copy them by hand with mode `0644`. Before a new ver
 with this repository, and read the new `.pacnew` file for added `Target` lines: copy those over, and keep our `Exec` lines.
 To go back, restore both files together with the old package.
 
+## December 31, 2026 adoption
+
+Both agent-run, without a restart. The ways back are in [kernel.md](kernel.md#what-is-installed).
+
+- **`omarchy-mac 0.2.14-8`**, alone and by name; it stays on the hold list for its next version.
+  - Patch `0004`, refreshed for it in #574, went in exactly, not by a merge.
+  - The boot files, `/etc/pam.d` and `/etc/modprobe.d` did not change, and `NoExtract` kept the notch hook out.
+  - `aurora-sep` stays and still gives 23 passes, 0 warnings and 0 failures. `sep-readonly --needed` exits with 1, so the package's own
+    `omarchy-mac-sep-readonly.service` has nothing to do here.
+  - After a restart of WirePlumber the speaker gate said `v2=1` and the self-check passed. The package now sets `GSK_RENDERER=gl`, and a
+    GTK 4 test drew correctly with it.
+- **Edge r10131**, with `pcsclite 2.5.6-1` and `gpu-screen-recorder 6.2.5-1`. The update rebuilt both boot images; Stage 2 did not
+  change. Backup's image came out byte for byte as the one that started and passed on [December 30](#december-30-2026-adoption). P9, the
+  guards and all six patches passed.
+
+Not shown by this:
+
+- **The next normal start.** It has to show that Main starts on its new image, that the boot-time parts of `omarchy-mac 0.2.14-8` work,
+  and that `omarchy-mac-sep-readonly.service` is skipped.
+- **Sound by ear.** Nothing was played, and nobody has tried the switch to a wired headset.
+
 ## December 30, 2026 adoption
 
 Two held boot packages, one after the other, each with its own restart (agent-run). Both stay on the hold list for their next
@@ -154,12 +176,8 @@ version. The ways back are in [kernel.md](kernel.md#what-is-installed).
 | Backup r3r.spk | 1.07 | 2.48 | 5.37 |
 | Main r3s.spk | 1.06 | 2.53 | 5.94 |
 
-Not shown by this:
-
-- **USB-C with something plugged in.** `tests/k114s-usb-check.sh` passed on both kernels, but with every port empty. What is still to
-  try is on the [USB-C page](r3-usb.md).
-- **A start of Backup's present image.** Step 3 built it a second time. It has the same kernel, size and file list as the one that
-  passed, but other bytes, and has not been started.
+Not shown by this: **USB-C with something plugged in.** `tests/k114s-usb-check.sh` passed on both kernels, but with every port empty.
+What is still to try is on the [USB-C page](r3-usb.md).
 
 ## December 24, 2026 adoption
 

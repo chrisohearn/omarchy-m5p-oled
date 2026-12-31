@@ -50,8 +50,11 @@ They replaced our own `libfprint-aurora 1.94.100-1`. To go back, install the two
   [Updating macOS safely](macos-repair.md#updating-macos-safely).
 - **After a new loader (`aura`)**, test the finger, `sudo` and the lock screen before you keep it. One loader version broke Touch
   ID: see [k114s-boot.md](k114s-boot.md#stage-2).
-- **Do not use Omarchy's Setup > Security > Fingerprint.** It calls this Mac unsupported (`unsupported:board` from
-  `/usr/lib/omarchy-mac/touchid-eligibility`, 2026-12-24). The library it would install, `libfprint-git`, is the one in use here.
+- **Do not turn Touch ID on in Omarchy's Setup > Security > Fingerprint while `aurora-sep` runs it.** Since `omarchy-mac 0.2.14-8`
+  `/usr/lib/omarchy-mac/touchid-eligibility` says `available` here (agent-run, 2026-12-31), and the setup asks
+  `Turn on Touch ID? [y/N]`. The default is No; leave it at that. That version has nothing in place of `aurora-sep-policy-change`
+  (above), and [omarchy-mac-pkgs #176](https://github.com/omacom/omarchy-mac-pkgs/pull/176), which brought the setup, has no hardware
+  report from a K114s yet. It is off as long as `/etc/omarchy-mac/touchid-on` does not exist.
 
 ## How it was set up
 
