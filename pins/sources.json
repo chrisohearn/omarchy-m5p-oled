@@ -1,6 +1,6 @@
 {
   "about": "What this Mac runs, read from it on the date below, and where each part comes from. The daily update moves the packages under follows_edge, so expect newer versions there.",
-  "evaluated": "2026-12-29",
+  "evaluated": "2026-12-30",
   "in_use": {
     "kernel": {"slot": "Main", "package": "linux-k114s-r3b 7.3.0.r3s.spk-1", "repository": "https://github.com/aurora-silicon/linux", "commit": "44e5d71a3b36945aa0cfe2252f82f8f80db5a9ab", "plus": "patches/linux/0001-K114s-keep-the-boot-NOR-write-gates.patch", "release": "7.3.0-17.v272-31-k114s-r3s-spk-ARCH"},
     "backup_kernel": {"slot": "Backup", "package": "linux-k114s 7.3.0.r3r.spk-1", "repository": "https://github.com/aurora-silicon/linux", "commit": "83a914b881b8eeebb464d0ae30cf2f1c600230af", "plus": "patches/linux/0001-K114s-keep-the-boot-NOR-write-gates.patch", "release": "7.3.0-17.v272-30-k114s-r3r-spk-ARCH"},
@@ -13,18 +13,18 @@
     "speakers": {"repository": "https://github.com/aurora-silicon/speakerguardd", "packages": ["speakerguardd-v2 1.0.0alpha.2-27", "pipewire 1:1.6.11-2.5"]},
     "boot_screen": {"source": "packaging/plymouth-k114s", "package": "plymouth 26.134.222-3.1"},
     "follows_edge": {
-      "omarchy": {"repository": "https://github.com/omacom/omarchy", "commit": "77e114bdd15e75160c5987461eab2f4fc3720db5", "packages": ["omarchy-dev 4.6.0.r10042.g77e114b-1", "omarchy-settings-dev 4.6.0.r10042.g77e114b-1"], "local_changes": "the six patches in patches/omarchy are in place (0001 retired in #564), and the update guards of #563 are installed (#543, the wider earlier version, was closed)"},
-      "desktop": {"packages": ["hyprland 0.57.2-33", "omarchy-hyprland-titlebars 0.7.8-1"]},
+      "omarchy": {"repository": "https://github.com/omacom/omarchy", "commit": "546b07df7bef77727d4bc9304d655d520f94e0fb", "packages": ["omarchy-dev 4.6.0.r10103.g546b07d-1", "omarchy-settings-dev 4.6.0.r10103.g546b07d-1"], "local_changes": "the six patches in patches/omarchy are in place (0001 retired in #564, 0007 refreshed in #567), and the update guards of #563 are installed (#543, the wider earlier version, was closed)"},
+      "desktop": {"packages": ["hyprland 0.57.2-35", "omarchy-hyprland-titlebars 0.7.8-3"]},
       "mesa": {"repository": "https://github.com/omacom/mesa", "commit": "d3ab9bb2a0872ecc9e23b4d62e4fbdb0c8df574b", "packages": ["mesa-aurora 1:27.0.0_devel.20261220.243657.d3ab9bb2a08-3", "vulkan-aurora 1:27.0.0_devel.20261220.243657.d3ab9bb2a08-3", "opencl-aurora 1:27.0.0_devel.20261220.243657.d3ab9bb2a08-3", "mesa-aurora-fex-guest 1:27.0.0_devel.20261220.243657.d3ab9bb2a08-2"]}
     }
   },
   "boot_images": {
-    "rebuilt": "2026-12-29, both, one at a time by the guarded rebuild of Omarchy patch 0007, after the update to r10042",
+    "rebuilt": "2026-12-30, both, in the update to r10102; the update to r10103 built them again through Omarchy patch 0007 and left the files unchanged",
     "started_since": false,
     "esp_free_bytes": 175013888
   },
   "held_back": {
-    "packages": ["linux-aurora 7.3.0.aurora22-1", "pipewire 1:1.6.12-1", "limine-mkinitcpio-hook 1.41.2-1", "omarchy-mac 0.2.14-6"],
+    "packages": ["linux-aurora 7.3.0.aurora23-1", "pipewire 1:1.6.12-1", "limine-mkinitcpio-hook 1.41.2-1", "omarchy-mac 0.2.14-6", "omarchy-mac-boot 20261231-1", "uboot-aurora 2026.07.aurora13-1"],
     "record": "docs/edge-update-path.md"
   },
   "rolled_back": {
@@ -35,17 +35,17 @@
     "best_suspect": "kernel stack overflow in drm/asahi: aurora-silicon/linux#6268 made drain() use 1808 instead of 800 bytes of stack; not proven",
     "next_backup_experiment": "r3w.spk: 7fae326c912d, our NOR patch and aurora-silicon/linux#7757 (0c4db902d7fd) alone; built offline, not installed, waits for the owner's decision. The soak kit r3w-spk-20261229 is ready on the Mac; renew the rescue set first (docs/macos-repair.md)"
   },
-  "tracked_heads_checked_at": "2026-12-29",
+  "tracked_heads_checked_at": "2026-12-30",
   "tracked_heads": {
-    "aurora-silicon/linux@main": "642f4a205a637b7db764488e2d46d3fae78df80f",
-    "aurora-silicon/mesa@aurora-wip": "5d3463e6c814cf4cf7a6193053aa8c772d17ae9e",
-    "aurora-silicon/aura@main": "68040368041ca57578cec111b956615b16c13d48",
+    "aurora-silicon/linux@main": "cecd876e9916289039131487ec9ae793e1411a1a",
+    "aurora-silicon/mesa@aurora-wip": "e18b718f49e9e7e47dc4bfa71c62941890e2c0a6",
+    "aurora-silicon/aura@main": "982fb5e909f0ccb6367ef46c00724ee01cf2831e",
     "aurora-silicon/m1n1@main": "9df5bccb56ae7dcd660a97113dda6622bc40d188",
-    "aurora-silicon/u-boot@main": "0f631747334afe2cdb69f533f6c41c5f628de190",
-    "aurora-silicon/speakerguardd@main": "81869a5a5796fbc9df49478d4966425a924925b9",
-    "omacom/omarchy@quattro": "004bdadef89afbae57a3e05bc0a44b9d349183fa",
-    "omacom/omarchy-mac-pkgs@main": "f2dc12c30c9281352d1332fadcc4988b784dbc55",
-    "omacom/omarchy-pkgs@master": "8fa9ca165f8b64d0bc9ff4c1bfcd4553d7cde963",
+    "aurora-silicon/u-boot@main": "6167e0bc4f287a6c6cf803edf06354fce932cd69",
+    "aurora-silicon/speakerguardd@main": "8c47614e2d1003b0fc77fdee684fe46f0af4e18d",
+    "omacom/omarchy@quattro": "546b07df7bef77727d4bc9304d655d520f94e0fb",
+    "omacom/omarchy-mac-pkgs@main": "4ff86e7ccc8a5222bb8c06be1711d20c094d57e6",
+    "omacom/omarchy-pkgs@master": "461a81584e2645db97e655633555fec86538db58",
     "betizzel/omarchy-m5@main": "89c4c0dff49820308ba5873664bc526e3d0357b3"
   }
 }

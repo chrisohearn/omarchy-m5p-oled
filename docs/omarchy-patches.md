@@ -4,7 +4,7 @@ This Mac needs a few changes to Omarchy's scripts that Omarchy does not have, or
 `patches/omarchy/`. An update replaces the files of the packages `omarchy-dev`, `omarchy-settings-dev` and `omarchy-mac`,
 and a pacman hook then puts the patches back. The hook can never stop an update.
 
-There are six. All six are in place on the Mac on Edge r10042 (agent-run, 2026-12-29).
+There are six. All six are in place on the Mac on Edge r10103 (agent-run, 2026-12-30), `0007` as refreshed for r10102 in #567.
 
 > **Known limit since 2026-12-29: two Claude organizations under one login are not kept apart.** Omarchy tells Claude accounts
 > apart by user only, and nothing here corrects that now (`0001`, below). Until a signed Omarchy package has the fix in Go:
