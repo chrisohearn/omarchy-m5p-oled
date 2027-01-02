@@ -1,7 +1,7 @@
 # What works on this Mac
 
 One row for each part of the Mac. "Works" means that it was seen working on this Mac, not on a similar one. The dates and the details
-are on the linked pages. Reviewed on 2026-12-31. Main then was kernel r3s.spk, Backup r3r.spk ([kernel.md](kernel.md)).
+are on the linked pages. Reviewed on 2027-01-02. Main then was kernel r3s.spk, Backup r3r.spk ([kernel.md](kernel.md)).
 
 ## Works
 
