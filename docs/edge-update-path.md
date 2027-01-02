@@ -86,6 +86,13 @@ by SHA-256:
 exposes the QSPI/SPI NOR flash and the `nvram` alias, and its kernel has `CAPTURE_PRIVACY_DEFAULT_MODE=0` and
 `APPLE_SOC_SLEEP=y`. It also lacks [linux #7757](kernel.md#the-crash-in-newer-kernels).
 
+Newly offered by Edge on 2027-01-02, and held until each is reviewed and adopted:
+
+- `aura 1.0.0b21.3-2` ([omarchy-pkgs #7435](https://github.com/omacom/omarchy-pkgs/pull/7435)), which carries only a camera fix
+  for the J614s
+- `omarchy-mac 0.2.14-9` ([omarchy-pkgs #7465](https://github.com/omacom/omarchy-pkgs/pull/7465))
+- `omarchy-mac-boot 20270101-1` ([omarchy-pkgs #7480](https://github.com/omacom/omarchy-pkgs/pull/7480))
+
 Not held: Mesa, Hyprland, its titlebars, `omarchy-dev`, `omarchy-settings-dev`, `libfprint-git`, `libva-v4l2_request-avd` and
 `omarchy-steam-fex`. The names `hyprland-m5`, `m1n1-aurora`, `omarchy` and `omarchy-settings` left the list on 2026-12-24, because
 no such package is installed; the hold guard still stops an installation of `m1n1-aurora`. Do not take Mesa from `alarm-aurora`
@@ -93,17 +100,17 @@ testing: its version number sorts above every Edge build, so Edge updates would 
 
 ### What still has to come from upstream
 
-The Mac uses the official Edge package wherever one works. These are the gaps, checked on 2026-12-31:
+The Mac uses the official Edge package wherever one works. These are the gaps, checked on 2027-01-02:
 
 | Here now | Goes when |
 | --- | --- |
 | our kernels, and the hold on `linux-aurora` | Edge's kernel keeps the boot flash closed on this Mac and has our strict capture setting (details above), and [the crash in newer kernels](kernel.md#the-crash-in-newer-kernels) is solved |
 | `speakerguardd-v2` and eight Aurora `pipewire` packages | Edge has a PipeWire with the protection graph too. [omarchy-pkgs #2560](https://github.com/omacom/omarchy-pkgs/pull/2560) (merged 2026-12-28) brought only `speakerguardd-v2 1.0.0alpha.2-1`, which an owner has to choose and which is made for ordinary PipeWire. [omarchy-pkgs #7299](https://github.com/omacom/omarchy-pkgs/pull/7299) (merged 2026-12-31) moved Edge to `speakerguardd-v2 1.0.0alpha.2-2` and `aurora-speaker-upgrade 0.1-2`. Both are still below our `-27` and `-17`, so no update replaces ours |
-| the Aura b23.3 loader override | Edge ships `aura` b23.x |
+| the Aura b23.3 loader override | Edge ships `aura` b23.x. [omarchy-pkgs #7435](https://github.com/omacom/omarchy-pkgs/pull/7435) moved Edge only to `aura 1.0.0b21.3-2`, still on b21.3 |
 | `plymouth 26.134.222-3.1`, our build | the crash fix, [plymouth !519](https://gitlab.freedesktop.org/plymouth/plymouth/-/merge_requests/519) (open), is in Arch's package ([plymouth-k114s.md](plymouth-k114s.md)) |
 | `aurora-sep`, our rebuild | the Touch ID setup of [omarchy-mac-pkgs #176](https://github.com/omacom/omarchy-mac-pkgs/pull/176) can take over. It is installed with `omarchy-mac 0.2.14-8`, but switched off. Still missing: a hardware report for it from a K114s, and either something in place of `aurora-sep-policy-change` or an official kernel here |
 | `omarchy-brightness-auto-k114s`, a local package | [omarchy-mac-pkgs #144](https://github.com/omacom/omarchy-mac-pkgs/pull/144) or [omarchy-pkgs #2808](https://github.com/omacom/omarchy-pkgs/pull/2808) (both open) brings automatic brightness |
-| Mesa `d3ab9bb2a08-3`, already Edge's own | nothing to undo; [omacom/mesa #101](https://github.com/omacom/mesa/pull/101) (open) is the next version |
+| Mesa `d3ab9bb2a08-4`, already Edge's own, rebuilt against `spirv-llvm-translator 23.1.5-1` ([omarchy-pkgs #7562](https://github.com/omacom/omarchy-pkgs/pull/7562)) | nothing to undo; [omacom/mesa #101](https://github.com/omacom/mesa/pull/101) (open) is the next version |
 
 ## Letting a held package through
 
@@ -145,10 +152,13 @@ Both agent-run, without a restart. The ways back are in [kernel.md](kernel.md#wh
   change. Backup's image came out byte for byte as the one that started and passed on [December 30](#december-30-2026-adoption). P9, the
   guards and all six patches passed.
 
+A normal start on 2027-01-01 showed the rest (agent-run). Both boot images had been rebuilt again by then, by that day's update to
+`systemd 263-2`, `hyprland 0.57.2-36`, `omarchy-hyprland-titlebars 0.7.8-4` and Edge r10205, and Main r3s.spk started cleanly on its
+new image. `omarchy-mac-sep-readonly.service` was skipped on its `exec-condition`. `omarchy-mac-touchid-status.service` succeeded and
+reported `available`, and `touchid-load` and `touchid-activate` were skipped, because `/etc/omarchy-mac/touchid-on` does not exist.
+
 Not shown by this:
 
-- **The next normal start.** It has to show that Main starts on its new image, that the boot-time parts of `omarchy-mac 0.2.14-8` work,
-  and that `omarchy-mac-sep-readonly.service` is skipped.
 - **Sound by ear.** Nothing was played, and nobody has tried the switch to a wired headset.
 
 ## December 30, 2026 adoption
