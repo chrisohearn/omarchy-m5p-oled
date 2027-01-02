@@ -53,7 +53,7 @@ the write list without this Mac's chip, and the driver read-only; `python3 $src/
 `7.4.0-17.v272-36-k114s-r3x-spk-ARCH`, the name the Mac will show in `uname -r`.
 
     kmake -s O=$out kernelrelease
-    K114S_LABEL=K114S-R3X kmake O=$out -j16 Image modules dtbs > $B/logs/$name.log 2>&1
+    K114S_LABEL=K114S-R3X kmake O=$out Image modules dtbs > $B/logs/$name.log 2>&1
     k114s-qemu-smoke shell $out
 
 The last command must say `PASS`. It shows that the kernel starts and runs programs, nothing about the Mac's own hardware.
